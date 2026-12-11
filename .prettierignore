@@ -1,0 +1,13 @@
+# Generated and dependency output
+dist/
+node_modules/
+target/
+package-lock.json
+
+# Rust code is formatted by rustfmt
+src-tauri/
+crates/
+
+# Documentation keeps its hand-made table layout
+docs/
+*.md
