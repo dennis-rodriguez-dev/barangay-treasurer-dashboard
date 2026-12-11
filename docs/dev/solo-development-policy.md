@@ -18,16 +18,16 @@ This project is built by one independent developer, testing locally, with no pai
 | B1 to B3 Toolchains | Done | Node.js 22 LTS with **npm** (pnpm is not used), Rust stable, MSVC Build Tools. See [setup.md](setup.md). Move to the current Node Active LTS before 1.0. |
 | B4 Repository | Done | `dennis-rodriguez-dev/barangay-treasurer-dashboard` (personal repository, permanent source of truth) |
 | B5 Branch strategy | Adapted | Short-lived branches and pull requests into `main`; tags for releases; no per-client branches |
-| B6 Folder architecture | Adapted | Keep the scaffold's `src/` (Svelte) and `src-tauri/`; add a Cargo workspace under `crates/` |
-| B7 Tauri configuration | In M1 | Permanent identifier and window defaults set in M1-00; strict CSP and capabilities in M1-00 (pending approval) |
+| B6 Folder architecture | Done (M1-00) | Keep the scaffold's `src/` (Svelte) and `src-tauri/`; add a Cargo workspace under `crates/` |
+| B7 Tauri configuration | Done (M1-00) | Permanent identifier, window defaults, strict CSP, minimal capabilities |
 | B8 Svelte project | Done | Strict TypeScript checks added in M1-00 |
 | B9 SQLite and SQLCipher | In M1 | First technical task (M1-02) |
 | B10 Migration framework | In M1 | M1-03 |
-| B11 Environment profiles | In M1 | Dev profile only for now; pilot and stable profiles added later |
-| C1 to C5 Standards | In M1 | Written in `docs/dev/standards.md` during M1-00 |
+| B11 Environment profiles | Later | Dev profile only for now; pilot and stable profiles added with licensing and updates (M9) |
+| C1 to C5 Standards | Done (M1-00) | [standards.md](standards.md); enforced by CI |
 | D1 to D5 Architecture plans | Adapted | The approved roadmap is the plan; details recorded per milestone |
 | D6 Key ceremony | Split | Development keys now (free); production ceremony deferred |
-| E1 CI pipeline | In M1 | GitHub Actions free minutes: format, lint and core tests on Linux runners per push; Windows build only on tags |
+| E1 CI pipeline | Done (M1-00) | GitHub Actions on Linux runners for every push to main and every PR; Windows installer build on tags or manual runs |
 | E2 Code signing | Deferred | See [code-signing.md](../deferred-commercial-release/code-signing.md) |
 | E3 Test strategy | Adapted | Unit, golden-month, migration and permission tests in CI |
 | E4 Release strategy | Adapted | Semantic versions and tags; release hosting deferred |

@@ -2,7 +2,7 @@
 
 An offline-first Windows desktop application for Philippine barangay treasurers. It records collections, official receipts, deposits, disbursements, budget, bank reconciliation and property, and computes cashbooks, fund balances and standard reports from that single record.
 
-> **Status:** pre-release, in active development. **Current milestone: M1 - Foundation** (task M1-00, repository hardening). Not ready for use with real barangay data.
+> **Status:** pre-release, in active development. **Current milestone: M1 - Foundation.** Task M1-00 (repository hardening) is complete; next is M1-01 (Money type). Not ready for use with real barangay data.
 
 ## Project overview
 
@@ -35,6 +35,7 @@ Anything else is a **Future Paid Customization** and is not built in 1.0.
 | Build tool | Vite |
 | Database | SQLite with SQLCipher encryption (planned, Milestone 1) |
 | Package manager | npm |
+| Quality tooling | rustfmt, clippy, ESLint, Prettier, svelte-check, GitHub Actions CI |
 
 ## Development setup
 
@@ -45,7 +46,7 @@ Full details, including troubleshooting, are in [docs/dev/setup.md](docs/dev/set
 - Windows 10 (22H2) or Windows 11, 64-bit
 - Git
 - Node.js 22 LTS (see `.nvmrc`) with npm
-- Rust (stable, installed with rustup)
+- Rust via rustup (the exact version is pinned in `rust-toolchain.toml`)
 - Microsoft C++ Build Tools with the "Desktop development with C++" workload
 - WebView2 Runtime (preinstalled on Windows 10 and 11)
 
@@ -55,6 +56,7 @@ Full details, including troubleshooting, are in [docs/dev/setup.md](docs/dev/set
 git clone https://github.com/dennis-rodriguez-dev/barangay-treasurer-dashboard.git
 cd barangay-treasurer-dashboard
 npm install
+rustup toolchain install   # installs the pinned Rust version
 ```
 
 ### Running locally
@@ -63,6 +65,9 @@ npm install
 npx tauri dev      # desktop app with hot reload
 npm run dev        # web UI only, in a browser
 npm run check      # TypeScript and Svelte checks
+npm run lint       # ESLint
+npm run format     # Prettier (UI code)
+cargo test -p treasurer-core -p treasurer-storage   # Rust business crates
 ```
 
 ### Building
@@ -77,9 +82,13 @@ npx tauri build    # Windows installer (unsigned during MVP development)
 | Path | Purpose |
 | --- | --- |
 | `src/` | Svelte 5 + TypeScript user interface |
-| `src-tauri/` | Tauri desktop shell and Rust application entry point; `tauri.conf.json` holds the app configuration |
+| `src-tauri/` | Thin Tauri desktop shell: window, security configuration (`tauri.conf.json`), capabilities and command registration |
+| `crates/core/` | `treasurer-core`: all business rules (money, posting, permissions, features). No Tauri or UI code |
+| `crates/storage/` | `treasurer-storage`: encrypted SQLite database, migrations, backup and restore |
 | `docs/` | Project documentation (see the index below) |
 | `public/` | Static assets served with the UI |
+| `.github/workflows/` | Continuous integration |
+| `Cargo.toml`, `rust-toolchain.toml` | Rust workspace definition and pinned toolchain |
 
 ### Architectural approach
 
@@ -88,7 +97,8 @@ npx tauri build    # Windows installer (unsigned during MVP development)
 - **Money is stored in whole centavos**, never as floating-point numbers.
 - **Posted records are immutable.** Corrections are made by cancellation or reversal, so the audit trail stays complete.
 - **One codebase for every customer.** Differences between barangays are handled by configuration, license entitlements, feature flags and user roles, never by per-client branches or forks.
-- **Planned structure.** Business logic will move into a Cargo workspace under `crates/` (`core`, `storage`, later `reports` and `licensing`), so it can be tested without the UI. This is part of M1-00 Part B, pending approval.
+- **Workspace layout.** Business logic lives in a Cargo workspace under `crates/` (`core` and `storage` now; `reports` and `licensing` later). These crates compile and test on any platform without the UI, so CI is fast and free.
+- **Locked-down web view.** A strict Content Security Policy and minimal Tauri capabilities: the UI can only reach the Rust core through the app's own commands.
 
 ## Roadmap
 
@@ -141,7 +151,7 @@ Details, the standard procedure for each, and the temporary approach in use: [do
 1. Open a pull request into `main` for every change, including solo work.
 2. Fill in the summary and link the roadmap task.
 3. Go through the self-review checklist in [docs/dev/solo-development-policy.md](docs/dev/solo-development-policy.md).
-4. Merge only when checks pass.
+4. Merge only when CI is green (lint, format, type check, build, Rust format, clippy and tests).
 
 ### README policy
 
@@ -151,7 +161,7 @@ This README is the first document a new developer reads. Update it in the same b
 
 | Folder | Contents |
 | --- | --- |
-| [docs/dev/](docs/dev/) | Setup guide, solo development policy, project identity, open business-rule questions |
+| [docs/dev/](docs/dev/) | Setup guide, development standards, solo development policy, project identity, open business-rule questions |
 | [docs/milestones/](docs/milestones/) | Task plans per milestone |
 | [docs/deferred-commercial-release/](docs/deferred-commercial-release/) | Commercial procedures deferred until release |
 

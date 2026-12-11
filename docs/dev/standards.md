@@ -4,7 +4,7 @@ These standards apply to every pull request. CI enforces the ones marked **(CI)*
 
 ## Toolchain
 
-- Rust is pinned in `rust-toolchain.toml` (currently 1.100.1, with rustfmt and clippy). rustup installs it automatically on the first `cargo` command. Upgrade it only in its own pull request.
+- Rust is pinned in `rust-toolchain.toml` (currently 1.100.1, with rustfmt and clippy). Run `rustup toolchain install` once after cloning (rustup may also install it automatically on the first `cargo` command). Upgrade it only in its own pull request.
 - Node.js 22 LTS (`.nvmrc`) and **npm** only. Commit `package-lock.json`; never commit `pnpm-lock.yaml` or `yarn.lock`.
 
 ## Coding standards
