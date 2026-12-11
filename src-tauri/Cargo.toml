@@ -1,10 +1,10 @@
 [package]
 name = "app"
 version = "0.1.0"
-description = "A Tauri App"
-authors = ["you"]
+description = "Barangay Treasurer Dashboard: offline-first treasury desktop app for Philippine barangays"
+authors = ["Dennis Rodriguez"]
 license = ""
-repository = ""
+repository = "https://github.com/dennis-rodriguez-dev/barangay-treasurer-dashboard"
 edition = "2024"
 rust-version = "1.92"
 
