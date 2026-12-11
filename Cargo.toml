@@ -1,0 +1,28 @@
+[workspace]
+resolver = "3"
+members = ["src-tauri", "crates/core", "crates/storage"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.92"
+authors = ["Dennis Rodriguez"]
+repository = "https://github.com/dennis-rodriguez-dev/barangay-treasurer-dashboard"
+publish = false
+
+# Lints shared by the business crates (crates/*). The Tauri shell keeps
+# default lints because generated Tauri code is outside our control.
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+# Money is always whole centavos; floating-point arithmetic is never allowed
+# in business code.
+float_arithmetic = "deny"
+# Fail loudly in review rather than at runtime in a barangay office.
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+todo = "warn"
+dbg_macro = "warn"
