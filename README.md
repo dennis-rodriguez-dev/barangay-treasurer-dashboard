@@ -1,47 +1,160 @@
-# Svelte + TS + Vite
+# Barangay Treasurer Dashboard
 
-This template should help get you started developing with Svelte and TypeScript in Vite.
+An offline-first Windows desktop application for Philippine barangay treasurers. It records collections, official receipts, deposits, disbursements, budget, bank reconciliation and property, and computes cashbooks, fund balances and standard reports from that single record.
 
-## Recommended IDE Setup
+> **Status:** pre-release, in active development. **Current milestone: M1 - Foundation** (task M1-00, repository hardening). Not ready for use with real barangay data.
 
-[VS Code](https://code.visualstudio.com/) + [Svelte](https://marketplace.visualstudio.com/items?itemName=svelte.svelte-vscode).
+## Project overview
 
-## Need an official Svelte framework?
+### Purpose
 
-Check out [SvelteKit](https://github.com/sveltejs/kit#readme), which is also powered by Vite. Deploy anywhere with its serverless-first approach and adapt to various platforms, with out of the box support for TypeScript, SCSS, and Less, and easily-added support for mdsvex, GraphQL, PostCSS, Tailwind CSS, and more.
+Barangay treasurers keep handwritten registries and separate Excel files, then re-total them by hand every month. This application replaces that with one entry per transaction. Cashbooks, fund balances, budget utilization and reports are computed automatically, work with no internet, and run on the low-to-mid-range Windows PCs common in barangay offices.
 
-## Technical considerations
+### Intended users
 
-**Why use this over SvelteKit?**
+| User | Use |
+| --- | --- |
+| Barangay Treasurer | Primary user: collections, deposits, disbursements, reconciliation, reports |
+| Encoder or bookkeeper | Data entry for receipts, vouchers, property and suppliers |
+| Punong Barangay and council members | Read-only dashboard and reports |
+| Administrator | Users, settings, backup and restore |
 
-- It brings its own routing solution which might not be preferable for some users.
-- It is first and foremost a framework that just happens to use Vite under the hood, not a Vite app.
+### Version 1.0 scope
 
-This template contains as little as possible to get started with Vite + TypeScript + Svelte, while taking into account the developer experience with regards to HMR and intellisense. It demonstrates capabilities on par with the other `create-vite` templates and is a good starting point for beginners dipping their toes into a Vite + Svelte project.
+Version 1.0 contains only these 18 approved requirements: Real-Time Dashboard Overview; Collections and Official Receipt Recording; Automatic Cashbook Computation; Disbursement Monitoring; Bank Records and Reconciliation; Budget Monitoring; Financial Reports; Dynamic Fund Monitoring; Inventory and Property Management; Suppliers Directory; 100% Offline App Support; Backup and Restore; Excel Export (.xlsx); Guided User Tour; Built-in User Manual; License Key Activation; Local Password Security; Smart Update System.
 
-Should you later need the extended capabilities and extensibility provided by SvelteKit, the template has been structured similarly to SvelteKit so that it is easy to migrate.
+Anything else is a **Future Paid Customization** and is not built in 1.0.
 
-**Why `global.d.ts` instead of `compilerOptions.types` inside `jsconfig.json` or `tsconfig.json`?**
+## Technology stack
 
-Setting `compilerOptions.types` shuts out all other types not explicitly listed in the configuration. Using triple-slash references keeps the default TypeScript setting of accepting type information from the entire workspace, while also adding `svelte` and `vite/client` type information.
+| Layer | Technology |
+| --- | --- |
+| Desktop framework | [Tauri 2](https://v2.tauri.app/) (uses the WebView2 runtime built into Windows) |
+| Application core | Rust |
+| User interface | Svelte 5 + TypeScript |
+| Build tool | Vite |
+| Database | SQLite with SQLCipher encryption (planned, Milestone 1) |
+| Package manager | npm |
 
-**Why include `.vscode/extensions.json`?**
+## Development setup
 
-Other templates indirectly recommend extensions via the README, but this file allows VS Code to prompt the user to install the recommended extension upon opening the project.
+Full details, including troubleshooting, are in [docs/dev/setup.md](docs/dev/setup.md).
 
-**Why enable `allowJs` in the TS template?**
+### Prerequisites
 
-While `allowJs: false` would indeed prevent the use of `.js` files in the project, it does not prevent the use of JavaScript syntax in `.svelte` files. In addition, it would force `checkJs: false`, bringing the worst of both worlds: not being able to guarantee the entire codebase is TypeScript, and also having worse typechecking for the existing JavaScript. In addition, there are valid use cases in which a mixed codebase may be relevant.
+- Windows 10 (22H2) or Windows 11, 64-bit
+- Git
+- Node.js 22 LTS (see `.nvmrc`) with npm
+- Rust (stable, installed with rustup)
+- Microsoft C++ Build Tools with the "Desktop development with C++" workload
+- WebView2 Runtime (preinstalled on Windows 10 and 11)
 
-**Why is HMR not preserving my local component state?**
+### Installation
 
-HMR state preservation comes with a number of gotchas! It has been disabled by default in both `svelte-hmr` and `@sveltejs/vite-plugin-svelte` due to its often surprising behavior. You can read the details [here](https://github.com/rixo/svelte-hmr#svelte-hmr).
-
-If you have state that's important to retain within a component, consider creating an external store which would not be replaced by HMR.
-
-```ts
-// store.ts
-// An extremely simple external store
-import { writable } from 'svelte/store'
-export default writable(0)
+```powershell
+git clone https://github.com/dennis-rodriguez-dev/barangay-treasurer-dashboard.git
+cd barangay-treasurer-dashboard
+npm install
 ```
+
+### Running locally
+
+```powershell
+npx tauri dev      # desktop app with hot reload
+npm run dev        # web UI only, in a browser
+npm run check      # TypeScript and Svelte checks
+```
+
+### Building
+
+```powershell
+npm run build      # web UI only
+npx tauri build    # Windows installer (unsigned during MVP development)
+```
+
+## Repository structure
+
+| Path | Purpose |
+| --- | --- |
+| `src/` | Svelte 5 + TypeScript user interface |
+| `src-tauri/` | Tauri desktop shell and Rust application entry point; `tauri.conf.json` holds the app configuration |
+| `docs/` | Project documentation (see the index below) |
+| `public/` | Static assets served with the UI |
+
+### Architectural approach
+
+- **Offline by design.** No feature depends on the internet. Data lives in one local encrypted SQLite file.
+- **Business rules live in Rust, not in the UI.** The UI calls named, permission-checked commands. All money arithmetic, validation, audit logging and security run in the Rust core.
+- **Money is stored in whole centavos**, never as floating-point numbers.
+- **Posted records are immutable.** Corrections are made by cancellation or reversal, so the audit trail stays complete.
+- **One codebase for every customer.** Differences between barangays are handled by configuration, license entitlements, feature flags and user roles, never by per-client branches or forks.
+- **Planned structure.** Business logic will move into a Cargo workspace under `crates/` (`core`, `storage`, later `reports` and `licensing`), so it can be tested without the UI. This is part of M1-00 Part B, pending approval.
+
+## Roadmap
+
+| Milestone | Scope | Status |
+| --- | --- | --- |
+| M1 | Foundation: encrypted database, users, roles, audit log, funds, chart of accounts, setup wizard | **In progress** |
+| M2 | Collections and official receipts | Planned |
+| M3 | Cashbook and deposits | Planned |
+| M4 | Disbursements and suppliers | Planned |
+| M5 | Budget monitoring | Planned |
+| M6 | Bank reconciliation | Planned |
+| M7 | Inventory and property management | Planned |
+| M8 | Reports and Excel export | Planned |
+| M9 | Licensing, backup and update system | Planned |
+| M10 | User manual, guided tour and deployment | Planned |
+
+Task plans: [docs/milestones/](docs/milestones/). The current plan is [M1 - Foundation](docs/milestones/M1-foundation-plan.md).
+
+## Deferred commercial release items
+
+This is an independent, solo-developer project building a working MVP first. Commercial and enterprise steps are documented, marked **Deferred Until Commercial Release**, and do not block development:
+
+- Business registration
+- Code-signing certificate
+- Legal review and EULA
+- Commercial licensing infrastructure
+- Commercial update hosting
+- Pilot barangays
+- Dedicated test lab
+- Team hiring
+
+Details, the standard procedure for each, and the temporary approach in use: [docs/deferred-commercial-release/](docs/deferred-commercial-release/).
+
+## Contributing guidelines
+
+### Branch strategy
+
+- `main` must always build and pass checks.
+- Work on short-lived branches: `feat/<milestone>-<topic>`, `fix/<topic>`, `chore/<topic>`, or `docs/<topic>`. Example: `chore/m1-00-repository-hardening`.
+- No per-client branches or long-lived forks.
+- Releases are tagged `vMAJOR.MINOR.PATCH`.
+
+### Commit conventions
+
+- Short, imperative subject that starts with the roadmap task ID when there is one: `M1-02: open encrypted database`.
+- One logical change per commit; explain the "why" in the body when it is not obvious.
+
+### Pull request workflow
+
+1. Open a pull request into `main` for every change, including solo work.
+2. Fill in the summary and link the roadmap task.
+3. Go through the self-review checklist in [docs/dev/solo-development-policy.md](docs/dev/solo-development-policy.md).
+4. Merge only when checks pass.
+
+### README policy
+
+This README is the first document a new developer reads. Update it in the same branch whenever the architecture, setup steps, workflow or current milestone changes, and review it at the end of every milestone.
+
+## Documentation index
+
+| Folder | Contents |
+| --- | --- |
+| [docs/dev/](docs/dev/) | Setup guide, solo development policy, project identity, open business-rule questions |
+| [docs/milestones/](docs/milestones/) | Task plans per milestone |
+| [docs/deferred-commercial-release/](docs/deferred-commercial-release/) | Commercial procedures deferred until release |
+
+## License
+
+Proprietary. All rights reserved. Not open source.
