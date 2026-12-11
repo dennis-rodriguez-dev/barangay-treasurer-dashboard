@@ -1,0 +1,7 @@
+# Pinned Rust toolchain. rustup installs this version automatically the first
+# time cargo runs in this repository. Update deliberately, in its own pull
+# request, after checking that CI passes.
+[toolchain]
+channel = "1.100.1"
+components = ["rustfmt", "clippy"]
+profile = "minimal"
