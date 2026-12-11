@@ -1,0 +1,69 @@
+# Development standards
+
+These standards apply to every pull request. CI enforces the ones marked **(CI)**.
+
+## Toolchain
+
+- Rust is pinned in `rust-toolchain.toml` (currently 1.100.1, with rustfmt and clippy). Run `rustup toolchain install` once after cloning (rustup may also install it automatically on the first `cargo` command). Upgrade it only in its own pull request.
+- Node.js 22 LTS (`.nvmrc`) and **npm** only. Commit `package-lock.json`; never commit `pnpm-lock.yaml` or `yarn.lock`.
+
+## Coding standards
+
+### Rust
+
+- Format with `cargo fmt --all` **(CI)**: 4-space indentation, 100-character lines (`rustfmt.toml`).
+- Lint the business crates with `cargo clippy -p treasurer-core -p treasurer-storage --all-targets -- -D warnings` **(CI)**.
+- Workspace lints for `crates/*` **(CI)**:
+  - `unsafe_code` is forbidden.
+  - `clippy::float_arithmetic` is denied. Money is always the `Money` type in whole centavos.
+  - `unwrap`, `expect`, `panic!`, `todo!` and `dbg!` produce warnings (errors in CI) outside tests. Return `Result` with a meaningful error instead.
+- Business rules live only in `crates/core`. `src-tauri` registers commands and calls services. It contains no accounting logic.
+- Every command checks the session, then the feature, then the permission, before calling a service (from M1-08).
+- Every data change writes its audit entry in the same database transaction (from M1-04).
+- Dates are stored as ISO 8601 dates (`YYYY-MM-DD`); timestamps as UTC and shown in Philippine time (UTC+08:00).
+
+### TypeScript and Svelte
+
+- TypeScript strict mode; `npm run check` must pass **(CI)**.
+- Lint with `npm run lint` (ESLint with typescript-eslint and eslint-plugin-svelte) **(CI)**.
+- Format with `npm run format`; `npm run format:check` **(CI)**. Prettier settings are in `.prettierrc.json`.
+- The UI never computes money totals that are saved or reported. It shows values returned by the Rust core.
+- No network calls, CDNs, remote fonts or remote images. Everything is bundled.
+
+## Naming conventions
+
+| Item | Convention | Example |
+| --- | --- | --- |
+| Database tables | snake_case, plural | `official_receipts` |
+| Database columns | snake_case; money columns end in `_centavos` | `amount_centavos` |
+| Rust crates | kebab-case package, snake_case import | `treasurer-core` / `treasurer_core` |
+| Rust types and traits | PascalCase | `OfficialReceipt` |
+| Rust functions, modules, variables | snake_case | `post_receipt` |
+| Tauri commands | verb_noun, snake_case | `post_receipt`, `list_funds` |
+| TypeScript variables and functions | camelCase | `postReceipt` |
+| Svelte components | PascalCase file names | `ReceiptForm.svelte` |
+| Permission keys | `module.action` | `collections.post` |
+| Feature keys | `module.feature` | `property.physical_count` |
+| Branches | `feat/`, `fix/`, `chore/`, `docs/` + milestone and topic | `feat/m1-02-encrypted-database` |
+| Commits | Task ID + imperative subject | `M1-02: open encrypted database` |
+
+## Logging standards
+
+There are two separate channels, and they must never be mixed:
+
+| Channel | Purpose | Where | Contents |
+| --- | --- | --- | --- |
+| Technical log | Troubleshooting by the developer or support | Rotating log files in the app's log folder | Levels `error`, `warn`, `info` (default) and `debug` (development only); module and event names; counts and durations |
+| Audit log | Accountability for COA and turnover | `audit_log` table, hash-chained | Who, what, when, record, before and after values |
+
+Never write passwords, recovery codes, encryption keys, license private data, or money amounts and payor names to the technical log.
+
+## Security standards
+
+- **Threats considered:** a stolen or shared office PC, a copied database or backup, forged licenses, tampered updates, and malicious content in the web view.
+- **Passwords:** Argon2id, tuned to about 0.5 seconds on a low-end PC; lockout after 5 failed attempts; auto-lock after inactivity.
+- **Data at rest:** SQLCipher-encrypted database; backups encrypted with a separate backup password.
+- **Web view:** strict Content Security Policy (no remote sources, no `eval`); Tauri capabilities grant only the permissions the UI needs; prototype freezing enabled.
+- **Keys:** development signing keys live outside the repository; production keys are generated only at commercial release (see `docs/deferred-commercial-release/commercial-licensing.md`).
+- **Dependencies:** add a crate or npm package only when it is clearly needed; prefer well-maintained, widely used packages; review new dependencies in the pull request description.
+- **Data:** synthetic test data only. No real barangay records in the repository or on the development PC.

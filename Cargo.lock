@@ -3585,6 +3585,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "treasurer-core"
+version = "0.1.0"
+
+[[package]]
+name = "treasurer-storage"
+version = "0.1.0"
+dependencies = [
+ "treasurer-core",
+]
+
+[[package]]
 name = "try-lock"
 version = "0.2.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"

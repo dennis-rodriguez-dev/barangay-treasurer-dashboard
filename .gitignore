@@ -22,3 +22,27 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Rust build output
+src-tauri/target
+target
+
+# Other package managers (this project uses npm only)
+pnpm-lock.yaml
+yarn.lock
+
+# Local application data, databases and backups (never commit real or test data files)
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.btdbak
+
+# Keys and secrets (development keys live outside the repository)
+*.key
+*.key.pub
+*.pem
+.env
+.env.*
+!.env.example
