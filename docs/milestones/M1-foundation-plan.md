@@ -1,0 +1,62 @@
+# Milestone 1: Foundation, task plan (solo developer)
+
+**Goal:** a barangay can install the app, run the setup wizard, configure its profile, funds and chart of accounts, create users, and log in securely. Every action is audited, and every command passes the feature and permission checks. No money is recorded yet.
+
+**Estimate:** about 41 working days, roughly 8 weeks full-time for one developer. The roadmap's 4 weeks assumed two developers. Re-estimate after M1-03.
+
+**Requirements covered:** Local Password Security (complete); Dynamic Fund Monitoring (fund set-up); Real-Time Dashboard (shell); License Key Activation (feature registry with a development license); 100% Offline (enforced from the start).
+
+## Target structure after M1-00
+
+```
+barangay-treasurer-dashboard/
+  src/                  Svelte 5 + TypeScript UI (from the scaffold)
+  src-tauri/            Thin Tauri shell: commands, capabilities, window
+  crates/
+    core/               Business rules: Money, permissions, features, services (no Tauri, no UI)
+    storage/            Encrypted database, migrations, repositories
+  docs/                 This documentation
+  tests/fixtures/       Synthetic golden month and sample databases
+```
+
+`crates/reports` and `crates/licensing` are added in M8 and M9. Rule: `core` must compile and test on Linux without Tauri, so CI stays fast and free.
+
+## Tasks in order
+
+Each task is one branch and one pull request. Do not start a task until the previous one is merged, unless it is marked **parallel**.
+
+| ID | Task | Deliverables | Done when | Est. days |
+| --- | --- | --- | --- | --- |
+| M1-00 | Repository hardening (Phase 0 carry-over) | **Part A:** permanent app identifier `ph.dennisrodriguez.barangaytreasurer`; window defaults; Cargo package metadata; `.gitignore` for keys, local databases and backups; `.nvmrc`; documentation (`docs/dev`, `docs/milestones`, `docs/deferred-commercial-release`); npm-only setup guide; new README. **Part B (needs approval):** Cargo workspace with `crates/core` and `crates/storage`; pinned Rust toolchain; rustfmt and clippy settings; ESLint and Prettier; strict CSP and capabilities; GitHub Actions CI | `npm run check` passes; `npx tauri dev` still starts the app offline; CI green on `main` after Part B | 3 |
+| M1-01 | Money type and core errors | `Money` in whole centavos with safe add, subtract and compare; peso parsing and formatting (₱1,234.56); shared error type; date helpers in Philippine time | Unit tests cover rounding, negative values, overflow and formatting | 1 |
+| M1-02 | Encrypted database | SQLite with SQLCipher bundled in the build; WAL mode; foreign keys on; database path in the per-user app data folder; key provider abstraction (Windows machine-bound protection in the app, a test key in CI); startup integrity check | The file cannot be opened by a plain SQLite tool; open and close under 200 ms on your PC; integrity check result reported to the UI | 3 |
+| M1-03 | Migration runner and baseline schema | Numbered forward-only migrations in a transaction; `schema_version`; safety copy of the database before migrating; migration 0001 with the M1 tables (barangay_profile, settings, fiscal_years, accounting_periods, users, roles, role_permissions, sessions, audit_log, funds, accounts, feature_config, license) | Tests apply all migrations to an empty database and to a copy of the previous state; a failing migration leaves data unchanged | 3 |
+| M1-04 | Audit service | Append-only writer with a hash chain; audit entry written in the same transaction as each change; chain verification | Altering or deleting a row in a test copy is detected | 2 |
+| M1-05 | Authentication | Argon2id hashing tuned to about 0.5 s on your PC; login, logout, lockout after 5 failures for 5 minutes; sessions; inactivity auto-lock (default 10 min); change password; recovery code (hashed) | Unit tests for lockout and hashing; every login event audited | 3 |
+| M1-06 | Roles and permissions | Four fixed roles (Administrator, Treasurer, Encoder, Viewer); permission keys `module.action`; matrix from the planning document; rule that the Administrator cannot post transactions; at least one active Administrator | A test calls every permission as every role and matches the matrix | 2 |
+| M1-07 | Feature registry and entitlements | Static registry of feature keys (all 18 requirements as core features of the Standard edition); local enable or disable for optional features; entitlement reader using a development license signed with a local development key | Turning off a test feature blocks its commands; CI runs with default entitlements and with all features on | 2 |
+| M1-08 | Command layer | Every Tauri command goes through one guard: session check, then feature check, then permission check, then the service; typed request and response objects shared with TypeScript | A command called without permission is refused even if the UI is bypassed | 2 |
+| M1-09 | UI shell and component kit | App layout (sidebar built from the registry, header with barangay name, user and lock button); routing; minimal components (button, text field, peso field, date field, table, dialog, confirm-post pattern); Login, Lock and Forgot password screens | Keyboard-only navigation works; layout fits 1366 × 768 | 4 |
+| M1-10 | Settings, fiscal years and periods (**parallel** with M1-11 once M1-09 is merged) | Settings tabs (Barangay profile, Signatories, Security, Numbering, Display); fiscal years list; 12 open periods per year | Settings changes are audited with before and after values | 3 |
+| M1-11 | Funds | Funds list and form; standard fund template (General Fund, 20% Development Fund, SK, LDRRMF, GAD, Senior Citizens and PWD, BCPC) with configurable set-aside percentages; deactivate-only rule | Template loads; a used fund cannot be deleted or recoded | 2 |
+| M1-12 | Chart of accounts | Accounts list grouped by class; form; import of a standard account list from a bundled seed file (synthetic and provisional until a pilot accountant reviews it) | Search by code or title under 200 ms; used accounts cannot be deleted | 2 |
+| M1-13 | Users, audit log viewer, About | Users list and form, reset password, deactivate; read-only role matrix; audit log viewer with filters; About screen with edition and features | Each role sees exactly the allowed menus | 3 |
+| M1-14 | First-run setup wizard | Welcome, Barangay profile, Fiscal year, Administrator account, Recovery code (printable), Funds, Accounts, Finish; runs only when no Administrator exists | A non-technical person (a friend or family member) finishes it in under 15 minutes without help | 3 |
+| M1-15 | Dashboard shell | Widget host and registry, welcome card, refresh hook for later postings | Dashboard renders with no widgets and no errors | 1 |
+| M1-16 | Milestone verification | Full test run; performance check (cold start, idle memory of all app processes in Task Manager, hashing time) recorded in `docs/dev/performance-log.md`; manual notes for setup, login and users in `docs/manual/` drafts | All exit-gate items below are ticked | 2 |
+
+Total: about 41 working days (roughly 8 weeks full-time). Part-time work stretches this proportionally.
+
+## Exit gate before Milestone 2
+
+- [ ] All M1 tasks merged and CI green
+- [ ] Encrypted database, migrations with a safety copy, integrity check and audit chain all work
+- [ ] Each of the four roles sees and can do exactly what the matrix allows
+- [ ] Turning off a test feature hides it everywhere and blocks its commands
+- [ ] Setup wizard completed by a non-technical tester in under 15 minutes
+- [ ] Cold start under 5 seconds and idle memory recorded on your PC (and in a 4 GB virtual machine if available)
+- [ ] Money type, period model and audit service frozen; later changes need a written decision in `docs/dev/decisions/`
+
+## Not in M1
+
+Collections, deposits, disbursements, budget, bank, property, reports, Excel export, backup and restore screens, real licensing and updates. These belong to later milestones. Future Paid Customizations are not started at all.

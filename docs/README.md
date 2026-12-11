@@ -1,0 +1,9 @@
+# Barangay Treasurer Dashboard: Documentation
+
+| Folder | Contents |
+| --- | --- |
+| [dev/](dev/) | How we build: setup guide (npm), solo development policy, project identity, open questions |
+| [milestones/](milestones/) | Task plans per milestone, derived from the approved Master Implementation Roadmap |
+| [deferred-commercial-release/](deferred-commercial-release/) | Commercial and enterprise procedures marked **Deferred Until Commercial Release** |
+
+The approved planning document and Master Implementation Roadmap are the source of truth for scope. Version 1.0 contains only the 18 approved requirements. Anything else is a Future Paid Customization.
