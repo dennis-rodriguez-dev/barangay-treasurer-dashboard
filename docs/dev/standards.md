@@ -17,6 +17,7 @@ These standards apply to every pull request. CI enforces the ones marked **(CI)*
   - `unsafe_code` is forbidden.
   - `clippy::float_arithmetic` is denied. Money is always the `Money` type in whole centavos.
   - `unwrap`, `expect`, `panic!`, `todo!` and `dbg!` produce warnings (errors in CI) outside tests. Return `Result` with a meaningful error instead.
+  - Every crate under `crates/` must declare `[lints] workspace = true`. `src-tauri` declares an empty `[lints]` table on purpose: it keeps Rust's default lints, because its generated startup code is outside these rules. Cargo should print no `missing [lints]` warning.
 - Business rules live only in `crates/core`. `src-tauri` registers commands and calls services. It contains no accounting logic.
 - Every command checks the session, then the feature, then the permission, before calling a service (from M1-08).
 - Every data change writes its audit entry in the same database transaction (from M1-04).
