@@ -3,7 +3,10 @@
   import viteLogo from './assets/vite.svg';
   import heroImg from './assets/hero.png';
   import Counter from './lib/Counter.svelte';
+  import DatabaseStatus from './lib/DatabaseStatus.svelte';
 </script>
+
+<DatabaseStatus />
 
 <section id="center">
   <div class="hero">
