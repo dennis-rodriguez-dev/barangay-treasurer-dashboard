@@ -9,6 +9,7 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+chrono = { version = "0.4.46", default-features = false, features = ["clock", "std"] }
 thiserror = "2.0.21"
 
 [lints]

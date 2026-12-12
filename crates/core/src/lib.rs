@@ -8,9 +8,13 @@
 //! Modules are added milestone by milestone. M1-01 adds the money type, the
 //! shared error type and the Philippine time helpers.
 
+pub mod dates;
 pub mod error;
 pub mod money;
 
+pub use dates::{
+    PH_OFFSET, format_iso_date, now_ph, parse_iso_date, ph_date_of, to_ph_time, today_ph,
+};
 pub use error::{CoreError, CoreResult};
 pub use money::{FULL_PERCENT_BASIS_POINTS, Money};
 
