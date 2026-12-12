@@ -20,7 +20,7 @@ use std::time::{Duration, Instant};
 use rusqlite::{Connection, ErrorCode, OpenFlags, TransactionBehavior};
 use zeroize::Zeroizing;
 
-use crate::audit::AuditedTransaction;
+use crate::audit::{self, AuditChainReport, AuditChainStatus, AuditedTransaction};
 use crate::error::{StorageError, StorageResult};
 use crate::integrity::IntegrityReport;
 use crate::key::{DatabaseKey, KeyProvider};
@@ -43,6 +43,8 @@ pub struct Database {
     /// Kept so a safety copy can be encrypted with the same key. Wiped from
     /// memory when the database is dropped; never logged.
     key: DatabaseKey,
+    /// Result of the last audit chain check on this connection.
+    audit_status: AuditChainStatus,
 }
 
 /// The result of [`Database::open_or_create`].
@@ -121,6 +123,7 @@ impl Database {
             connection,
             path: path.to_path_buf(),
             key: key.clone(),
+            audit_status: AuditChainStatus::NotChecked,
         })
     }
 
@@ -143,6 +146,7 @@ impl Database {
             connection,
             path: path.to_path_buf(),
             key,
+            audit_status: AuditChainStatus::NotChecked,
         })
     }
 
@@ -150,6 +154,21 @@ impl Database {
     /// the database structure is sound (SQLite's `quick_check`).
     pub fn check_integrity(&self) -> StorageResult<IntegrityReport> {
         IntegrityReport::run(&self.connection)
+    }
+
+    /// Verifies the audit log's hash chain ([`audit::verify_chain`]) and
+    /// keeps the result, readable with [`Self::audit_status`]. Audit entries
+    /// can be recorded only after this passed. Run it after migrating.
+    pub fn verify_audit_chain(&mut self) -> StorageResult<AuditChainReport> {
+        let report = audit::verify_chain(&self.connection)?;
+        self.audit_status = report.status();
+        Ok(report)
+    }
+
+    /// The audit chain's state as of the last [`Self::verify_audit_chain`].
+    /// Later modules read this to show or act on a broken chain.
+    pub fn audit_status(&self) -> &AuditChainStatus {
+        &self.audit_status
     }
 
     /// Runs `change` in one write transaction and commits it if `change`
@@ -167,7 +186,7 @@ impl Database {
         let tx = self
             .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let write = AuditedTransaction::new(tx);
+        let write = AuditedTransaction::new(tx, self.audit_status.is_intact());
         let value = change(&write)?;
         write.commit()?;
         Ok(value)

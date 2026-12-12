@@ -33,11 +33,14 @@
 //! writer refuses JSON with field names that look like secrets, but that is
 //! only a safety net: callers must leave such fields out.
 
+use std::time::{Duration, Instant};
+
 use chrono::Utc;
 use rusqlite::{Connection, OptionalExtension, Row, Transaction};
 use sha2::{Digest, Sha256};
 
 use crate::error::{StorageError, StorageResult};
+use crate::migrations::AUDIT_TRIGGERS;
 
 /// `settings` key that holds the newest entry's id and hash, as
 /// `"<id>:<hash>"`. Reserved for the audit service: no other code may write
@@ -259,11 +262,13 @@ const SELECT_ENTRY: &str = "SELECT id, occurred_at, user_id, action, entity_type
 #[derive(Debug)]
 pub struct AuditedTransaction<'c> {
     tx: Transaction<'c>,
+    /// `true` only if the chain passed verification on this connection.
+    chain_verified: bool,
 }
 
 impl<'c> AuditedTransaction<'c> {
-    pub(crate) fn new(tx: Transaction<'c>) -> Self {
-        Self { tx }
+    pub(crate) fn new(tx: Transaction<'c>, chain_verified: bool) -> Self {
+        Self { tx, chain_verified }
     }
 
     pub(crate) fn commit(self) -> StorageResult<()> {
@@ -277,10 +282,14 @@ impl<'c> AuditedTransaction<'c> {
 
     /// Appends an audit entry to the chain, in this transaction.
     ///
-    /// Refuses invalid entries ([`StorageError::InvalidAuditEntry`]) and
-    /// refuses to extend a chain whose newest entry or chain head does not
-    /// check out ([`StorageError::AuditChainBroken`]).
+    /// Refuses invalid entries ([`StorageError::InvalidAuditEntry`]). Refuses
+    /// to extend a chain ([`StorageError::AuditChainBroken`]) that has not
+    /// passed [`crate::Database::verify_audit_chain`] on this connection, or
+    /// whose newest entry or chain head no longer checks out.
     pub fn record(&self, entry: &NewAuditEntry<'_>) -> StorageResult<AuditRecord> {
+        if !self.chain_verified {
+            return Err(StorageError::AuditChainBroken);
+        }
         validate(&self.tx, entry)?;
         let last = self
             .tx
@@ -347,6 +356,182 @@ impl<'c> AuditedTransaction<'c> {
         )?;
         Ok(record)
     }
+}
+
+/// The audit chain's state on an open database, kept for the app and for
+/// later modules (for example the audit viewer in M1-13).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AuditChainStatus {
+    /// Not verified since the database was opened. Nothing can be recorded.
+    NotChecked,
+    /// Verified with no problem.
+    Intact {
+        /// Number of entries checked.
+        entries: u64,
+    },
+    /// Verification found a problem. Nothing more can be recorded until it
+    /// is resolved (the app still opens and can be used to look at records).
+    Broken(AuditChainProblem),
+}
+
+impl AuditChainStatus {
+    /// `true` if the chain was verified and has no problem.
+    pub fn is_intact(&self) -> bool {
+        matches!(self, Self::Intact { .. })
+    }
+}
+
+/// The first problem [`verify_chain`] found.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AuditChainProblem {
+    /// The entry where the problem was found, if it is about one entry.
+    pub entry_id: Option<i64>,
+    /// What is wrong.
+    pub kind: AuditChainProblemKind,
+}
+
+/// What kind of problem [`verify_chain`] found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum AuditChainProblemKind {
+    /// The triggers that make the audit log append-only are missing.
+    ProtectionMissing,
+    /// An entry's id is not the next number: an entry before it is missing,
+    /// or an entry was inserted with a made-up id.
+    OutOfSequence {
+        /// The id the entry should have had.
+        expected_id: i64,
+    },
+    /// An entry's `prev_hash` does not match the entry before it: an entry
+    /// was removed, inserted, reordered or edited.
+    LinkBroken,
+    /// An entry's contents do not match its hash: it was edited.
+    ContentChanged,
+    /// There are entries but no chain head.
+    HeadMissing,
+    /// The chain head does not match the newest entry: newer entries were
+    /// deleted, an entry was added outside the app, or the head was edited.
+    HeadMismatch,
+}
+
+impl AuditChainProblem {
+    /// Plain-language description for the user and the technical log. It
+    /// names entry numbers only, never record contents.
+    pub fn description(&self) -> String {
+        let at = |id: Option<i64>| id.map_or_else(String::new, |id| format!(" at entry {id}"));
+        match self.kind {
+            AuditChainProblemKind::ProtectionMissing => {
+                "the protection that stops audit entries from being changed is missing".into()
+            }
+            AuditChainProblemKind::OutOfSequence { expected_id } => format!(
+                "an entry is missing or was added outside the app{} (expected entry {expected_id})",
+                at(self.entry_id)
+            ),
+            AuditChainProblemKind::LinkBroken => format!(
+                "the link to the previous entry is broken{}",
+                at(self.entry_id)
+            ),
+            AuditChainProblemKind::ContentChanged => {
+                format!("an entry was changed{}", at(self.entry_id))
+            }
+            AuditChainProblemKind::HeadMissing => {
+                "the record of the newest entry is missing".into()
+            }
+            AuditChainProblemKind::HeadMismatch => format!(
+                "the newest entries were removed or added outside the app{}",
+                at(self.entry_id)
+            ),
+        }
+    }
+}
+
+/// Result of [`verify_chain`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AuditChainReport {
+    /// Number of entries read.
+    pub entries: u64,
+    /// Time taken.
+    pub duration: Duration,
+    /// The first problem found, or `None` if the chain is intact.
+    pub problem: Option<AuditChainProblem>,
+}
+
+impl AuditChainReport {
+    /// The status this report gives the database.
+    pub fn status(&self) -> AuditChainStatus {
+        match &self.problem {
+            None => AuditChainStatus::Intact {
+                entries: self.entries,
+            },
+            Some(problem) => AuditChainStatus::Broken(problem.clone()),
+        }
+    }
+}
+
+/// Checks the whole audit log, in one consistent snapshot, and stops at the
+/// first problem. Never writes. Entries are read one at a time, so memory use
+/// does not grow with the log.
+pub fn verify_chain(connection: &Connection) -> StorageResult<AuditChainReport> {
+    let started = Instant::now();
+    // A read transaction: every read below sees the same snapshot, even if
+    // another connection writes meanwhile. Dropping it ends it.
+    let snapshot = connection.unchecked_transaction()?;
+    let (entries, problem) = find_problem(&snapshot)?;
+    drop(snapshot);
+    Ok(AuditChainReport {
+        entries,
+        duration: started.elapsed(),
+        problem,
+    })
+}
+
+fn find_problem(connection: &Connection) -> StorageResult<(u64, Option<AuditChainProblem>)> {
+    let problem = |entry_id, kind| Some(AuditChainProblem { entry_id, kind });
+    let triggers: i64 = connection.query_row(
+        "SELECT count(*) FROM sqlite_schema WHERE type = 'trigger' \
+         AND tbl_name = 'audit_log' AND name IN (?1, ?2)",
+        [AUDIT_TRIGGERS[0], AUDIT_TRIGGERS[1]],
+        |row| row.get(0),
+    )?;
+    if triggers != 2 {
+        return Ok((0, problem(None, AuditChainProblemKind::ProtectionMissing)));
+    }
+
+    let mut entries: u64 = 0;
+    let mut expected_id: i64 = 1;
+    let mut prev_hash = GENESIS_HASH.to_string();
+    let mut statement = connection.prepare(&format!("{SELECT_ENTRY} ORDER BY id"))?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let record = AuditRecord::from_row(row)?;
+        entries += 1;
+        let id = Some(record.id);
+        if record.id != expected_id {
+            let kind = AuditChainProblemKind::OutOfSequence { expected_id };
+            return Ok((entries, problem(id, kind)));
+        }
+        if record.prev_hash != prev_hash {
+            return Ok((entries, problem(id, AuditChainProblemKind::LinkBroken)));
+        }
+        if !record.hash_matches() {
+            return Ok((entries, problem(id, AuditChainProblemKind::ContentChanged)));
+        }
+        prev_hash = record.hash;
+        expected_id = expected_id.saturating_add(1);
+    }
+
+    let last_id = expected_id - 1;
+    let head = read_chain_head(connection)?;
+    let head_problem = match head {
+        None if entries == 0 => None,
+        None => problem(Some(last_id), AuditChainProblemKind::HeadMissing),
+        Some(head) if entries > 0 && head == chain_head_value(last_id, &prev_hash) => None,
+        Some(_) => problem(
+            (entries > 0).then_some(last_id),
+            AuditChainProblemKind::HeadMismatch,
+        ),
+    };
+    Ok((entries, head_problem))
 }
 
 fn chain_head_value(id: i64, hash: &str) -> String {

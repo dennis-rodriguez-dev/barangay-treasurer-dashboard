@@ -5,11 +5,14 @@
 //! the operating system's credential store ([`key`]), and checks integrity at
 //! startup ([`IntegrityReport`]). It upgrades the schema with numbered,
 //! forward-only migrations ([`Migrator`]), after taking a verified safety copy
-//! ([`safety_copy`]). Business rules stay in `treasurer-core`.
+//! ([`safety_copy`]). Every data change is written with its tamper-evident,
+//! hash-chained audit entry in the same transaction ([`audit`],
+//! [`Database::write`]). Business rules stay in `treasurer-core`.
 //!
 //! The rules that protect existing records are recorded in
-//! `docs/dev/decisions/0002-database-encryption-key.md` and
-//! `docs/dev/decisions/0003-migrations-and-safety-copies.md`.
+//! `docs/dev/decisions/0002-database-encryption-key.md`,
+//! `docs/dev/decisions/0003-migrations-and-safety-copies.md` and
+//! `docs/dev/decisions/0004-audit-log-hash-chain.md`.
 
 pub mod audit;
 pub mod database;
@@ -19,6 +22,7 @@ pub mod key;
 pub mod migrations;
 pub mod safety_copy;
 
+pub use audit::{AuditChainReport, AuditChainStatus, AuditedTransaction, NewAuditEntry};
 pub use database::{APPLICATION_ID, DATABASE_FILE_NAME, Database, OpenedDatabase};
 pub use error::{StorageError, StorageResult};
 pub use integrity::IntegrityReport;
