@@ -77,6 +77,7 @@ On every start the app brings the database schema up to date with the migrations
 
 - The app never deletes safety copies. Old ones can be removed by hand with the app closed. Remove them too when starting over with a fresh database, because they can only be opened with the key you are deleting.
 - A file ending in `.partial` is an unfinished copy left by an interrupted start. It is never used and can be deleted.
+- `treasurer.db-wal` and `treasurer.db-shm` hold recent committed changes until SQLite folds them into `treasurer.db` (on a clean close or automatically). Never delete, move or copy them separately from `treasurer.db`; always back up and restore all three files together, with the app closed. Stopping `npx tauri dev` with Ctrl+C skips the clean close, so the WAL stays until the next clean close. That is safe, but close the app with its window button when you can.
 - To add a migration: create the next numbered `.sql` file, add it to `MIGRATIONS` in `crates/storage/src/migrations.rs`, then refresh the schema snapshot and update [database-schema.md](database-schema.md):
 
 ```powershell

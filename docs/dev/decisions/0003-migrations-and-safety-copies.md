@@ -75,6 +75,19 @@ Some changes (rebuilding a table other tables point to) need `PRAGMA foreign_key
 - The first Windows run (2026-12-12) failed in 17 tests with "Access is denied" while saving the safety copy. All 17 had the same cause: the copy was flushed through a read-only file handle. Linux allows that, so the Linux CI did not catch it. Windows `FlushFileBuffers` needs write access. The copy is now flushed through a handle opened for writing (it is not truncated or changed). The regression tests are in `safety_copy.rs`.
 - No step needs Administrator rights. Everything happens in the user's own `%LOCALAPPDATA%` folder (or a temporary folder in tests).
 
+## Verification on Windows (M1-03)
+
+Run by the developer on Windows on 2026-12-12, after the fix described in "Windows notes":
+
+1. All 29 migration tests passed (1 ignored: the demo), and so did the existing core and storage tests.
+2. The real database's SHA-256 and the Credential Manager key were recorded before testing. They were unchanged through every isolated test.
+3. Demo in a temporary folder with a throwaway key: a synthetic database was upgraded from version 0 to 1. Exactly one verified `treasurer-v0000-….db` safety copy was made, with no `.partial` left over. The copy has no SQLite header, and `sqlite3` reported "file is not a database".
+4. Before the app run, the development database (`treasurer.db`, `-wal`, `-shm`) was backed up and every file matched by SHA-256.
+5. `npx tauri dev`: "Database OK", schema upgraded from 0 to 1. No safety copy was made, because the database had no tables. The key was unchanged.
+6. Second start: schema version 1, no repeated migration, integrity check passed. After closing with the window button, the WAL was folded into the main file: `treasurer.db` went from 4,096 to 126,976 bytes, and `-wal` and `-shm` were removed.
+
+Observation: after the first run the main file was still 4,096 bytes and the migration sat in `treasurer.db-wal` (127,752 bytes), because the app was stopped with Ctrl+C before its exit handler could close the database. That is normal WAL behaviour: the commit was already flushed to the WAL (`synchronous = FULL`), and it was folded in on the next clean close. The `-wal` file must never be deleted or copied without the main file (see [setup.md](../setup.md)).
+
 ## Consequences
 
 - Each new migration needs: the SQL file, an entry in `MIGRATIONS`, a frozen-checksum test once merged, an update of `tests/expected_schema.sql` (`UPDATE_EXPECTED_SCHEMA=1`), and an entry in [database-schema.md](../database-schema.md).
