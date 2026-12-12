@@ -27,6 +27,11 @@ These standards apply to every pull request. CI enforces the ones marked **(CI)*
   - Never delete, overwrite or recreate an existing database file, and never replace a saved key. When something is wrong, return a clear `StorageError` and leave the files alone.
   - Do not change the connection settings (WAL, `foreign_keys`, `synchronous = FULL`, `temp_store = MEMORY`) or the SQLCipher cipher settings without a new decision record.
   - Storage tests use `MemoryKeyProvider` and temporary folders, never the real app data folder or Credential Manager.
+- Schema changes follow [decision 0003](decisions/0003-migrations-and-safety-copies.md):
+  - Every change is a new numbered file in `crates/storage/migrations/`, added to `MIGRATIONS`. Never edit, rename or remove a migration that is in `main`; add a frozen-checksum test for it when it merges.
+  - Use the schema conventions in [database-schema.md](database-schema.md) (`STRICT` tables, `_centavos`, basis points, UTC timestamps) and update that file and `tests/expected_schema.sql` in the same pull request.
+  - Never `UPDATE` or `DELETE` audit log entries, and never drop the `audit_log_no_update` and `audit_log_no_delete` triggers. A restructure of `audit_log` must copy every entry unchanged and recreate both triggers in the same migration.
+  - Never upgrade without the runner (`Migrator`), so the safety copy, checks and single transaction always apply.
 - Money follows [decision 0001](decisions/0001-money-in-whole-centavos.md):
   - Use `treasurer_core::Money` for every amount and its checked methods (`checked_add`, `checked_sub`, `checked_sum`) for arithmetic.
   - Percentages are `u32` basis points (20% is `2000`). Use `Money::percent` for a single percentage and `Money::allocate` when parts must add up to the whole.

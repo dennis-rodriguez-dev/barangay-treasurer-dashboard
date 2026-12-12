@@ -6,3 +6,4 @@ Short records of decisions that later work must not change without a new record.
 | --- | --- | --- |
 | [0001](0001-money-in-whole-centavos.md) | Money is stored and calculated in whole centavos | Accepted |
 | [0002](0002-database-encryption-key.md) | Database encryption (SQLCipher), key in Windows Credential Manager, and rules that protect existing records | Accepted |
+| [0003](0003-migrations-and-safety-copies.md) | Forward-only schema migrations in one transaction, verified safety copy before every upgrade, append-only audit log | Accepted |

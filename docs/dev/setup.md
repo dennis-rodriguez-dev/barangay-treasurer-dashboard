@@ -71,6 +71,18 @@ If `cmdkey` reports that the credential was not found, open Control Panel > Cred
 
 Deleting only the file gives "The database file is missing…" and deleting only the key gives "…its encryption key was not found…". Both are deliberate: the app never replaces a database it cannot open with an empty one.
 
+### Schema upgrades and safety copies
+
+On every start the app brings the database schema up to date with the migrations in `crates/storage/migrations/` ([decision 0003](decisions/0003-migrations-and-safety-copies.md)). Before upgrading a database that holds anything, it saves a verified copy in `%LOCALAPPDATA%\ph.dennisrodriguez.barangaytreasurer\safety-copies\`, named `treasurer-v<old version>-<UTC time>.db`. The status line in the app shows the schema version and where the copy went.
+
+- The app never deletes safety copies. Old ones can be removed by hand with the app closed. Remove them too when starting over with a fresh database, because they can only be opened with the key you are deleting.
+- A file ending in `.partial` is an unfinished copy left by an interrupted start. It is never used and can be deleted.
+- To add a migration: create the next numbered `.sql` file, add it to `MIGRATIONS` in `crates/storage/src/migrations.rs`, then refresh the schema snapshot and update [database-schema.md](database-schema.md):
+
+```powershell
+$env:UPDATE_EXPECTED_SCHEMA = "1"; cargo test -p treasurer-storage --test migrations schema_matches_the_committed_snapshot; Remove-Item Env:UPDATE_EXPECTED_SCHEMA
+```
+
 ## Troubleshooting
 
 - **`link.exe` not found or MSVC errors:** the C++ Build Tools workload is missing. Re-run the Build Tools installer and add "Desktop development with C++".

@@ -952,3 +952,42 @@ fn migrating_is_fast() {
         "took {elapsed:?}"
     );
 }
+
+/// Leaves a demonstration on disk for the Windows verification steps: a
+/// synthetic M1-02-style database, upgraded to the latest version, with its
+/// safety copy. Uses a throwaway in-memory key (lost when the test ends), so
+/// the files can be inspected but not opened again. Run with:
+///
+/// ```powershell
+/// $env:M1_03_DEMO_DIR = "$env:TEMP\btd-m1-03-demo"
+/// cargo test -p treasurer-storage --test migrations leave_a_demo -- --ignored --exact --nocapture
+/// ```
+///
+/// The folder must not exist yet or must be empty; nothing is overwritten.
+#[test]
+#[ignore = "manual demonstration for the Windows verification steps"]
+fn leave_a_demo() {
+    let folder = PathBuf::from(std::env::var_os("M1_03_DEMO_DIR").expect("set M1_03_DEMO_DIR"));
+    fs::create_dir_all(&folder).unwrap();
+    assert!(
+        fs::read_dir(&folder).unwrap().next().is_none(),
+        "{} must be empty",
+        folder.display()
+    );
+    let s = Setup {
+        _dir: TempDir::new().unwrap(),
+        path: folder.join(DATABASE_FILE_NAME),
+        copies: folder.join(SAFETY_COPY_FOLDER),
+        keys: MemoryKeyProvider::new(),
+    };
+    create_m1_02_database_with_records(&s, 100);
+    let mut db = open(&s);
+    let report = Migrator::shipped().run(&mut db, &s.copies).unwrap();
+    db.close().unwrap();
+    println!("database:    {}", s.path.display());
+    println!(
+        "upgraded:    version {} -> {}",
+        report.from_version, report.to_version
+    );
+    println!("safety copy: {}", report.safety_copy.unwrap().display());
+}
