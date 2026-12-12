@@ -1,11 +1,23 @@
 //! Encrypted local storage for the Barangay Treasurer Dashboard.
 //!
-//! This crate will own the SQLite (SQLCipher) database: opening and
-//! encrypting the file, migrations with a safety copy, repositories, and
-//! backup and restore. Business rules stay in `treasurer-core`.
+//! This crate owns the SQLite database, encrypted with SQLCipher. It opens
+//! and creates the database safely ([`Database`]), keeps the encryption key in
+//! the operating system's credential store ([`key`]), and checks integrity at
+//! startup ([`IntegrityReport`]). Business rules stay in `treasurer-core`.
 //!
-//! The encrypted database is added in task M1-02 and the migration runner in
-//! task M1-03.
+//! The rules that protect existing records are recorded in
+//! `docs/dev/decisions/0002-database-encryption-key.md`. Migrations are added
+//! in task M1-03.
+
+pub mod database;
+pub mod error;
+pub mod integrity;
+pub mod key;
+
+pub use database::{APPLICATION_ID, DATABASE_FILE_NAME, Database, OpenedDatabase};
+pub use error::{StorageError, StorageResult};
+pub use integrity::IntegrityReport;
+pub use key::{CredentialStoreKeyProvider, DatabaseKey, KeyProvider, MemoryKeyProvider};
 
 /// Version of the business-rules crate this storage layer was built with.
 pub fn core_version() -> &'static str {

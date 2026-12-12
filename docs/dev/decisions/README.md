@@ -5,3 +5,4 @@ Short records of decisions that later work must not change without a new record.
 | No. | Decision | Status |
 | --- | --- | --- |
 | [0001](0001-money-in-whole-centavos.md) | Money is stored and calculated in whole centavos | Accepted |
+| [0002](0002-database-encryption-key.md) | Database encryption (SQLCipher), key in Windows Credential Manager, and rules that protect existing records | Accepted |

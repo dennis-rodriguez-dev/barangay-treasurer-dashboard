@@ -21,7 +21,7 @@ This project is built by one independent developer, testing locally, with no pai
 | B6 Folder architecture | Done (M1-00) | Keep the scaffold's `src/` (Svelte) and `src-tauri/`; add a Cargo workspace under `crates/` |
 | B7 Tauri configuration | Done (M1-00) | Permanent identifier, window defaults, strict CSP, minimal capabilities |
 | B8 Svelte project | Done | Strict TypeScript checks added in M1-00 |
-| B9 SQLite and SQLCipher | In M1 | First technical task (M1-02) |
+| B9 SQLite and SQLCipher | Done (M1-02) | SQLCipher bundled through `rusqlite`; key in Windows Credential Manager ([decision 0002](decisions/0002-database-encryption-key.md)) |
 | B10 Migration framework | In M1 | M1-03 |
 | B11 Environment profiles | Later | Dev profile only for now; pilot and stable profiles added with licensing and updates (M9) |
 | C1 to C5 Standards | Done (M1-00) | [standards.md](standards.md); enforced by CI |

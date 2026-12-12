@@ -1,0 +1,32 @@
+import { invoke } from '@tauri-apps/api/core';
+
+/** Overall result of opening the encrypted database at startup. */
+export type DatabaseHealth = 'ready' | 'integrityProblem' | 'error';
+
+/** Startup database status, as returned by the Rust command `get_database_status`. */
+export interface DatabaseStatus {
+  health: DatabaseHealth;
+  /** Plain-language message for the user. */
+  message: string;
+  /** True if a new, empty database was created on this start. */
+  created: boolean;
+  /** Time to read the key, unlock and configure the database. */
+  openMicroseconds: number | null;
+  /** Time taken by the startup integrity check. */
+  checkMicroseconds: number | null;
+  /** Number of problems the integrity check found. */
+  problemCount: number;
+}
+
+/** Asks the Rust core how opening the database went. */
+export function getDatabaseStatus(): Promise<DatabaseStatus> {
+  return invoke<DatabaseStatus>('get_database_status');
+}
+
+/** Formats a duration in microseconds as milliseconds, for example "0.4 ms". */
+export function formatMilliseconds(microseconds: number | null): string {
+  if (microseconds === null) {
+    return 'not measured';
+  }
+  return `${(microseconds / 1000).toFixed(1)} ms`;
+}
