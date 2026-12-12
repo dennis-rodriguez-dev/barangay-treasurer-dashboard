@@ -70,6 +70,16 @@ COA accountability and turnover between treasurers depend on a trustworthy recor
 
 Stronger protection, for example printing or exporting the chain head with reports (M8) or with backups (M9), so a rewrite would no longer match a copy held elsewhere, can be added later without changing the format.
 
+## Windows verification (2026-12-12, by the developer)
+
+All passed. The real database and its key were unchanged throughout.
+
+1. `cargo test -p treasurer-storage` on Windows: no failures, including the pinned hash-format test and all audit tests.
+2. Tamper demo with a throwaway key: the original synthetic database (20 entries) verified as intact; in the tampered copy, the change was detected at entry 7.
+3. The dev database was backed up first, and the backup's SHA-256 matched the original.
+4. `npx tauri dev`, started twice: both times the integrity check passed and the status showed "Audit log tamper check passed: 0 entries". No app process remained after closing.
+5. Afterwards `treasurer.db` was still 126,976 bytes, its SHA-256 still matched the backup, and the Credential Manager key was unchanged.
+
 ## Consequences
 
 - Every later task that changes data (M1-05 onward) writes through `Database::write` and records an entry in the same closure.
