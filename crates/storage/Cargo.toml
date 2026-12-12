@@ -12,7 +12,11 @@ publish.workspace = true
 treasurer-core = { path = "../core" }
 # SQLite with SQLCipher encryption, compiled into the app together with its
 # own copy of OpenSSL, so no separate SQLCipher or OpenSSL install is needed.
-rusqlite = { version = "0.44.0", features = ["bundled-sqlcipher-vendored-openssl"] }
+rusqlite = { version = "0.44.0", features = [
+    "bundled-sqlcipher-vendored-openssl",
+    # Online backup API, used for the safety copy before a migration.
+    "backup",
+] }
 # Credential store interface used for the database key (decision 0002).
 keyring-core = "1.1.0"
 # Operating system random numbers for new database keys.
@@ -20,6 +24,11 @@ getrandom = "0.4.4"
 # Wipes key material from memory when it is dropped.
 zeroize = "1.9.2"
 thiserror = "2.0.21"
+# UTC timestamps for applied migrations and safety copy names (same version
+# as treasurer-core).
+chrono = { version = "0.4.46", default-features = false, features = ["clock", "std"] }
+# SHA-256 checksums of migrations, so an edited shipped migration is detected.
+sha2 = "0.10"
 
 [target.'cfg(windows)'.dependencies]
 # Windows Credential Manager back end for keyring-core.

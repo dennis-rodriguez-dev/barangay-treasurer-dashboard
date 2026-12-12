@@ -75,6 +75,93 @@ pub enum StorageError {
     #[error("The app could not create a new encryption key. Try again.")]
     RandomUnavailable,
 
+    /// The database was made by a newer version of the app: it has a
+    /// migration this version does not know.
+    #[error(
+        "This database was upgraded by a newer version of the app. \
+         Install the newer version to open it. The database was not changed."
+    )]
+    DatabaseTooNew,
+
+    /// A migration already applied to this database differs from the one
+    /// shipped with this app. Shipped migrations must never be edited.
+    #[error(
+        "The database structure does not match this version of the app (step {version} differs). \
+         The database was not changed. Ask for help."
+    )]
+    MigrationChanged {
+        /// The migration whose checksum differs.
+        version: u32,
+    },
+
+    /// The record of applied migrations has a gap or is out of order.
+    #[error(
+        "The database's upgrade history is not in order, so it was not upgraded. \
+         The database was not changed. Ask for help."
+    )]
+    MigrationHistoryInvalid,
+
+    /// The app's own list of migrations is not numbered 1, 2, 3 … (a
+    /// programming error caught by tests).
+    #[error("This version of the app has an invalid list of database upgrades.")]
+    MigrationListInvalid,
+
+    /// A migration failed. Everything it and the other pending migrations
+    /// did was rolled back.
+    #[error(
+        "Upgrading the database failed at step {version}. All upgrade changes were undone, \
+         so the database was not changed."
+    )]
+    MigrationFailed {
+        /// The migration that failed.
+        version: u32,
+        /// The SQLite error.
+        #[source]
+        source: rusqlite::Error,
+    },
+
+    /// After the migrations ran, some records referred to records that do
+    /// not exist. Everything was rolled back.
+    #[error(
+        "Upgrading the database would have broken links between records, so all upgrade \
+         changes were undone. The database was not changed."
+    )]
+    MigrationBrokeReferences,
+
+    /// The triggers that keep the audit log append-only are missing, either
+    /// in the database or after a migration. Nothing was migrated.
+    #[error(
+        "The protection on the audit log is missing, so the database was not upgraded. \
+         The database was not changed. Ask for help."
+    )]
+    AuditProtectionMissing,
+
+    /// Another copy of the app changed the database between the safety copy
+    /// and the migration.
+    #[error(
+        "The database was changed by another window of the app during the upgrade, so the \
+         upgrade was stopped. The database was not changed. Close other windows and restart."
+    )]
+    ChangedDuringMigration,
+
+    /// The integrity check found damage, so the database was not migrated.
+    #[error(
+        "The integrity check found damage, so the database was not upgraded. \
+         The database was not changed. Restore it from a backup, or ask for help."
+    )]
+    NotMigratedBecauseDamaged,
+
+    /// The safety copy could not be made or did not pass verification, so
+    /// nothing was migrated.
+    #[error(
+        "A safety copy of the database could not be made ({reason}), so the database was \
+         not upgraded. The database was not changed. Check that the disk has free space and restart."
+    )]
+    SafetyCopyFailed {
+        /// What went wrong, in plain language.
+        reason: &'static str,
+    },
+
     /// A file system operation failed.
     #[error("The database folder could not be used ({action}).")]
     Io {
@@ -105,6 +192,18 @@ mod tests {
             StorageError::KeyInvalid,
             StorageError::CannotUnlock,
             StorageError::NotOurDatabase,
+            StorageError::DatabaseTooNew,
+            StorageError::MigrationChanged { version: 1 },
+            StorageError::MigrationHistoryInvalid,
+            StorageError::MigrationFailed {
+                version: 2,
+                source: rusqlite::Error::InvalidQuery,
+            },
+            StorageError::MigrationBrokeReferences,
+            StorageError::AuditProtectionMissing,
+            StorageError::ChangedDuringMigration,
+            StorageError::NotMigratedBecauseDamaged,
+            StorageError::SafetyCopyFailed { reason: "test" },
         ] {
             assert!(
                 error.to_string().contains("was not changed"),

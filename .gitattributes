@@ -1,0 +1,3 @@
+# Keep line endings identical on every computer: migration checksums and
+# the schema snapshot are computed from these files.
+*.sql text eol=lf
