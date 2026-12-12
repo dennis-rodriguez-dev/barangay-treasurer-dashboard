@@ -5,8 +5,12 @@
 //! dependency on Tauri or the UI, so it can be tested on any platform and
 //! reused by a future local-network edition.
 //!
-//! Modules are added milestone by milestone, starting with the money type in
-//! task M1-01.
+//! Modules are added milestone by milestone. M1-01 adds the money type, the
+//! shared error type and the Philippine time helpers.
+
+pub mod error;
+
+pub use error::{CoreError, CoreResult};
 
 /// Version of the business-rules crate, taken from `Cargo.toml`.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
