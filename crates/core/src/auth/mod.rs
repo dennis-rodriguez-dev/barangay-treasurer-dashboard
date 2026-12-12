@@ -8,10 +8,20 @@
 //! Secrets (passwords, recovery codes, session tokens) are never written to
 //! errors, `Debug` output, the technical log or the audit log.
 
+pub mod lockout;
 pub mod password;
 pub mod recovery_code;
+pub mod session;
 
+pub use lockout::{
+    FailureOutcome, LOCKOUT_DURATION, LOCKOUT_MINUTES, LockState, MAX_FAILED_ATTEMPTS, lock_state,
+    minutes_left, record_failure,
+};
 pub use password::{
     CredentialHasher, HashCost, MAX_PASSWORD_CHARS, MIN_PASSWORD_CHARS, check_new_password,
 };
 pub use recovery_code::{RECOVERY_CODE_CHARS, RecoveryCode};
+pub use session::{
+    AUTO_LOCK_SETTING, DEFAULT_AUTO_LOCK_MINUTES, IdleTimer, MAX_AUTO_LOCK_MINUTES,
+    MIN_AUTO_LOCK_MINUTES, Moment, SessionToken, auto_lock_minutes,
+};

@@ -16,6 +16,9 @@ thiserror = "2.0.21"
 # Operating system random numbers for salts, session tokens and recovery
 # codes (same version as treasurer-storage).
 getrandom = "0.4.4"
+# SHA-256 of session tokens; only the hash is stored (same version as
+# treasurer-storage).
+sha2 = "0.10"
 # Wipes passwords, recovery codes and tokens from memory when dropped.
 zeroize = "1.9.2"
 
