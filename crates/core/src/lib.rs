@@ -9,8 +9,10 @@
 //! shared error type and the Philippine time helpers.
 
 pub mod error;
+pub mod money;
 
 pub use error::{CoreError, CoreResult};
+pub use money::{FULL_PERCENT_BASIS_POINTS, Money};
 
 /// Version of the business-rules crate, taken from `Cargo.toml`.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
