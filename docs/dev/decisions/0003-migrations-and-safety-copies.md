@@ -37,9 +37,9 @@ The database structure will change in every milestone, and each treasurer's PC u
    | --- | --- |
    | Create `safety-copies\treasurer-vNNNN-<UTC time>.db.partial` with "create new" (fails if any file is there) | Overwriting anything |
    | Copy with SQLite's online backup API, all pages in one step, encrypted with the same key | **Active connections:** the backup reads one consistent snapshot; readers on other connections keep working. **WAL:** committed changes still in the write-ahead log are included, so no checkpoint is needed and a checkpoint failure cannot affect the copy |
-   | Close the copy and flush it to disk (`sync_all`) | A power cut just after the copy |
+   | Close the copy and flush it to disk (`sync_all` on a handle opened for writing, because Windows refuses to flush a read-only handle) | A power cut just after the copy |
    | Verify: open with the key, `cipher_integrity_check`, `quick_check`, `application_id`, identical structure and identical row count in every table | A copy that is incomplete or damaged |
-   | Rename `.partial` to `.db` (only if no file has that name) | **Interrupted copies:** a file without `.partial` is always complete and verified |
+   | Rename `.partial` to `.db` (only if no file has that name; retried for up to about 1 second if Windows reports the file in use, for example by an antivirus scan) | **Interrupted copies:** a file without `.partial` is always complete and verified |
    | Upgrade under the write lock, checking `data_version` first | A change by another window between copy and upgrade |
 
 10. If a step fails, the `.partial` file made by that attempt is removed and the database is not touched. If the app is interrupted (crash or power cut), a `.partial` file may remain. It is never used as a copy; it can be deleted by hand.
@@ -69,6 +69,11 @@ Some changes (rebuilding a table other tables point to) need `PRAGMA foreign_key
 2. Integrity check. If it fails or cannot finish, do not upgrade; show a warning.
 3. If migrations are pending: verified safety copy, then upgrade in one transaction.
 4. Show the result: schema version, the version upgraded from, and where the safety copy is. If the upgrade fails, show the error and do not use the database.
+
+## Windows notes
+
+- The first Windows run (2026-12-12) failed in 17 tests with "Access is denied" while saving the safety copy. All 17 had the same cause: the copy was flushed through a read-only file handle. Linux allows that, so the Linux CI did not catch it. Windows `FlushFileBuffers` needs write access. The copy is now flushed through a handle opened for writing (it is not truncated or changed). The regression tests are in `safety_copy.rs`.
+- No step needs Administrator rights. Everything happens in the user's own `%LOCALAPPDATA%` folder (or a temporary folder in tests).
 
 ## Consequences
 

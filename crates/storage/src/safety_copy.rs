@@ -26,7 +26,7 @@
 //! computer's database key, so they are **not** backups: they cannot be opened
 //! on another computer or after the key is lost.
 
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, OpenOptions};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
@@ -89,7 +89,7 @@ pub(crate) fn create_verified(
             reason: "a file with the safety copy's name appeared",
         });
     }
-    if let Err(source) = fs::rename(&partial_path, &final_path) {
+    if let Err(source) = retry_if_busy(|| fs::rename(&partial_path, &final_path)) {
         let _ = fs::remove_file(&partial_path);
         return Err(failed("finish the safety copy", source));
     }
@@ -142,15 +142,28 @@ fn copy_and_verify(database: &Database, partial_path: &Path) -> StorageResult<()
         copy.close()
             .map_err(|(_, error)| StorageError::from(error))?;
     }
-    File::open(partial_path)
-        .and_then(|file| file.sync_all())
-        .map_err(|source| failed("save the safety copy to disk", source))?;
+    flush_to_disk(partial_path)?;
 
     let copy = unlock(partial_path, database.key())?;
     let result = verify(database.connection(), &copy);
     copy.close()
         .map_err(|(_, error)| StorageError::from(error))?;
     result
+}
+
+/// Forces the file's contents onto the disk, so a power cut right after the
+/// copy cannot leave it half-written.
+///
+/// The file is opened for **writing** (without truncating or changing it):
+/// on Windows, `sync_all` calls `FlushFileBuffers`, which requires write
+/// access and fails with "Access is denied" on a read-only handle. Linux
+/// allows `fsync` on a read-only handle, which is why CI did not catch this.
+pub(crate) fn flush_to_disk(path: &Path) -> StorageResult<()> {
+    OpenOptions::new()
+        .write(true)
+        .open(path)
+        .and_then(|file| file.sync_all())
+        .map_err(|source| failed("save the safety copy to disk", source))
 }
 
 /// Checks that `copy` is undamaged and holds the same tables and row counts
@@ -210,6 +223,81 @@ pub(crate) fn table_row_counts(connection: &Connection) -> StorageResult<Vec<(St
     Ok(counts)
 }
 
+/// Runs a file operation, retrying briefly if Windows reports the file as
+/// in use. Antivirus scanners and the search indexer often open a new file
+/// for a moment right after it is written, which makes a rename fail with
+/// "Access is denied" or a sharing violation. Waits about one second at most.
+fn retry_if_busy(mut operation: impl FnMut() -> std::io::Result<()>) -> std::io::Result<()> {
+    const ATTEMPTS: u32 = 10;
+    let mut attempt = 1;
+    loop {
+        match operation() {
+            Err(error) if attempt < ATTEMPTS && is_busy(&error) => {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+                attempt += 1;
+            }
+            result => return result,
+        }
+    }
+}
+
+/// `true` for "Access is denied" and, on Windows, sharing and lock
+/// violations (error codes 32 and 33).
+fn is_busy(error: &std::io::Error) -> bool {
+    error.kind() == ErrorKind::PermissionDenied
+        || (cfg!(windows) && matches!(error.raw_os_error(), Some(32 | 33)))
+}
+
 fn failed(action: &'static str, source: std::io::Error) -> StorageError {
     StorageError::Io { action, source }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::flush_to_disk;
+
+    /// Regression test for the Windows "Access is denied" failure: flushing
+    /// must work on an existing, closed file and must not change it.
+    #[test]
+    fn flushing_a_closed_file_works_and_leaves_it_unchanged() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let path = dir.path().join("copy.db.partial");
+        std::fs::write(&path, b"synthetic bytes").unwrap();
+        flush_to_disk(&path).unwrap();
+        flush_to_disk(&path).unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), b"synthetic bytes");
+    }
+
+    /// Flushing never creates a file: a missing copy is an error.
+    #[test]
+    fn flushing_a_missing_file_is_an_error_and_creates_nothing() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let path = dir.path().join("missing.db.partial");
+        assert!(flush_to_disk(&path).is_err());
+        assert!(!path.exists());
+    }
+
+    #[test]
+    fn a_busy_file_is_retried_and_other_errors_are_not() {
+        use std::io::{Error, ErrorKind};
+        let mut calls = 0;
+        let result = super::retry_if_busy(|| {
+            calls += 1;
+            if calls < 3 {
+                Err(Error::from(ErrorKind::PermissionDenied))
+            } else {
+                Ok(())
+            }
+        });
+        assert!(result.is_ok());
+        assert_eq!(calls, 3);
+
+        let mut calls = 0;
+        let result = super::retry_if_busy(|| {
+            calls += 1;
+            Err(Error::from(ErrorKind::NotFound))
+        });
+        assert!(result.is_err());
+        assert_eq!(calls, 1);
+    }
 }
