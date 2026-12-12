@@ -11,6 +11,7 @@
 //! `docs/dev/decisions/0002-database-encryption-key.md` and
 //! `docs/dev/decisions/0003-migrations-and-safety-copies.md`.
 
+pub mod audit;
 pub mod database;
 pub mod error;
 pub mod integrity;
@@ -24,6 +25,18 @@ pub use integrity::IntegrityReport;
 pub use key::{CredentialStoreKeyProvider, DatabaseKey, KeyProvider, MemoryKeyProvider};
 pub use migrations::{MIGRATIONS, Migration, MigrationPlan, MigrationReport, Migrator};
 pub use safety_copy::{SAFETY_COPY_FOLDER, SafetyCopy};
+
+/// Bytes as lowercase hexadecimal text, as used for SHA-256 checksums and
+/// audit hashes.
+pub(crate) fn lowercase_hex(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut hex = String::with_capacity(bytes.len() * 2);
+    for &byte in bytes {
+        hex.push(char::from(HEX[usize::from(byte >> 4)]));
+        hex.push(char::from(HEX[usize::from(byte & 0x0f)]));
+    }
+    hex
+}
 
 /// Version of the business-rules crate this storage layer was built with.
 pub fn core_version() -> &'static str {
