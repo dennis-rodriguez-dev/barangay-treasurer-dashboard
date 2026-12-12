@@ -27,9 +27,9 @@ This project is built by one independent developer, testing locally, with no pai
 | C1 to C5 Standards | Done (M1-00) | [standards.md](standards.md); enforced by CI |
 | D1 to D5 Architecture plans | Adapted | The approved roadmap is the plan; details recorded per milestone |
 | D6 Key ceremony | Split | Development keys now (free); production ceremony deferred |
-| E1 CI pipeline | Done (M1-00) | GitHub Actions on Linux runners for every push to main and every PR; Windows installer build on tags or manual runs |
+| E1 CI pipeline | Done (M1-00, Windows added before M1-05) | GitHub Actions on standard runners, free for this public repository: Linux and Windows tests and a Windows app smoke test on every PR and push to `main`; Windows installer build on tags or manual runs. See [testing.md](testing.md) |
 | E2 Code signing | Deferred | See [code-signing.md](../deferred-commercial-release/code-signing.md) |
-| E3 Test strategy | Adapted | Unit, golden-month, migration and permission tests in CI |
+| E3 Test strategy | Adapted | Unit, golden-month, migration and permission tests in CI on Linux and Windows; manual Windows checks only where CI cannot test ([testing.md](testing.md)) |
 | E4 Release strategy | Adapted | Semantic versions and tags; release hosting deferred |
 
 ## Branch and commit workflow
@@ -37,9 +37,14 @@ This project is built by one independent developer, testing locally, with no pai
 - `main` always builds and passes tests.
 - Work on `feat/<milestone>-<short-name>` or `fix/<short-name>` branches.
 - Open a pull request into `main` for every change, even when working alone, so CI runs and history stays reviewable.
+- A pull request may hold several closely related roadmap tasks when the milestone plan groups them. Each task keeps its own commits (task ID first) and its own acceptance criteria in the pull request checklist. Split a grouped pull request along task lines if it grows past about 1,500 changed lines excluding tests, or becomes hard to review.
+- Run `npm run verify` before opening a pull request, and fix every CI failure (Linux and Windows) before asking for review.
+- The repository owner reviews and merges. Nothing is merged without the owner's approval.
+- A manual Windows check is requested only when CI cannot test something; the pull request then has a **Windows check needed** section with `scripts/windows-check.ps1` and the expected results. Results go in the pull request, and into a decision record only when they change or confirm a decision.
+- Update the README, the relevant `docs/dev` file and the milestone plan in the same pull request. Don't repeat the same content in several documents: link to it.
 - Use short, imperative commit messages with the task ID, for example `M1-02: open encrypted database`.
 - Tag releases as `vMAJOR.MINOR.PATCH`.
-- Branch protection rules may not be available for private repositories on GitHub's free plan. Follow the rule by habit until it can be enforced.
+- The repository is public during development. GitHub's free plan supports branch protection for public repositories, so `main` can require the CI checks; until that is set up, follow the rule by habit. If the repository becomes private, review the GitHub Actions billing rules and actual usage first (see [testing.md](testing.md)).
 
 ## Self-review checklist (every pull request)
 
@@ -49,7 +54,7 @@ This project is built by one independent developer, testing locally, with no pai
 - [ ] Every new command checks the feature first, then the permission
 - [ ] Every data change writes an audit entry in the same transaction
 - [ ] Schema changes are a new migration; no shipped migration was edited
-- [ ] Tests added or updated; CI is green
+- [ ] Tests added or updated; `npm run verify` passed; CI is green on Linux and Windows
 - [ ] No secrets, keys or real barangay data committed
 - [ ] Manual notes updated if a screen changed
 

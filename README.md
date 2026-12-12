@@ -2,7 +2,7 @@
 
 An offline-first Windows desktop application for Philippine barangay treasurers. It records collections, official receipts, deposits, disbursements, budget, bank reconciliation and property, and computes cashbooks, fund balances and standard reports from that single record.
 
-> **Status:** pre-release, in active development. **Current milestone: M1 - Foundation.** Tasks M1-00 (repository hardening), M1-01 (Money type), M1-02 (encrypted database), M1-03 (migrations and baseline schema) and M1-04 (audit service) are complete; next is M1-05 (authentication). Not ready for use with real barangay data.
+> **Status:** pre-release, in active development. **Current milestone: M1 - Foundation.** Tasks M1-00 (repository hardening), M1-01 (Money type), M1-02 (encrypted database), M1-03 (migrations and baseline schema) and M1-04 (audit service) are complete, and the development workflow now runs the tests on Windows CI as well. Next is M1-05 (authentication) together with M1-06 (roles). Not ready for use with real barangay data.
 
 ## Project overview
 
@@ -35,7 +35,7 @@ Anything else is a **Future Paid Customization** and is not built in 1.0.
 | Build tool | Vite |
 | Database | SQLite with SQLCipher encryption (bundled through `rusqlite`), key in Windows Credential Manager |
 | Package manager | npm |
-| Quality tooling | rustfmt, clippy, ESLint, Prettier, svelte-check, GitHub Actions CI |
+| Quality tooling | rustfmt, clippy, ESLint, Prettier, svelte-check, GitHub Actions CI on Linux and Windows |
 
 ## Development setup
 
@@ -69,7 +69,16 @@ npm run check      # TypeScript and Svelte checks
 npm run lint       # ESLint
 npm run format     # Prettier (UI code)
 cargo test -p treasurer-core -p treasurer-storage   # Rust business crates
+npm run verify     # everything CI's Linux jobs run, before opening a pull request
 ```
+
+For a manual check of the app, use a throwaway database and key so your real development database is never touched:
+
+```powershell
+.\scripts\windows-check.ps1      # runs the app in a disposable profile and confirms your real files are unchanged
+```
+
+What CI tests and what still needs a person: [docs/dev/testing.md](docs/dev/testing.md).
 
 ### Building
 
@@ -89,7 +98,8 @@ npx tauri build    # Windows installer (unsigned during MVP development)
 | `crates/storage/migrations/` | Numbered SQL migrations (`0001_baseline.sql` …). Frozen once merged: never edit one, add a new one |
 | `docs/` | Project documentation (see the index below) |
 | `public/` | Static assets served with the UI |
-| `.github/workflows/` | Continuous integration |
+| `.github/workflows/` | Continuous integration: Linux and Windows tests (`ci.yml`), Windows app smoke test (`windows-app.yml`) |
+| `scripts/` | `windows-check.ps1` for manual Windows checks; `ci/` scripts used only by CI |
 | `Cargo.toml`, `rust-toolchain.toml` | Rust workspace definition and pinned toolchain |
 
 ### Architectural approach
@@ -102,7 +112,7 @@ npx tauri build    # Windows installer (unsigned during MVP development)
 - **Money is stored in whole centavos**, never as floating-point numbers. Percentages are integer basis points, and rounding happens in one documented place. See [decision 0001](docs/dev/decisions/0001-money-in-whole-centavos.md).
 - **Posted records are immutable.** Corrections are made by cancellation or reversal, so the audit trail stays complete.
 - **One codebase for every customer.** Differences between barangays are handled by configuration, license entitlements, feature flags and user roles, never by per-client branches or forks.
-- **Workspace layout.** Business logic lives in a Cargo workspace under `crates/` (`core` and `storage` now; `reports` and `licensing` later). These crates compile and test on any platform without the UI, so CI is fast and free.
+- **Workspace layout.** Business logic lives in a Cargo workspace under `crates/` (`core` and `storage` now; `reports` and `licensing` later). These crates compile and test on any platform without the UI, so CI is fast. CI also runs them on Windows, together with the Credential Manager tests and a smoke test of the app ([decision 0005](docs/dev/decisions/0005-testing-workflow-and-dev-profile.md)).
 - **Locked-down web view.** A strict Content Security Policy and minimal Tauri capabilities: the UI can only reach the Rust core through the app's own commands.
 
 ## Roadmap
@@ -153,10 +163,10 @@ Details, the standard procedure for each, and the temporary approach in use: [do
 
 ### Pull request workflow
 
-1. Open a pull request into `main` for every change, including solo work.
-2. Fill in the summary and link the roadmap task.
+1. Open a pull request into `main` for every change, including solo work. Closely related tasks may share one pull request when the milestone plan groups them; each task keeps its own commits and acceptance criteria.
+2. Run `npm run verify` first. Fill in the summary and link the roadmap tasks.
 3. Go through the self-review checklist in [docs/dev/solo-development-policy.md](docs/dev/solo-development-policy.md).
-4. Merge only when CI is green (lint, format, type check, build, Rust format, clippy and tests).
+4. Merge only when CI is green on Linux and Windows, and only with the repository owner's approval. A manual Windows check is needed only when the pull request asks for one ([docs/dev/testing.md](docs/dev/testing.md)).
 
 ### README policy
 
@@ -166,8 +176,8 @@ This README is the first document a new developer reads. Update it in the same b
 
 | Folder | Contents |
 | --- | --- |
-| [docs/dev/](docs/dev/) | Setup guide, development standards, solo development policy, project identity, open business-rule questions |
-| [docs/dev/decisions/](docs/dev/decisions/) | Decision records for rules that must not change silently: money in whole centavos (0001), database encryption and key storage (0002), migrations and safety copies (0003) |
+| [docs/dev/](docs/dev/) | Setup guide, testing and verification, development standards, solo development policy, project identity, open business-rule questions |
+| [docs/dev/decisions/](docs/dev/decisions/) | Decision records for rules that must not change silently: money in whole centavos (0001), database encryption and key storage (0002), migrations and safety copies (0003), audit log hash chain (0004), testing workflow and disposable development profile (0005) |
 | [docs/milestones/](docs/milestones/) | Task plans per milestone |
 | [docs/deferred-commercial-release/](docs/deferred-commercial-release/) | Commercial procedures deferred until release |
 

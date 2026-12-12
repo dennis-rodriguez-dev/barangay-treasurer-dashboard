@@ -47,18 +47,22 @@ rustup toolchain install
 | Format the UI | `npm run format` (check only: `npm run format:check`) |
 | Build the web UI only | `npm run build` |
 | Build the Windows installer | `npx tauri build` |
+| Everything CI's Linux jobs run, in one command | `npm run verify` |
 | Rust business-crate tests | `cargo test -p treasurer-core -p treasurer-storage` |
-| Windows Credential Manager tests (disposable test credentials; never touches the real key) | `cargo test -p treasurer-storage --test windows_credential_manager -- --ignored --test-threads=1` |
+| Windows Credential Manager tests (disposable test credentials; never touches the real key; CI runs these on every PR) | `cargo test -p treasurer-storage --test windows_credential_manager -- --ignored --test-threads=1` |
 | Measure database open time (release build) | `cargo test -p treasurer-storage --release --test encrypted_database -- --ignored --nocapture` |
 | Rust format | `cargo fmt --all` |
 | Rust lint | `cargo clippy -p treasurer-core -p treasurer-storage --all-targets -- -D warnings` |
-| Everything CI runs | `npm run lint && npm run format:check && npm run check && npm run build && cargo fmt --all --check && cargo clippy -p treasurer-core -p treasurer-storage --all-targets -- -D warnings && cargo test -p treasurer-core -p treasurer-storage` |
+| Manual Windows check in a disposable profile (fingerprints your real database and key, then confirms they are unchanged) | `.\scripts\windows-check.ps1` |
+| Run the app with a throwaway database and key (debug builds only) | `$env:BTD_DEV_PROFILE = "check"; npx tauri dev` |
 
 The installer produced by `npx tauri build` is unsigned during MVP development. Windows SmartScreen may warn on first run; choose "More info" then "Run anyway" on your own PC only. See [../deferred-commercial-release/code-signing.md](../deferred-commercial-release/code-signing.md).
 
 ## Local database (development)
 
 The app keeps its encrypted database at `%LOCALAPPDATA%\ph.dennisrodriguez.barangaytreasurer\treasurer.db` and its key in Windows Credential Manager as `ph.dennisrodriguez.barangaytreasurer/database-key`. `npx tauri dev` and an installed build use the same database and key on your PC. Use synthetic data only. See [decision 0002](decisions/0002-database-encryption-key.md).
+
+For manual checks, use a **disposable development profile** instead, so the real development database and key are never touched: `.\scripts\windows-check.ps1`, or `$env:BTD_DEV_PROFILE = "check"` before `npx tauri dev` (debug builds only). See [testing.md](testing.md) and [decision 0005](decisions/0005-testing-workflow-and-dev-profile.md).
 
 To start over with a fresh database on your development PC, delete **both** the file and the key, with the app closed:
 
