@@ -17,10 +17,15 @@ These standards apply to every pull request. CI enforces the ones marked **(CI)*
   - `unsafe_code` is forbidden.
   - `clippy::float_arithmetic` is denied. Money is always the `Money` type in whole centavos.
   - `unwrap`, `expect`, `panic!`, `todo!` and `dbg!` produce warnings (errors in CI) outside tests. Return `Result` with a meaningful error instead.
+  - Every crate under `crates/` must declare `[lints] workspace = true`. `src-tauri` declares an empty `[lints]` table on purpose: it keeps Rust's default lints, because its generated startup code is outside these rules. Cargo should print no `missing [lints]` warning.
 - Business rules live only in `crates/core`. `src-tauri` registers commands and calls services. It contains no accounting logic.
 - Every command checks the session, then the feature, then the permission, before calling a service (from M1-08).
 - Every data change writes its audit entry in the same database transaction (from M1-04).
-- Dates are stored as ISO 8601 dates (`YYYY-MM-DD`); timestamps as UTC and shown in Philippine time (UTC+08:00).
+- Dates are stored as ISO 8601 dates (`YYYY-MM-DD`); timestamps as UTC and shown in Philippine time (UTC+08:00). Use the helpers in `treasurer_core::dates` (`today_ph`, `to_ph_time`, `parse_iso_date`, `format_iso_date`); never rely on the computer's own time zone setting.
+- Money follows [decision 0001](decisions/0001-money-in-whole-centavos.md):
+  - Use `treasurer_core::Money` for every amount and its checked methods (`checked_add`, `checked_sub`, `checked_sum`) for arithmetic.
+  - Percentages are `u32` basis points (20% is `2000`). Use `Money::percent` for a single percentage and `Money::allocate` when parts must add up to the whole.
+  - Read typed amounts with `Money::parse` and show them with `Display` (`₱1,234.56`).
 
 ### TypeScript and Svelte
 

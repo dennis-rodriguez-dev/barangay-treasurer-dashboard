@@ -2,7 +2,7 @@
 
 An offline-first Windows desktop application for Philippine barangay treasurers. It records collections, official receipts, deposits, disbursements, budget, bank reconciliation and property, and computes cashbooks, fund balances and standard reports from that single record.
 
-> **Status:** pre-release, in active development. **Current milestone: M1 - Foundation.** Task M1-00 (repository hardening) is complete; next is M1-01 (Money type). Not ready for use with real barangay data.
+> **Status:** pre-release, in active development. **Current milestone: M1 - Foundation.** Tasks M1-00 (repository hardening) and M1-01 (Money type) are complete; next is M1-02 (encrypted database). Not ready for use with real barangay data.
 
 ## Project overview
 
@@ -94,7 +94,7 @@ npx tauri build    # Windows installer (unsigned during MVP development)
 
 - **Offline by design.** No feature depends on the internet. Data lives in one local encrypted SQLite file.
 - **Business rules live in Rust, not in the UI.** The UI calls named, permission-checked commands. All money arithmetic, validation, audit logging and security run in the Rust core.
-- **Money is stored in whole centavos**, never as floating-point numbers.
+- **Money is stored in whole centavos**, never as floating-point numbers. Percentages are integer basis points, and rounding happens in one documented place. See [decision 0001](docs/dev/decisions/0001-money-in-whole-centavos.md).
 - **Posted records are immutable.** Corrections are made by cancellation or reversal, so the audit trail stays complete.
 - **One codebase for every customer.** Differences between barangays are handled by configuration, license entitlements, feature flags and user roles, never by per-client branches or forks.
 - **Workspace layout.** Business logic lives in a Cargo workspace under `crates/` (`core` and `storage` now; `reports` and `licensing` later). These crates compile and test on any platform without the UI, so CI is fast and free.
@@ -162,6 +162,7 @@ This README is the first document a new developer reads. Update it in the same b
 | Folder | Contents |
 | --- | --- |
 | [docs/dev/](docs/dev/) | Setup guide, development standards, solo development policy, project identity, open business-rule questions |
+| [docs/dev/decisions/](docs/dev/decisions/) | Decision records for rules that must not change silently (starting with money in whole centavos) |
 | [docs/milestones/](docs/milestones/) | Task plans per milestone |
 | [docs/deferred-commercial-release/](docs/deferred-commercial-release/) | Commercial procedures deferred until release |
 
