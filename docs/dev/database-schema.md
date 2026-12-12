@@ -24,14 +24,14 @@ The tables in the encrypted database and the migration that created them. The SQ
 | --- | --- | --- | --- |
 | `schema_version` | One row per applied migration: number, name, checksum, time, app version | Created by the migration runner | M1-03 |
 | `barangay_profile` | Barangay name, municipality, province, region, address, contact, signatories | Exactly one row (`id = 1`) | M1-10, M1-14 |
-| `settings` | Security, numbering and display settings as key and value | | M1-10 |
+| `settings` | Security, numbering and display settings as key and value | Key `audit.chain_head` is **reserved** for the audit service (newest audit entry as `<id>:<hash>`, decision 0004); never shown or edited in Settings | M1-04, M1-10 |
 | `fiscal_years` | One row per year, `open` or `closed` | A closed year must have `closed_at` | M1-10 |
 | `accounting_periods` | Twelve monthly periods per fiscal year | Unique per year and month; month 1–12 | M1-10 |
 | `roles` | The four fixed roles | Seeded: administrator, treasurer, encoder, viewer; no other keys allowed | M1-06 |
 | `role_permissions` | Permission keys (`module.action`) per role | Filled in M1-06 | M1-06 |
 | `users` | App users: username (unique, ignoring case), name, role, password hash, recovery code hash, lockout fields | Hashing in M1-05 | M1-05, M1-13 |
 | `sessions` | Login sessions, by hash of the session token | `end_reason`: logout, timeout, locked, replaced | M1-05 |
-| `audit_log` | Who did what, when, with before and after values | **Append-only:** triggers refuse `UPDATE` and `DELETE`; hash chain in M1-04 | M1-04 |
+| `audit_log` | Who did what, when, with before and after values | **Append-only:** triggers refuse `UPDATE` and `DELETE`. **Hash chain:** each `hash` covers the entry and `prev_hash`; ids run 1, 2, 3 … with no gaps; written only by the audit service ([decision 0004](decisions/0004-audit-log-hash-chain.md)) | M1-04 |
 | `funds` | Funds with set-aside percentage | Unique code; deactivate, never delete (M1-11) | M1-11 |
 | `accounts` | Chart of accounts | Class: asset, liability, equity, income, expense; normal balance: debit or credit | M1-12 |
 | `feature_config` | Local on/off for optional features (`module.feature`) | Cannot grant what the license lacks | M1-07 |

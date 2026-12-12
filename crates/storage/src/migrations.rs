@@ -44,17 +44,9 @@ impl Migration {
     /// `\n` first, so a Windows checkout with CRLF gives the same checksum.
     pub fn checksum(&self) -> String {
         let normalised = self.sql.replace("\r\n", "\n");
-        let digest = Sha256::digest(normalised.as_bytes());
-        let mut hex = String::with_capacity(64);
-        for byte in digest {
-            hex.push(char::from(HEX[usize::from(byte >> 4)]));
-            hex.push(char::from(HEX[usize::from(byte & 0x0f)]));
-        }
-        hex
+        crate::lowercase_hex(&Sha256::digest(normalised.as_bytes()))
     }
 }
-
-const HEX: &[u8; 16] = b"0123456789abcdef";
 
 /// The migrations shipped with this version of the app, in order.
 ///

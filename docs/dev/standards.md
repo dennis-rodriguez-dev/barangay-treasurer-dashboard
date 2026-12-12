@@ -20,7 +20,11 @@ These standards apply to every pull request. CI enforces the ones marked **(CI)*
   - Every crate under `crates/` must declare `[lints] workspace = true`. `src-tauri` declares an empty `[lints]` table on purpose: it keeps Rust's default lints, because its generated startup code is outside these rules. Cargo should print no `missing [lints]` warning.
 - Business rules live only in `crates/core`. `src-tauri` registers commands and calls services. It contains no accounting logic.
 - Every command checks the session, then the feature, then the permission, before calling a service (from M1-08).
-- Every data change writes its audit entry in the same database transaction (from M1-04).
+- Every data change writes its audit entry in the same database transaction, following [decision 0004](decisions/0004-audit-log-hash-chain.md):
+  - Make every data change inside `Database::write(|tx| ...)` and record it there with `tx.record(&NewAuditEntry::new("module.verb", "entity_type")...)`. Never commit a change without its entry, and never write `audit_log` with SQL.
+  - Never put passwords, password hashes, recovery codes, session tokens, encryption keys or other secrets in `before_json` or `after_json`. Leave those fields out of the JSON. The writer's refusal of secret-looking field names is only a safety net.
+  - The `settings` key `audit.chain_head` is reserved for the audit service. No other code writes it, and the settings screen never shows or edits it.
+  - Do not change the hash format (version 1) without a new decision.
 - Dates are stored as ISO 8601 dates (`YYYY-MM-DD`); timestamps as UTC and shown in Philippine time (UTC+08:00). Use the helpers in `treasurer_core::dates` (`today_ph`, `to_ph_time`, `parse_iso_date`, `format_iso_date`); never rely on the computer's own time zone setting.
 - The database follows [decision 0002](decisions/0002-database-encryption-key.md):
   - Open it only through `treasurer_storage::Database::open_or_create`. Never open the database file with `rusqlite` directly, and never pass a key or `PRAGMA key` anywhere else.
