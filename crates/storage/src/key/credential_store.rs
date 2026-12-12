@@ -25,7 +25,7 @@ pub const WINDOWS_CREDENTIAL_TARGET: &str = "ph.dennisrodriguez.barangaytreasure
 /// [`CredentialStoreKeyProvider::new`] with `keyring_core::mock::Store`.
 pub struct CredentialStoreKeyProvider {
     store: Arc<CredentialStore>,
-    modifiers: HashMap<&'static str, &'static str>,
+    modifiers: Vec<(&'static str, String)>,
 }
 
 impl std::fmt::Debug for CredentialStoreKeyProvider {
@@ -41,7 +41,7 @@ impl CredentialStoreKeyProvider {
     pub fn new(store: Arc<CredentialStore>) -> Self {
         Self {
             store,
-            modifiers: HashMap::new(),
+            modifiers: Vec::new(),
         }
     }
 
@@ -50,14 +50,23 @@ impl CredentialStoreKeyProvider {
     /// other computers through a domain profile).
     #[cfg(windows)]
     pub fn windows() -> StorageResult<Self> {
+        Self::windows_with_target(WINDOWS_CREDENTIAL_TARGET)
+    }
+
+    /// Windows Credential Manager with a different credential name. Used by
+    /// the Windows tests to work with a disposable test credential instead of
+    /// the app's real key. The app itself always uses
+    /// [`CredentialStoreKeyProvider::windows`].
+    #[cfg(windows)]
+    pub fn windows_with_target(target: &str) -> StorageResult<Self> {
         let store: Arc<CredentialStore> = windows_native_keyring_store::Store::new()
             .map_err(|_| StorageError::KeyStoreUnavailable)?;
         Ok(Self {
             store,
-            modifiers: HashMap::from([
-                ("target", WINDOWS_CREDENTIAL_TARGET),
-                ("persistence", "Local"),
-            ]),
+            modifiers: vec![
+                ("target", target.to_owned()),
+                ("persistence", String::from("Local")),
+            ],
         })
     }
 
@@ -68,7 +77,12 @@ impl CredentialStoreKeyProvider {
     }
 
     fn entry(&self) -> StorageResult<Entry> {
-        Entry::new_in_store_with_modifiers(&self.store, KEY_SERVICE, KEY_ACCOUNT, &self.modifiers)
+        let modifiers: HashMap<&str, &str> = self
+            .modifiers
+            .iter()
+            .map(|(name, value)| (*name, value.as_str()))
+            .collect();
+        Entry::new_in_store_with_modifiers(&self.store, KEY_SERVICE, KEY_ACCOUNT, &modifiers)
             .map_err(map_keyring_error)
     }
 }

@@ -48,6 +48,7 @@ rustup toolchain install
 | Build the web UI only | `npm run build` |
 | Build the Windows installer | `npx tauri build` |
 | Rust business-crate tests | `cargo test -p treasurer-core -p treasurer-storage` |
+| Windows Credential Manager tests (disposable test credentials; never touches the real key) | `cargo test -p treasurer-storage --test windows_credential_manager -- --ignored --test-threads=1` |
 | Measure database open time (release build) | `cargo test -p treasurer-storage --release --test encrypted_database -- --ignored --nocapture` |
 | Rust format | `cargo fmt --all` |
 | Rust lint | `cargo clippy -p treasurer-core -p treasurer-storage --all-targets -- -D warnings` |
