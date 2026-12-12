@@ -71,6 +71,14 @@ pub enum StorageError {
     #[error("Encrypted storage is not supported on this operating system.")]
     UnsupportedPlatform,
 
+    /// The disposable development profile name is not valid (debug builds
+    /// only). The real database is not used instead.
+    #[error(
+        "The development profile name in BTD_DEV_PROFILE is not valid. Use 1 to 32 lowercase \
+         letters, digits or hyphens. No database was opened."
+    )]
+    InvalidDevProfile,
+
     /// The operating system could not produce random numbers for a new key.
     #[error("The app could not create a new encryption key. Try again.")]
     RandomUnavailable,

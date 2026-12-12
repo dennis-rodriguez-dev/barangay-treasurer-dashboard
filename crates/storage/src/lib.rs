@@ -16,6 +16,7 @@
 
 pub mod audit;
 pub mod database;
+pub mod dev_profile;
 pub mod error;
 pub mod integrity;
 pub mod key;
@@ -24,6 +25,7 @@ pub mod safety_copy;
 
 pub use audit::{AuditChainReport, AuditChainStatus, AuditedTransaction, NewAuditEntry};
 pub use database::{APPLICATION_ID, DATABASE_FILE_NAME, Database, OpenedDatabase};
+pub use dev_profile::{DEV_PROFILE_ENV, DevProfile};
 pub use error::{StorageError, StorageResult};
 pub use integrity::IntegrityReport;
 pub use key::{CredentialStoreKeyProvider, DatabaseKey, KeyProvider, MemoryKeyProvider};

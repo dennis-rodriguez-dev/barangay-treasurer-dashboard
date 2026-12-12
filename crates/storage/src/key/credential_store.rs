@@ -55,7 +55,8 @@ impl CredentialStoreKeyProvider {
 
     /// Windows Credential Manager with a different credential name. Used by
     /// the Windows tests to work with a disposable test credential instead of
-    /// the app's real key. The app itself always uses
+    /// the app's real key, and by a disposable development profile in debug
+    /// builds ([`crate::dev_profile`]). Installed (release) builds always use
     /// [`CredentialStoreKeyProvider::windows`].
     #[cfg(windows)]
     pub fn windows_with_target(target: &str) -> StorageResult<Self> {
@@ -73,6 +74,12 @@ impl CredentialStoreKeyProvider {
     /// No supported credential store on this platform.
     #[cfg(not(windows))]
     pub fn windows() -> StorageResult<Self> {
+        Err(StorageError::UnsupportedPlatform)
+    }
+
+    /// No supported credential store on this platform.
+    #[cfg(not(windows))]
+    pub fn windows_with_target(_target: &str) -> StorageResult<Self> {
         Err(StorageError::UnsupportedPlatform)
     }
 
