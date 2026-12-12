@@ -3,7 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 /** Overall result of opening the encrypted database at startup. */
 export type DatabaseHealth = 'ready' | 'integrityProblem' | 'error';
 
-/** Startup database status, as returned by the Rust command `get_database_status`. */
+/** Startup database status (including the schema upgrade), as returned by the Rust command `get_database_status`. */
 export interface DatabaseStatus {
   health: DatabaseHealth;
   /** Plain-language message for the user. */
@@ -16,6 +16,12 @@ export interface DatabaseStatus {
   checkMicroseconds: number | null;
   /** Number of problems the integrity check found. */
   problemCount: number;
+  /** Schema version of the open database, if it was read. */
+  schemaVersion: number | null;
+  /** Version before this start's upgrade, if an upgrade ran. */
+  upgradedFrom: number | null;
+  /** Where the verified safety copy taken before the upgrade was saved. */
+  safetyCopy: string | null;
 }
 
 /** Asks the Rust core how opening the database went. */

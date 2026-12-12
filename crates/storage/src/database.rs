@@ -39,6 +39,9 @@ const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 pub struct Database {
     connection: Connection,
     path: PathBuf,
+    /// Kept so a safety copy can be encrypted with the same key. Wiped from
+    /// memory when the database is dropped; never logged.
+    key: DatabaseKey,
 }
 
 /// The result of [`Database::open_or_create`].
@@ -116,6 +119,7 @@ impl Database {
         Ok(Self {
             connection,
             path: path.to_path_buf(),
+            key: key.clone(),
         })
     }
 
@@ -137,6 +141,7 @@ impl Database {
         Ok(Self {
             connection,
             path: path.to_path_buf(),
+            key,
         })
     }
 
@@ -149,6 +154,34 @@ impl Database {
     /// The underlying connection, for the migration runner and repositories.
     pub fn connection(&self) -> &Connection {
         &self.connection
+    }
+
+    /// Mutable access to the connection, for transactions in this crate.
+    pub(crate) fn connection_mut(&mut self) -> &mut Connection {
+        &mut self.connection
+    }
+
+    /// The key this database was unlocked with, for its safety copies.
+    pub(crate) fn key(&self) -> &DatabaseKey {
+        &self.key
+    }
+
+    /// The schema version recorded in the database: the highest migration
+    /// applied, or 0 if none was ever applied.
+    pub fn schema_version(&self) -> StorageResult<u32> {
+        let has_table: bool = self.connection.query_row(
+            "SELECT count(*) > 0 FROM sqlite_schema WHERE type = 'table' AND name = 'schema_version'",
+            [],
+            |row| row.get(0),
+        )?;
+        if !has_table {
+            return Ok(0);
+        }
+        Ok(self.connection.query_row(
+            "SELECT coalesce(max(version), 0) FROM schema_version",
+            [],
+            |row| row.get(0),
+        )?)
     }
 
     /// The database file's path.
@@ -204,7 +237,7 @@ fn claim_new_file(path: &Path) -> StorageResult<()> {
 
 /// Opens the file (never creating it) and applies the key. Proves that the
 /// library has encryption and that the key unlocks the file.
-fn unlock(path: &Path, key: &DatabaseKey) -> StorageResult<Connection> {
+pub(crate) fn unlock(path: &Path, key: &DatabaseKey) -> StorageResult<Connection> {
     let flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
     let connection = Connection::open_with_flags(path, flags)?;
 
