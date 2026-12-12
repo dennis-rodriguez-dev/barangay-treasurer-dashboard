@@ -9,9 +9,15 @@
 //! only place where rounding happens is [`Money::percent`]; use
 //! [`Money::allocate`] when the parts must add up exactly to the whole.
 //!
+//! Amounts are read from text with [`Money::parse`] (or `str::parse`) and
+//! shown with `Display`, which gives `₱1,234.56`.
+//!
 //! See `docs/dev/decisions/0001-money-in-whole-centavos.md` for the reasons.
 
 use crate::error::{CoreError, CoreResult};
+
+mod format;
+mod parse;
 
 /// One hundred percent, in basis points. 1 basis point is 0.01%, so 20% is
 /// `2_000` and 12.5% is `1_250`.
