@@ -3,7 +3,12 @@
 //! reports the status to the UI. All rules
 //! about keys, migrations and existing records live in `treasurer-storage`;
 //! this module only wires them into the app.
+//!
+//! Debug builds only: if `BTD_DEV_PROFILE` is set, the app uses a disposable
+//! development profile (a throwaway folder and key) instead of the real
+//! database and key. Release builds do not contain that code.
 
+use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -57,6 +62,9 @@ pub struct DatabaseStatus {
     pub safety_copy: Option<String>,
     /// Result of the audit log tamper check (decision 0004).
     pub audit: AuditSummary,
+    /// Name of the disposable development profile in use (debug builds
+    /// only), or `None` when the real database is used.
+    pub dev_profile: Option<String>,
 }
 
 /// State of the audit log's hash chain at startup.
@@ -144,6 +152,7 @@ impl DatabaseStatus {
             upgraded_from: None,
             safety_copy: None,
             audit: AuditSummary::not_checked(),
+            dev_profile: None,
         }
     }
 }
@@ -159,7 +168,8 @@ pub fn open_at_startup(app: &AppHandle) -> DatabaseState {
     let (database, status) = open(app);
     match status.health {
         DatabaseHealth::Ready => log::info!(
-            "database ready: created={}, open_us={:?}, check_us={:?}, schema_version={:?}, upgraded_from={:?}, safety_copy={}",
+            "database ready: dev_profile={:?}, created={}, open_us={:?}, check_us={:?}, schema_version={:?}, upgraded_from={:?}, safety_copy={}",
+            status.dev_profile,
             status.created,
             status.open_microseconds,
             status.check_microseconds,
@@ -198,26 +208,78 @@ pub fn open_at_startup(app: &AppHandle) -> DatabaseState {
     }
 }
 
-fn open(app: &AppHandle) -> (Option<Database>, DatabaseStatus) {
-    let folder = match app.path().app_local_data_dir() {
-        Ok(folder) => folder,
-        Err(_) => {
-            return (
-                None,
-                DatabaseStatus::error("The app's data folder could not be found.".into()),
-            );
+/// Where the database file and its key are kept.
+struct Location {
+    folder: PathBuf,
+    keys: CredentialStoreKeyProvider,
+    dev_profile: Option<String>,
+}
+
+/// The real database folder and key, or, in a debug build with
+/// `BTD_DEV_PROFILE` set, a disposable development profile.
+fn locate(app: &AppHandle) -> Result<Location, String> {
+    #[cfg(debug_assertions)]
+    if let Some(profile) = dev_profile_from_env()? {
+        let keys = CredentialStoreKeyProvider::windows_with_target(&profile.credential_target())
+            .map_err(|error| error.to_string())?;
+        return Ok(Location {
+            folder: profile.data_folder(&std::env::temp_dir()),
+            keys,
+            dev_profile: Some(profile.name().to_owned()),
+        });
+    }
+    let folder = app
+        .path()
+        .app_local_data_dir()
+        .map_err(|_| String::from("The app's data folder could not be found."))?;
+    let keys = CredentialStoreKeyProvider::windows().map_err(|error| error.to_string())?;
+    Ok(Location {
+        folder,
+        keys,
+        dev_profile: None,
+    })
+}
+
+/// Reads `BTD_DEV_PROFILE`. Compiled into debug builds only. An invalid
+/// name is an error, never a quiet fall back to the real database.
+#[cfg(debug_assertions)]
+fn dev_profile_from_env() -> Result<Option<treasurer_storage::DevProfile>, String> {
+    let invalid = || treasurer_storage::StorageError::InvalidDevProfile.to_string();
+    match std::env::var_os(treasurer_storage::DEV_PROFILE_ENV) {
+        None => Ok(None),
+        Some(value) => {
+            let value = value.to_str().ok_or_else(invalid)?;
+            treasurer_storage::DevProfile::parse(value)
+                .map(Some)
+                .map_err(|_| invalid())
         }
+    }
+}
+
+fn open(app: &AppHandle) -> (Option<Database>, DatabaseStatus) {
+    let location = match locate(app) {
+        Ok(location) => location,
+        Err(message) => return (None, DatabaseStatus::error(message)),
     };
+    let dev_profile = location.dev_profile.clone();
+    let (database, status) = open_at(location);
+    (
+        database,
+        DatabaseStatus {
+            dev_profile,
+            ..status
+        },
+    )
+}
+
+fn open_at(location: Location) -> (Option<Database>, DatabaseStatus) {
+    let Location { folder, keys, .. } = location;
     if std::fs::create_dir_all(&folder).is_err() {
         return (
             None,
             DatabaseStatus::error("The app's data folder could not be created.".into()),
         );
     }
-    let keys = match CredentialStoreKeyProvider::windows() {
-        Ok(keys) => keys,
-        Err(error) => return (None, DatabaseStatus::error(error.to_string())),
-    };
     let opened = match Database::open_or_create(&folder.join(DATABASE_FILE_NAME), &keys) {
         Ok(opened) => opened,
         Err(error) => return (None, DatabaseStatus::error(error.to_string())),
@@ -238,6 +300,7 @@ fn open(app: &AppHandle) -> (Option<Database>, DatabaseStatus) {
         upgraded_from: None,
         safety_copy: None,
         audit: AuditSummary::not_checked(),
+        dev_profile: None,
     };
     let report = match report {
         Ok(report) => report,

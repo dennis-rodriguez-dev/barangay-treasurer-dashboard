@@ -23,6 +23,12 @@
 
 <div class="database-status {status?.health ?? 'pending'}" role="status" aria-live="polite">
   {#if status}
+    {#if status.devProfile}
+      <p class="dev-profile">
+        Development profile <code>{status.devProfile}</code>: a disposable test database and key.
+        Your real development database and key are not used.
+      </p>
+    {/if}
     <strong>{titles[status.health]}</strong>
     <span>{status.message}</span>
     {#if status.health !== 'error'}
@@ -79,6 +85,14 @@
   }
   .database-status code {
     word-break: break-all;
+  }
+  .dev-profile {
+    flex-basis: 100%;
+    margin: 0 0 0.25rem;
+    padding: 0.25rem 0.75rem;
+    border-left: 4px solid #1d4ed8;
+    background: #eff6ff;
+    color: #1e3a8a;
   }
   .audit-warning {
     flex-basis: 100%;

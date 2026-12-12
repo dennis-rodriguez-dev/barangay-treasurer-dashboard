@@ -11,7 +11,8 @@
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "verify": "npm run lint && npm run format:check && npm run check && npm run build && cargo fmt --all --check && cargo clippy -p treasurer-core -p treasurer-storage --all-targets -- -D warnings && cargo test -p treasurer-core -p treasurer-storage"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

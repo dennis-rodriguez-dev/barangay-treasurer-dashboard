@@ -30,7 +30,8 @@ These standards apply to every pull request. CI enforces the ones marked **(CI)*
   - Open it only through `treasurer_storage::Database::open_or_create`. Never open the database file with `rusqlite` directly, and never pass a key or `PRAGMA key` anywhere else.
   - Never delete, overwrite or recreate an existing database file, and never replace a saved key. When something is wrong, return a clear `StorageError` and leave the files alone.
   - Do not change the connection settings (WAL, `foreign_keys`, `synchronous = FULL`, `temp_store = MEMORY`) or the SQLCipher cipher settings without a new decision record.
-  - Storage tests use `MemoryKeyProvider` and temporary folders, never the real app data folder or Credential Manager.
+  - Storage tests use `MemoryKeyProvider` and temporary folders, never the real app data folder or Credential Manager. Windows-only tests that need Credential Manager use disposable credentials and are `#[ignore]`d; CI runs them on Windows.
+  - Manual app checks use a disposable development profile (`BTD_DEV_PROFILE`, debug builds only, [decision 0005](decisions/0005-testing-workflow-and-dev-profile.md)), never the real development database. Never make the profile available in release builds.
 - Schema changes follow [decision 0003](decisions/0003-migrations-and-safety-copies.md):
   - Every change is a new numbered file in `crates/storage/migrations/`, added to `MIGRATIONS`. Never edit, rename or remove a migration that is in `main`; add a frozen-checksum test for it when it merges.
   - Use the schema conventions in [database-schema.md](database-schema.md) (`STRICT` tables, `_centavos`, basis points, UTC timestamps) and update that file and `tests/expected_schema.sql` in the same pull request.

@@ -1,0 +1,52 @@
+name: Windows app smoke test
+
+# Builds the desktop app on Windows (release and debug) and starts it on a
+# fresh runner with its network access blocked. See
+# scripts/ci/windows-smoke.ps1 for the checks. Skipped for documentation-only
+# changes. Standard GitHub-hosted runner only (free for public repositories).
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['docs/**', '**/*.md']
+  pull_request:
+    paths-ignore: ['docs/**', '**/*.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-app-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    name: Windows app smoke test (offline start, dev profile isolation)
+    runs-on: windows-latest
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - run: npm ci
+      # Lints the Tauri shell's Windows code, in debug and release form.
+      - run: npm run build
+      - run: cargo clippy -p app -- -D warnings
+      - run: cargo clippy -p app --release -- -D warnings
+      # Release build exactly as the installer gets it, without the installer.
+      - run: npx tauri build --no-bundle
+      - run: cargo build -p app
+      - name: Smoke test
+        run: |
+          $release = Get-ChildItem target/release -Filter *.exe -File | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          $debug = Get-Item target/debug/app.exe
+          Write-Host "Release: $($release.FullName)"
+          Write-Host "Debug:   $($debug.FullName)"
+          ./scripts/ci/windows-smoke.ps1 -ReleaseExe $release.FullName -DebugExe $debug.FullName

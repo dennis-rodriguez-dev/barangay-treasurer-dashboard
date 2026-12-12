@@ -23,7 +23,7 @@ barangay-treasurer-dashboard/
 
 ## Tasks in order
 
-Each task is one branch and one pull request. Do not start a task until the previous one is merged, unless it is marked **parallel**.
+M1-00 to M1-04 were one pull request each. From M1-05, closely related tasks share a pull request (see [Pull request groups](#pull-request-groups-from-m1-05)). Do not start a pull request until the previous one is merged, unless it is marked **parallel**.
 
 | ID | Task | Deliverables | Done when | Est. days |
 | --- | --- | --- | --- | --- |
@@ -46,6 +46,25 @@ Each task is one branch and one pull request. Do not start a task until the prev
 | M1-16 | Milestone verification | Full test run; performance check (cold start, idle memory of all app processes in Task Manager, hashing time) recorded in `docs/dev/performance-log.md`; manual notes for setup, login and users in `docs/manual/` drafts | All exit-gate items below are ticked | 2 |
 
 Total: about 41 working days (roughly 8 weeks full-time). Part-time work stretches this proportionally.
+
+## Pull request groups (from M1-05)
+
+The remaining 12 tasks are delivered in 8 pull requests. Every task keeps its own commits (task ID first), its deliverables and its "Done when" criteria above, copied into the pull request checklist. No requirement, test or security check is dropped. Automated tests run on Linux and Windows CI ([testing.md](../dev/testing.md)); the last column lists the only manual checks.
+
+| PR | Tasks | Why grouping is low-risk | Manual Windows check |
+| --- | --- | --- | --- |
+| 1 | M1-05 Authentication + M1-06 Roles and permissions | Roles are a small fixed matrix in Rust, fully covered by the every-permission-by-every-role test; authentication needs the role on each user ("at least one active Administrator"). No UI | Argon2id timing on your PC (one command) |
+| 2 | M1-07 Feature registry + M1-08 Command layer | The guard (session, then feature, then permission) can only be tested with both. Pure Rust; every rule is a CI test, including calls that bypass the UI | None |
+| 3 | M1-09 UI shell and component kit + M1-15 Dashboard shell | The empty dashboard is the shell's landing page (no data). UI only; the rules are already in Rust | Session 1: login, lock, keyboard-only, 1366 × 768, offline |
+| 4 | M1-10 Settings, fiscal years and periods | Kept alone: the period model is frozen at the exit gate and deserves a focused review | In session 2 |
+| 5 | M1-11 Funds + M1-12 Chart of accounts | Same pattern: master-data list and form, audited writes, deactivate-only, a bundled template or seed. No security mechanism changes | In session 2 |
+| 6 | M1-13 Users, audit log viewer, About | Kept alone: password reset and role-based menus are security-sensitive | Session 2: all screens from PRs 4 to 6, each role's menus |
+| 7 | M1-14 First-run setup wizard | Kept alone: creates the first Administrator and the recovery code | Session 3: non-technical tester |
+| 8 | M1-16 Milestone verification | Measurements and documentation | Session 4: performance, installer |
+
+If a grouped pull request grows past about 1,500 changed lines (tests excluded) or becomes hard to review, it is split along the task line.
+
+**Revised estimate (2026-12-12):** M1-01 to M1-04 (9 planned days) took about one day of elapsed time, with most of the waiting spent on manual Windows rounds. With Windows CI and the groups above, the remaining M1 work is estimated at about 7 to 10 working days, depending on review time and the wizard tester. The per-task day estimates in the table are kept for reference.
 
 ## Exit gate before Milestone 2
 

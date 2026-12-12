@@ -38,6 +38,8 @@ export interface DatabaseStatus {
   safetyCopy: string | null;
   /** Result of the audit log tamper check. */
   audit: AuditSummary;
+  /** Disposable development profile in use (debug builds only), or null for the real database. */
+  devProfile: string | null;
 }
 
 /** Asks the Rust core how opening the database went. */

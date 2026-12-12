@@ -1,0 +1,90 @@
+# Testing and verification
+
+How changes are checked before they merge. The goal: automate everything CI can test reliably, and ask the developer for a manual Windows check only when CI cannot test it.
+
+## Who does what
+
+| Who | Does |
+| --- | --- |
+| Claude | Implementation, tests, `npm run verify` before every pull request, fixing CI failures before asking for review |
+| CI (GitHub Actions) | Every check below marked CI, on every pull request and every push to `main` |
+| Developer | A manual Windows check only when the pull request has a **Windows check needed** section; final review; merging |
+
+Once the Windows CI jobs are green, nobody is asked to re-run on their PC a test that CI already ran, unless the pull request gives a specific reason.
+
+## Automated checks
+
+| Check | Where | When |
+| --- | --- | --- |
+| ESLint, Prettier, svelte-check / tsc, Vite build | Linux (`ci.yml`, UI job) | Every PR and push to `main` |
+| `cargo fmt`, `cargo clippy -D warnings`, all core and storage tests | Linux (`ci.yml`, Rust core job) | Every PR and push to `main` |
+| `cargo clippy` and all core and storage tests **on Windows** (SQLCipher and OpenSSL built with Strawberry Perl, Windows file behaviour, CRLF checkout) | Windows (`ci.yml`, Windows tests job) | After the Linux jobs pass |
+| Windows Credential Manager tests with disposable credentials, and a check that none are left behind | Windows (`ci.yml`, Windows tests job) | After the Linux jobs pass |
+| M1-03 safety copy demo and M1-04 tamper demo (temporary folders, throwaway key) | Windows (`ci.yml`, Windows tests job) | After the Linux jobs pass |
+| Tauri shell clippy (debug and release) on Windows | Windows (`windows-app.yml`) | Every PR and push to `main`, except documentation-only changes |
+| **App smoke test**: release build starts with its network blocked, creates an encrypted database and key in the normal place, reopens it, and ignores `BTD_DEV_PROFILE`; debug build with a profile leaves the real database unchanged; an invalid profile opens nothing | Windows (`windows-app.yml`, [`scripts/ci/windows-smoke.ps1`](../../scripts/ci/windows-smoke.ps1)) | Same as above |
+| Windows installer build (unsigned) | Windows (`ci.yml`) | Release tags and manual runs |
+
+Run the Linux checks locally with one command:
+
+```powershell
+npm run verify
+```
+
+New tests for each milestone task go into the same suites (unit tests in `crates/*/src`, integration tests in `crates/*/tests`) and run in both the Linux and Windows jobs automatically. Tests that need Windows are marked `#[cfg(windows)]`; tests that touch Credential Manager use disposable credentials and are `#[ignore]`d so they run only in the Windows job (with `--ignored --test-threads=1`) or by hand.
+
+## What still needs the developer
+
+| What | Why CI cannot do it |
+| --- | --- |
+| Screens: wording, layout at 1366 × 768, keyboard-only navigation | Needs a person looking at the window |
+| Performance: database open time, Argon2id time (about 0.5 s), cold start, memory | Must be measured on the developer's hardware, not a CI server |
+| Installer: install, start from the Start menu, uninstall, SmartScreen | Needs a real desktop session |
+| Setup wizard with a non-technical tester (M1-14) | Needs a person |
+| Real-key behaviour of an installed build, when a PR changes key handling | CI never has the developer's key |
+
+These checks are batched (see the M1 plan), so there are only a few per milestone.
+
+## Manual check: one script
+
+From the repository folder in PowerShell, with the app closed:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\windows-check.ps1
+```
+
+`-ExecutionPolicy Bypass` applies only to this one run; it doesn't change your PowerShell settings. Add options after the file name, for example `... windows-check.ps1 -Keep`.
+
+The script:
+
+1. records SHA-256 fingerprints of the real development database files and confirms the real key is in Credential Manager;
+2. starts `npx tauri dev` in a **disposable development profile** (below), where you do the checks the pull request lists, then close the window with its close button;
+3. confirms the profile was used, and that the real database files and key are exactly as before;
+4. removes the throwaway database and key (add `-Keep` to keep them), and prints a PASS / FAIL summary to paste into the pull request.
+
+It never reads, changes or deletes the real database or key. A pull request that needs extra steps lists them with their expected results.
+
+## Disposable development profile
+
+Debug builds only ([decision 0005](decisions/0005-testing-workflow-and-dev-profile.md)):
+
+```powershell
+$env:BTD_DEV_PROFILE = "check"
+npx tauri dev
+Remove-Item Env:BTD_DEV_PROFILE
+```
+
+- Database: `%TEMP%\btd-dev-profiles\check\treasurer.db`
+- Key: Credential Manager entry `ph.dennisrodriguez.barangaytreasurer/dev-profile-check`
+- The app shows a blue "Development profile" line.
+- Names are 1 to 32 lowercase letters, digits or hyphens. An invalid name opens no database at all; it never falls back to the real one.
+- Release builds and installers do not contain the code that reads the variable. The smoke test checks this on every PR.
+
+To remove a profile by hand: `cmdkey /delete:ph.dennisrodriguez.barangaytreasurer/dev-profile-check` and delete its folder.
+
+## GitHub Actions usage
+
+- Only standard GitHub-hosted runners (`ubuntu-latest`, `windows-latest`). No larger runners, no paid services.
+- They are free while the repository is public.
+- If the repository becomes private, review GitHub's current billing rules, the actual minutes used and the spending limit **before** continuing. Do not change billing settings without the owner's approval.
+- The Windows jobs start only after the Linux jobs pass, documentation-only changes skip the smoke test, and a newer push cancels the older run.
