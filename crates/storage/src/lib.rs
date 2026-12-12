@@ -9,10 +9,14 @@
 //! `docs/dev/decisions/0002-database-encryption-key.md`. Migrations are added
 //! in task M1-03.
 
+pub mod database;
 pub mod error;
+pub mod integrity;
 pub mod key;
 
+pub use database::{APPLICATION_ID, DATABASE_FILE_NAME, Database, OpenedDatabase};
 pub use error::{StorageError, StorageResult};
+pub use integrity::IntegrityReport;
 pub use key::{CredentialStoreKeyProvider, DatabaseKey, KeyProvider, MemoryKeyProvider};
 
 /// Version of the business-rules crate this storage layer was built with.
