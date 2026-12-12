@@ -50,8 +50,10 @@ These checks are batched (see the M1 plan), so there are only a few per mileston
 From the repository folder in PowerShell, with the app closed:
 
 ```powershell
-.\scripts\windows-check.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\windows-check.ps1
 ```
+
+`-ExecutionPolicy Bypass` applies only to this one run; it doesn't change your PowerShell settings. Add options after the file name, for example `... windows-check.ps1 -Keep`.
 
 The script:
 

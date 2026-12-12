@@ -2,7 +2,7 @@
 # desktop behaviour). Run it from the repository folder in PowerShell, with
 # the app closed:
 #
-#     .\scripts\windows-check.ps1
+#     powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\windows-check.ps1
 #
 # What it does:
 #   1. Records SHA-256 fingerprints of your real development database files and

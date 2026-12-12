@@ -75,7 +75,7 @@ npm run verify     # everything CI's Linux jobs run, before opening a pull reque
 For a manual check of the app, use a throwaway database and key so your real development database is never touched:
 
 ```powershell
-.\scripts\windows-check.ps1      # runs the app in a disposable profile and confirms your real files are unchanged
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\windows-check.ps1      # runs the app in a disposable profile and confirms your real files are unchanged
 ```
 
 What CI tests and what still needs a person: [docs/dev/testing.md](docs/dev/testing.md).
