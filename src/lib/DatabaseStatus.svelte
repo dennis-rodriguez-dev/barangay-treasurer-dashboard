@@ -29,8 +29,13 @@
       <small>
         Opened in {formatMilliseconds(status.openMicroseconds)}; integrity check took
         {formatMilliseconds(status.checkMicroseconds)}{#if status.problemCount > 0}; {status.problemCount}
-          problem(s) found{/if}.
+          problem(s) found{/if}.{#if status.schemaVersion !== null}
+          Schema version {status.schemaVersion}{#if status.upgradedFrom !== null}
+            (upgraded from {status.upgradedFrom}){/if}.{/if}
       </small>
+      {#if status.safetyCopy}
+        <small>Safety copy saved before the upgrade: <code>{status.safetyCopy}</code></small>
+      {/if}
     {/if}
   {:else if unavailable}
     <span>Database status is available only in the desktop app.</span>
@@ -55,6 +60,9 @@
   .database-status small {
     flex-basis: 100%;
     color: #374151;
+  }
+  .database-status code {
+    word-break: break-all;
   }
   .ready {
     border-left-color: #15803d;

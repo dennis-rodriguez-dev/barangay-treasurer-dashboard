@@ -1,13 +1,16 @@
-//! Opens the encrypted database when the app starts and reports its status
-//! to the UI. All rules about keys and existing records live in
-//! `treasurer-storage`; this module only wires them into the app.
+//! Opens the encrypted database when the app starts, upgrades its schema
+//! (after a verified safety copy) and reports the status to the UI. All rules
+//! about keys, migrations and existing records live in `treasurer-storage`;
+//! this module only wires them into the app.
 
 use std::sync::Mutex;
 use std::time::Duration;
 
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
-use treasurer_storage::{CredentialStoreKeyProvider, DATABASE_FILE_NAME, Database};
+use treasurer_storage::{
+    CredentialStoreKeyProvider, DATABASE_FILE_NAME, Database, Migrator, SAFETY_COPY_FOLDER,
+};
 
 /// Database held by the app for its whole run.
 pub struct DatabaseState {
@@ -44,6 +47,12 @@ pub struct DatabaseStatus {
     pub check_microseconds: Option<u64>,
     /// Number of problems found by the integrity check.
     pub problem_count: usize,
+    /// Schema version of the open database, if it was read.
+    pub schema_version: Option<u32>,
+    /// Version before this start's upgrade, if an upgrade ran.
+    pub upgraded_from: Option<u32>,
+    /// Where the verified safety copy taken before the upgrade was saved.
+    pub safety_copy: Option<String>,
 }
 
 impl DatabaseStatus {
@@ -55,6 +64,9 @@ impl DatabaseStatus {
             open_microseconds: None,
             check_microseconds: None,
             problem_count: 0,
+            schema_version: None,
+            upgraded_from: None,
+            safety_copy: None,
         }
     }
 }
@@ -70,10 +82,13 @@ pub fn open_at_startup(app: &AppHandle) -> DatabaseState {
     let (database, status) = open(app);
     match status.health {
         DatabaseHealth::Ready => log::info!(
-            "database ready: created={}, open_us={:?}, check_us={:?}",
+            "database ready: created={}, open_us={:?}, check_us={:?}, schema_version={:?}, upgraded_from={:?}, safety_copy={}",
             status.created,
             status.open_microseconds,
-            status.check_microseconds
+            status.check_microseconds,
+            status.schema_version,
+            status.upgraded_from,
+            status.safety_copy.is_some()
         ),
         DatabaseHealth::IntegrityProblem => log::warn!(
             "database integrity check found {} problem(s)",
@@ -112,43 +127,90 @@ fn open(app: &AppHandle) -> (Option<Database>, DatabaseStatus) {
         Err(error) => return (None, DatabaseStatus::error(error.to_string())),
     };
 
+    let mut database = opened.database;
     let started = std::time::Instant::now();
-    let report = opened.database.check_integrity();
+    let report = database.check_integrity();
     let check_time = started.elapsed();
-    let status = match report {
-        Ok(report) if report.is_ok() => DatabaseStatus {
-            health: DatabaseHealth::Ready,
-            message: if opened.created {
-                "A new encrypted database was created. The integrity check passed.".into()
-            } else {
-                "The encrypted database is open. The integrity check passed.".into()
-            },
-            created: opened.created,
-            open_microseconds: Some(micros(opened.open_time)),
-            check_microseconds: Some(micros(check_time)),
-            problem_count: 0,
-        },
-        Ok(report) => DatabaseStatus {
-            health: DatabaseHealth::IntegrityProblem,
-            message: "The database is open, but the integrity check found damage. \
-                      Do not record new transactions. Keep a copy of the database file \
-                      and restore from a backup, or ask for help."
-                .into(),
-            created: opened.created,
-            open_microseconds: Some(micros(opened.open_time)),
-            check_microseconds: Some(micros(check_time)),
-            problem_count: report.problem_count(),
-        },
-        Err(error) => DatabaseStatus {
-            health: DatabaseHealth::IntegrityProblem,
-            message: format!("The integrity check could not finish. {error}"),
-            created: opened.created,
-            open_microseconds: Some(micros(opened.open_time)),
-            check_microseconds: None,
-            problem_count: 0,
-        },
+    let base = DatabaseStatus {
+        health: DatabaseHealth::Ready,
+        message: String::new(),
+        created: opened.created,
+        open_microseconds: Some(micros(opened.open_time)),
+        check_microseconds: Some(micros(check_time)),
+        problem_count: 0,
+        schema_version: database.schema_version().ok(),
+        upgraded_from: None,
+        safety_copy: None,
     };
-    (Some(opened.database), status)
+    let report = match report {
+        Ok(report) => report,
+        Err(error) => {
+            // Never upgrade a database whose health is unknown.
+            let status = DatabaseStatus {
+                health: DatabaseHealth::IntegrityProblem,
+                message: format!(
+                    "The integrity check could not finish, so the database was not upgraded. {error}"
+                ),
+                check_microseconds: None,
+                ..base
+            };
+            return (Some(database), status);
+        }
+    };
+    if !report.is_ok() {
+        let status = DatabaseStatus {
+            health: DatabaseHealth::IntegrityProblem,
+            message: "The database is open, but the integrity check found damage, so it was \
+                      not upgraded. Do not record new transactions. Keep a copy of the \
+                      database file and restore from a backup, or ask for help."
+                .into(),
+            problem_count: report.problem_count(),
+            ..base
+        };
+        return (Some(database), status);
+    }
+
+    // Healthy: bring the schema up to date. A safety copy is made and
+    // verified first; if that or the upgrade fails, nothing is changed and
+    // the database is not used.
+    match Migrator::shipped().run(&mut database, &folder.join(SAFETY_COPY_FOLDER)) {
+        Ok(migration) => {
+            let upgraded = !migration.applied.is_empty();
+            let message = match (opened.created, upgraded, &migration.safety_copy) {
+                (true, _, _) => {
+                    "A new encrypted database was created and set up. The integrity check passed."
+                        .to_string()
+                }
+                (false, true, Some(_)) => format!(
+                    "The encrypted database is open and was upgraded from version {} to {}. \
+                     A verified safety copy was saved first. The integrity check passed.",
+                    migration.from_version, migration.to_version
+                ),
+                (false, true, None) => format!(
+                    "The encrypted database is open and was set up (version {}). \
+                     The integrity check passed.",
+                    migration.to_version
+                ),
+                (false, false, _) => {
+                    "The encrypted database is open. The integrity check passed.".to_string()
+                }
+            };
+            let status = DatabaseStatus {
+                message,
+                schema_version: Some(migration.to_version),
+                upgraded_from: upgraded.then_some(migration.from_version),
+                safety_copy: migration.safety_copy.map(|path| path.display().to_string()),
+                ..base
+            };
+            (Some(database), status)
+        }
+        Err(error) => {
+            if let Err(close_error) = database.close() {
+                log::warn!("database did not close cleanly: {close_error}");
+            }
+            (None, DatabaseStatus::error(error.to_string()))
+        }
+    }
 }
 
 /// Returns the startup database status.
