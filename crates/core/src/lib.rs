@@ -6,17 +6,21 @@
 //! reused by a future local-network edition.
 //!
 //! Modules are added milestone by milestone. M1-01 adds the money type, the
-//! shared error type and the Philippine time helpers.
+//! shared error type and the Philippine time helpers. M1-05 adds password
+//! hashing, lockout and session rules ([`auth`]); M1-06 adds the four roles
+//! and the permission matrix ([`permissions`]).
 
 pub mod dates;
 pub mod error;
 pub mod money;
+pub mod permissions;
 
 pub use dates::{
     PH_OFFSET, format_iso_date, now_ph, parse_iso_date, ph_date_of, to_ph_time, today_ph,
 };
 pub use error::{CoreError, CoreResult};
 pub use money::{FULL_PERCENT_BASIS_POINTS, Money};
+pub use permissions::{Permission, PermissionGroup, Role};
 
 /// Version of the business-rules crate, taken from `Cargo.toml`.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
