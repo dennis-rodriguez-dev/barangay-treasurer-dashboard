@@ -82,7 +82,24 @@ Not implemented in M1-02. The backup and restore milestone (M9) must follow this
 
 ## Performance
 
-The M1 target is opening and closing in under 200 ms on the developer's PC. Security and reliability take priority: if the target is missed, the real measurement is recorded and the encryption is not weakened. Measured in CI-class Linux hardware during M1-02 (release build, 5,000 synthetic rows, about 1.2 MB file): open and close about 0.1 ms, integrity check about 6 ms, excluding the Credential Manager call. Measurements on the developer's Windows PC are shown on the start screen and recorded in the M1-02 pull request and later in `docs/dev/performance-log.md` (M1-16).
+The M1 target is opening and closing in under 200 ms on the developer's PC. Security and reliability take priority: if the target is missed, the real measurement is recorded and the encryption is not weakened.
+
+| Where | Open (key from store, unlock, configure) | Integrity check |
+| --- | --- | --- |
+| Developer's Windows PC, `npx tauri dev`, first run (new database) | 14.3 ms | 0.9 ms |
+| Developer's Windows PC, `npx tauri dev`, second run (reopen) | 4.1 ms | 0.1 ms |
+| Linux CI-class machine, release test, 5,000 rows (1.2 MB), in-memory key | 0.11 ms median | 6 ms |
+
+The target is met with the full SQLCipher defaults. These are recorded again in `docs/dev/performance-log.md` at M1-16.
+
+## Verification on Windows (M1-02)
+
+Run by the developer on Windows 2026-12-12, using only temporary files and disposable test credentials (the real key and database were not changed; their hash was identical before and after):
+
+1. The ordinary `sqlite3` program (3.55.0) refused the app's database: "file is not a database".
+2. Missing key: refused, file unchanged, no new key generated (`windows_credential_manager` tests).
+3. Missing file with a saved key: refused, no empty database created.
+4. Wrong key, damaged first page, foreign files: refused, files byte-for-byte unchanged; a saved key is never replaced; damage inside the file is found by the integrity check. All 5 Windows Credential Manager tests and all 20 encrypted-database tests passed.
 
 ## Consequences
 
