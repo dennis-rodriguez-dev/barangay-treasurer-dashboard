@@ -33,7 +33,11 @@
 //! writer refuses JSON with field names that look like secrets, but that is
 //! only a safety net: callers must leave such fields out.
 
+use chrono::Utc;
+use rusqlite::{Connection, OptionalExtension, Row, Transaction};
 use sha2::{Digest, Sha256};
+
+use crate::error::{StorageError, StorageResult};
 
 /// `settings` key that holds the newest entry's id and hash, as
 /// `"<id>:<hash>"`. Reserved for the audit service: no other code may write
@@ -103,6 +107,314 @@ pub fn entry_hash(fields: &EntryFields<'_>) -> String {
         }
     }
     crate::lowercase_hex(&hasher.finalize())
+}
+
+/// A new audit entry, before the writer gives it an id, time and hashes.
+///
+/// ```
+/// # use treasurer_storage::audit::NewAuditEntry;
+/// let entry = NewAuditEntry::new("user.create", "user")
+///     .by_user(1)
+///     .entity_id("7")
+///     .after(r#"{"username":"encoder1","role":"encoder"}"#);
+/// # let _ = entry;
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NewAuditEntry<'a> {
+    /// Who did it; `None` for system events such as first-run setup.
+    pub user_id: Option<i64>,
+    /// What was done: `module.verb`, lowercase letters, digits and `_`, for
+    /// example `user.create` or `auth.login_failed`.
+    pub action: &'a str,
+    /// Kind of record affected: lowercase letters, digits and `_`, for
+    /// example `user`.
+    pub entity_type: &'a str,
+    /// Which record, if any.
+    pub entity_id: Option<&'a str>,
+    /// The record before the change, as JSON. No secrets (module docs).
+    pub before_json: Option<&'a str>,
+    /// The record after the change, as JSON. No secrets (module docs).
+    pub after_json: Option<&'a str>,
+}
+
+impl<'a> NewAuditEntry<'a> {
+    /// A system entry (no user) with no record id and no values.
+    pub fn new(action: &'a str, entity_type: &'a str) -> Self {
+        Self {
+            user_id: None,
+            action,
+            entity_type,
+            entity_id: None,
+            before_json: None,
+            after_json: None,
+        }
+    }
+
+    /// Sets the user who did it.
+    #[must_use]
+    pub fn by_user(self, user_id: i64) -> Self {
+        Self {
+            user_id: Some(user_id),
+            ..self
+        }
+    }
+
+    /// Sets the id of the record affected.
+    #[must_use]
+    pub fn entity_id(self, entity_id: &'a str) -> Self {
+        Self {
+            entity_id: Some(entity_id),
+            ..self
+        }
+    }
+
+    /// Sets the record's values before the change (JSON).
+    #[must_use]
+    pub fn before(self, json: &'a str) -> Self {
+        Self {
+            before_json: Some(json),
+            ..self
+        }
+    }
+
+    /// Sets the record's values after the change (JSON).
+    #[must_use]
+    pub fn after(self, json: &'a str) -> Self {
+        Self {
+            after_json: Some(json),
+            ..self
+        }
+    }
+}
+
+/// An audit entry as stored.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AuditRecord {
+    /// Position in the chain: 1, 2, 3 …
+    pub id: i64,
+    /// UTC time, `YYYY-MM-DDTHH:MM:SSZ`.
+    pub occurred_at: String,
+    /// Who did it; `None` for system events.
+    pub user_id: Option<i64>,
+    /// What was done.
+    pub action: String,
+    /// Kind of record affected.
+    pub entity_type: String,
+    /// Which record, if any.
+    pub entity_id: Option<String>,
+    /// The record before the change, as JSON.
+    pub before_json: Option<String>,
+    /// The record after the change, as JSON.
+    pub after_json: Option<String>,
+    /// Hash of the previous entry.
+    pub prev_hash: String,
+    /// Hash of this entry.
+    pub hash: String,
+}
+
+impl AuditRecord {
+    /// The fields that go into this entry's hash.
+    pub fn fields(&self) -> EntryFields<'_> {
+        EntryFields {
+            id: self.id,
+            occurred_at: &self.occurred_at,
+            user_id: self.user_id,
+            action: &self.action,
+            entity_type: &self.entity_type,
+            entity_id: self.entity_id.as_deref(),
+            before_json: self.before_json.as_deref(),
+            after_json: self.after_json.as_deref(),
+            prev_hash: &self.prev_hash,
+        }
+    }
+
+    /// `true` if the stored hash matches the entry's contents.
+    pub fn hash_matches(&self) -> bool {
+        entry_hash(&self.fields()) == self.hash
+    }
+
+    fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
+        Ok(Self {
+            id: row.get(0)?,
+            occurred_at: row.get(1)?,
+            user_id: row.get(2)?,
+            action: row.get(3)?,
+            entity_type: row.get(4)?,
+            entity_id: row.get(5)?,
+            before_json: row.get(6)?,
+            after_json: row.get(7)?,
+            prev_hash: row.get(8)?,
+            hash: row.get(9)?,
+        })
+    }
+}
+
+const SELECT_ENTRY: &str = "SELECT id, occurred_at, user_id, action, entity_type, entity_id, \
+     before_json, after_json, prev_hash, hash FROM audit_log";
+
+/// A write transaction opened by [`crate::Database::write`]. Make the data
+/// change through [`Self::connection`] and describe it with [`Self::record`];
+/// both are committed together when the closure returns `Ok`, and both are
+/// rolled back when it returns an error.
+#[derive(Debug)]
+pub struct AuditedTransaction<'c> {
+    tx: Transaction<'c>,
+}
+
+impl<'c> AuditedTransaction<'c> {
+    pub(crate) fn new(tx: Transaction<'c>) -> Self {
+        Self { tx }
+    }
+
+    pub(crate) fn commit(self) -> StorageResult<()> {
+        Ok(self.tx.commit()?)
+    }
+
+    /// The connection inside the transaction, for the data change itself.
+    pub fn connection(&self) -> &Connection {
+        &self.tx
+    }
+
+    /// Appends an audit entry to the chain, in this transaction.
+    ///
+    /// Refuses invalid entries ([`StorageError::InvalidAuditEntry`]) and
+    /// refuses to extend a chain whose newest entry or chain head does not
+    /// check out ([`StorageError::AuditChainBroken`]).
+    pub fn record(&self, entry: &NewAuditEntry<'_>) -> StorageResult<AuditRecord> {
+        validate(&self.tx, entry)?;
+        let last = self
+            .tx
+            .query_row(
+                &format!("{SELECT_ENTRY} ORDER BY id DESC LIMIT 1"),
+                [],
+                AuditRecord::from_row,
+            )
+            .optional()?;
+        let head = read_chain_head(&self.tx)?;
+        let (id, prev_hash) = match (&last, &head) {
+            (None, None) => (1, GENESIS_HASH.to_string()),
+            (Some(last), Some(head))
+                if last.hash_matches() && *head == chain_head_value(last.id, &last.hash) =>
+            {
+                let id = last
+                    .id
+                    .checked_add(1)
+                    .ok_or(StorageError::AuditChainBroken)?;
+                (id, last.hash.clone())
+            }
+            _ => return Err(StorageError::AuditChainBroken),
+        };
+        let mut record = AuditRecord {
+            id,
+            occurred_at: Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string(),
+            user_id: entry.user_id,
+            action: entry.action.to_string(),
+            entity_type: entry.entity_type.to_string(),
+            entity_id: entry.entity_id.map(str::to_string),
+            before_json: entry.before_json.map(str::to_string),
+            after_json: entry.after_json.map(str::to_string),
+            prev_hash,
+            hash: String::new(),
+        };
+        record.hash = entry_hash(&record.fields());
+        self.tx.execute(
+            "INSERT INTO audit_log (id, occurred_at, user_id, action, entity_type, entity_id, \
+             before_json, after_json, prev_hash, hash) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+            rusqlite::params![
+                record.id,
+                record.occurred_at,
+                record.user_id,
+                record.action,
+                record.entity_type,
+                record.entity_id,
+                record.before_json,
+                record.after_json,
+                record.prev_hash,
+                record.hash,
+            ],
+        )?;
+        self.tx.execute(
+            "INSERT INTO settings (key, value, updated_at, updated_by_user_id) \
+             VALUES (?1, ?2, ?3, NULL) \
+             ON CONFLICT (key) DO UPDATE SET value = excluded.value, \
+             updated_at = excluded.updated_at, updated_by_user_id = NULL",
+            (
+                CHAIN_HEAD_SETTING,
+                chain_head_value(record.id, &record.hash),
+                &record.occurred_at,
+            ),
+        )?;
+        Ok(record)
+    }
+}
+
+fn chain_head_value(id: i64, hash: &str) -> String {
+    format!("{id}:{hash}")
+}
+
+fn read_chain_head(connection: &Connection) -> StorageResult<Option<String>> {
+    Ok(connection
+        .query_row(
+            "SELECT value FROM settings WHERE key = ?1",
+            [CHAIN_HEAD_SETTING],
+            |row| row.get(0),
+        )
+        .optional()?)
+}
+
+/// Field names refused in before and after JSON, because they look like
+/// secrets. Matched against lowercase names: a name containing any of
+/// these is refused.
+const SECRET_NAME_PARTS: [&str; 5] = ["password", "passphrase", "recovery_code", "token", "secret"];
+
+/// Field names refused exactly (lowercase), for keys whose plain name is
+/// also used for harmless things (such as a settings key).
+const SECRET_NAMES: [&str; 5] = [
+    "encryption_key",
+    "database_key",
+    "db_key",
+    "key_hex",
+    "private_key",
+];
+
+fn validate(connection: &Connection, entry: &NewAuditEntry<'_>) -> StorageResult<()> {
+    let invalid = |reason| Err(StorageError::InvalidAuditEntry { reason });
+    let is_word = |text: &str| {
+        text.bytes().next().is_some_and(|b| b.is_ascii_lowercase())
+            && text
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+    };
+    match entry.action.split_once('.') {
+        Some((module, verb)) if is_word(module) && is_word(verb) => {}
+        _ => return invalid("the action must look like module.verb"),
+    }
+    if !is_word(entry.entity_type) {
+        return invalid("the record type must be a lowercase word");
+    }
+    if entry.entity_id.is_some_and(|id| id.trim().is_empty()) {
+        return invalid("the record id is empty");
+    }
+    for json in [entry.before_json, entry.after_json].into_iter().flatten() {
+        let valid: bool =
+            connection.query_row("SELECT json_valid(?1)", [json], |row| row.get(0))?;
+        if !valid {
+            return invalid("the before or after values are not valid JSON");
+        }
+        let mut names = connection
+            .prepare_cached("SELECT key FROM json_tree(?1) WHERE typeof(key) = 'text'")?;
+        let mut rows = names.query([json])?;
+        while let Some(row) = rows.next()? {
+            let name = row.get::<_, String>(0)?.to_ascii_lowercase();
+            if SECRET_NAME_PARTS.iter().any(|part| name.contains(part))
+                || SECRET_NAMES.contains(&name.as_str())
+            {
+                return invalid("the before or after values contain a secret field");
+            }
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

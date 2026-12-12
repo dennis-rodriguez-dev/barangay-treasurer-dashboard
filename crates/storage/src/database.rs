@@ -17,9 +17,10 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use rusqlite::{Connection, ErrorCode, OpenFlags};
+use rusqlite::{Connection, ErrorCode, OpenFlags, TransactionBehavior};
 use zeroize::Zeroizing;
 
+use crate::audit::AuditedTransaction;
 use crate::error::{StorageError, StorageResult};
 use crate::integrity::IntegrityReport;
 use crate::key::{DatabaseKey, KeyProvider};
@@ -149,6 +150,27 @@ impl Database {
     /// the database structure is sound (SQLite's `quick_check`).
     pub fn check_integrity(&self) -> StorageResult<IntegrityReport> {
         IntegrityReport::run(&self.connection)
+    }
+
+    /// Runs `change` in one write transaction and commits it if `change`
+    /// returns `Ok`; any error rolls everything back.
+    ///
+    /// Every data change goes through here and records its audit entry with
+    /// [`AuditedTransaction::record`] inside `change`, so the change and its
+    /// entry are saved together or not at all. The transaction starts with
+    /// `BEGIN IMMEDIATE`, taking the write lock first, so two writers can
+    /// never both extend the audit chain from the same entry.
+    pub fn write<T>(
+        &mut self,
+        change: impl FnOnce(&AuditedTransaction<'_>) -> StorageResult<T>,
+    ) -> StorageResult<T> {
+        let tx = self
+            .connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let write = AuditedTransaction::new(tx);
+        let value = change(&write)?;
+        write.commit()?;
+        Ok(value)
     }
 
     /// The underlying connection, for the migration runner and repositories.

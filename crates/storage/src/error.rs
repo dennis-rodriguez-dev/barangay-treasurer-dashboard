@@ -162,6 +162,27 @@ pub enum StorageError {
         reason: &'static str,
     },
 
+    /// An audit entry was refused because it is malformed or contains a
+    /// field that looks like a secret. The change it described was not
+    /// saved.
+    #[error(
+        "The change was not saved because its audit record was refused ({reason}). \
+         The database was not changed."
+    )]
+    InvalidAuditEntry {
+        /// What is wrong, in plain language.
+        reason: &'static str,
+    },
+
+    /// The audit log failed its tamper check, or has not been checked since
+    /// the database was opened, so no entry is added to it. The change was
+    /// not saved.
+    #[error(
+        "The change was not saved because the audit log did not pass its tamper check. \
+         The database was not changed. Ask for help."
+    )]
+    AuditChainBroken,
+
     /// A file system operation failed.
     #[error("The database folder could not be used ({action}).")]
     Io {
@@ -204,6 +225,8 @@ mod tests {
             StorageError::ChangedDuringMigration,
             StorageError::NotMigratedBecauseDamaged,
             StorageError::SafetyCopyFailed { reason: "test" },
+            StorageError::InvalidAuditEntry { reason: "test" },
+            StorageError::AuditChainBroken,
         ] {
             assert!(
                 error.to_string().contains("was not changed"),
