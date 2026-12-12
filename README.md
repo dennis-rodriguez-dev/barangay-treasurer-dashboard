@@ -2,7 +2,7 @@
 
 An offline-first Windows desktop application for Philippine barangay treasurers. It records collections, official receipts, deposits, disbursements, budget, bank reconciliation and property, and computes cashbooks, fund balances and standard reports from that single record.
 
-> **Status:** pre-release, in active development. **Current milestone: M1 - Foundation.** Tasks M1-00 (repository hardening) and M1-01 (Money type) are complete; next is M1-02 (encrypted database). Not ready for use with real barangay data.
+> **Status:** pre-release, in active development. **Current milestone: M1 - Foundation.** Tasks M1-00 (repository hardening), M1-01 (Money type) and M1-02 (encrypted database) are complete; next is M1-03 (migrations and baseline schema). Not ready for use with real barangay data.
 
 ## Project overview
 
@@ -33,7 +33,7 @@ Anything else is a **Future Paid Customization** and is not built in 1.0.
 | Application core | Rust |
 | User interface | Svelte 5 + TypeScript |
 | Build tool | Vite |
-| Database | SQLite with SQLCipher encryption (planned, Milestone 1) |
+| Database | SQLite with SQLCipher encryption (bundled through `rusqlite`), key in Windows Credential Manager |
 | Package manager | npm |
 | Quality tooling | rustfmt, clippy, ESLint, Prettier, svelte-check, GitHub Actions CI |
 
@@ -48,6 +48,7 @@ Full details, including troubleshooting, are in [docs/dev/setup.md](docs/dev/set
 - Node.js 22 LTS (see `.nvmrc`) with npm
 - Rust via rustup (the exact version is pinned in `rust-toolchain.toml`)
 - Microsoft C++ Build Tools with the "Desktop development with C++" workload
+- Strawberry Perl (needed to build the bundled OpenSSL used by the encrypted database)
 - WebView2 Runtime (preinstalled on Windows 10 and 11)
 
 ### Installation
@@ -84,7 +85,7 @@ npx tauri build    # Windows installer (unsigned during MVP development)
 | `src/` | Svelte 5 + TypeScript user interface |
 | `src-tauri/` | Thin Tauri desktop shell: window, security configuration (`tauri.conf.json`), capabilities and command registration |
 | `crates/core/` | `treasurer-core`: all business rules (money, posting, permissions, features). No Tauri or UI code |
-| `crates/storage/` | `treasurer-storage`: encrypted SQLite database, migrations, backup and restore |
+| `crates/storage/` | `treasurer-storage`: encrypted SQLite database (SQLCipher), key storage, integrity check; later migrations, backup and restore |
 | `docs/` | Project documentation (see the index below) |
 | `public/` | Static assets served with the UI |
 | `.github/workflows/` | Continuous integration |
@@ -94,6 +95,7 @@ npx tauri build    # Windows installer (unsigned during MVP development)
 
 - **Offline by design.** No feature depends on the internet. Data lives in one local encrypted SQLite file.
 - **Business rules live in Rust, not in the UI.** The UI calls named, permission-checked commands. All money arithmetic, validation, audit logging and security run in the Rust core.
+- **Encrypted at rest.** The database is one SQLCipher-encrypted file in the per-user local app data folder, with a random 256-bit key kept in Windows Credential Manager. The app never deletes, overwrites or recreates an existing database it cannot open; it shows a clear error instead. An integrity check runs at every start and its result is shown in the UI. See [decision 0002](docs/dev/decisions/0002-database-encryption-key.md), including the limitations and the planned recovery process.
 - **Money is stored in whole centavos**, never as floating-point numbers. Percentages are integer basis points, and rounding happens in one documented place. See [decision 0001](docs/dev/decisions/0001-money-in-whole-centavos.md).
 - **Posted records are immutable.** Corrections are made by cancellation or reversal, so the audit trail stays complete.
 - **One codebase for every customer.** Differences between barangays are handled by configuration, license entitlements, feature flags and user roles, never by per-client branches or forks.
@@ -162,7 +164,7 @@ This README is the first document a new developer reads. Update it in the same b
 | Folder | Contents |
 | --- | --- |
 | [docs/dev/](docs/dev/) | Setup guide, development standards, solo development policy, project identity, open business-rule questions |
-| [docs/dev/decisions/](docs/dev/decisions/) | Decision records for rules that must not change silently (starting with money in whole centavos) |
+| [docs/dev/decisions/](docs/dev/decisions/) | Decision records for rules that must not change silently: money in whole centavos (0001), database encryption and key storage (0002) |
 | [docs/milestones/](docs/milestones/) | Task plans per milestone |
 | [docs/deferred-commercial-release/](docs/deferred-commercial-release/) | Commercial procedures deferred until release |
 

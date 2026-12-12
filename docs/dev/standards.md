@@ -22,6 +22,11 @@ These standards apply to every pull request. CI enforces the ones marked **(CI)*
 - Every command checks the session, then the feature, then the permission, before calling a service (from M1-08).
 - Every data change writes its audit entry in the same database transaction (from M1-04).
 - Dates are stored as ISO 8601 dates (`YYYY-MM-DD`); timestamps as UTC and shown in Philippine time (UTC+08:00). Use the helpers in `treasurer_core::dates` (`today_ph`, `to_ph_time`, `parse_iso_date`, `format_iso_date`); never rely on the computer's own time zone setting.
+- The database follows [decision 0002](decisions/0002-database-encryption-key.md):
+  - Open it only through `treasurer_storage::Database::open_or_create`. Never open the database file with `rusqlite` directly, and never pass a key or `PRAGMA key` anywhere else.
+  - Never delete, overwrite or recreate an existing database file, and never replace a saved key. When something is wrong, return a clear `StorageError` and leave the files alone.
+  - Do not change the connection settings (WAL, `foreign_keys`, `synchronous = FULL`, `temp_store = MEMORY`) or the SQLCipher cipher settings without a new decision record.
+  - Storage tests use `MemoryKeyProvider` and temporary folders, never the real app data folder or Credential Manager.
 - Money follows [decision 0001](decisions/0001-money-in-whole-centavos.md):
   - Use `treasurer_core::Money` for every amount and its checked methods (`checked_add`, `checked_sub`, `checked_sum`) for arithmetic.
   - Percentages are `u32` basis points (20% is `2000`). Use `Money::percent` for a single percentage and `Money::allocate` when parts must add up to the whole.
@@ -61,13 +66,13 @@ There are two separate channels, and they must never be mixed:
 | Technical log | Troubleshooting by the developer or support | Rotating log files in the app's log folder | Levels `error`, `warn`, `info` (default) and `debug` (development only); module and event names; counts and durations |
 | Audit log | Accountability for COA and turnover | `audit_log` table, hash-chained | Who, what, when, record, before and after values |
 
-Never write passwords, recovery codes, encryption keys, license private data, or money amounts and payor names to the technical log.
+Never write passwords, recovery codes, encryption keys (including the database key or its hex form), license private data, or money amounts and payor names to the technical log.
 
 ## Security standards
 
 - **Threats considered:** a stolen or shared office PC, a copied database or backup, forged licenses, tampered updates, and malicious content in the web view.
 - **Passwords:** Argon2id, tuned to about 0.5 seconds on a low-end PC; lockout after 5 failed attempts; auto-lock after inactivity.
-- **Data at rest:** SQLCipher-encrypted database; backups encrypted with a separate backup password.
+- **Data at rest:** SQLCipher-encrypted database with a random 256-bit key kept in Windows Credential Manager ([decision 0002](decisions/0002-database-encryption-key.md)); backups encrypted with a separate backup password (M9).
 - **Web view:** strict Content Security Policy (no remote sources, no `eval`); Tauri capabilities grant only the permissions the UI needs; prototype freezing enabled.
 - **Keys:** development signing keys live outside the repository; production keys are generated only at commercial release (see `docs/deferred-commercial-release/commercial-licensing.md`).
 - **Dependencies:** add a crate or npm package only when it is clearly needed; prefer well-maintained, widely used packages; review new dependencies in the pull request description.

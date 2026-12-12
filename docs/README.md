@@ -3,7 +3,7 @@
 | Folder | Contents |
 | --- | --- |
 | [dev/](dev/) | How we build: setup guide (npm), solo development policy, project identity, open questions |
-| [dev/decisions/](dev/decisions/) | Decision records, such as money in whole centavos |
+| [dev/decisions/](dev/decisions/) | Decision records: money in whole centavos (0001), database encryption and key storage (0002) |
 | [milestones/](milestones/) | Task plans per milestone, derived from the approved Master Implementation Roadmap |
 | [deferred-commercial-release/](deferred-commercial-release/) | Commercial and enterprise procedures marked **Deferred Until Commercial Release** |
 
