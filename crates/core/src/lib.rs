@@ -10,6 +10,7 @@
 //! hashing, lockout and session rules ([`auth`]); M1-06 adds the four roles
 //! and the permission matrix ([`permissions`]).
 
+pub mod auth;
 pub mod dates;
 pub mod error;
 pub mod money;

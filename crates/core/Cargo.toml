@@ -9,8 +9,15 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+# Argon2id password and recovery-code hashing (M1-05, decision 0006).
+argon2 = { version = "0.6.0", default-features = false, features = ["alloc", "password-hash", "zeroize"] }
 chrono = { version = "0.4.46", default-features = false, features = ["clock", "std"] }
 thiserror = "2.0.21"
+# Operating system random numbers for salts, session tokens and recovery
+# codes (same version as treasurer-storage).
+getrandom = "0.4.4"
+# Wipes passwords, recovery codes and tokens from memory when dropped.
+zeroize = "1.9.2"
 
 [lints]
 workspace = true

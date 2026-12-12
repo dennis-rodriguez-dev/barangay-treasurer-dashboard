@@ -26,3 +26,12 @@ expect_used = "warn"
 panic = "warn"
 todo = "warn"
 dbg_macro = "warn"
+
+# Argon2id is deliberately slow; unoptimised it takes many seconds per hash,
+# which would make debug builds (`npx tauri dev`) and tests unusable. Build
+# it optimised in every profile. This changes speed only, not the result.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3
