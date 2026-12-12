@@ -37,6 +37,22 @@
         <small>Safety copy saved before the upgrade: <code>{status.safetyCopy}</code></small>
       {/if}
     {/if}
+    {#if status.audit.state === 'intact'}
+      <small>
+        Audit log tamper check passed: {status.audit.entries} entries checked in
+        {formatMilliseconds(status.audit.checkMicroseconds)}.
+      </small>
+    {:else if status.audit.state === 'broken'}
+      <p class="audit-warning" role="alert">
+        <strong>Audit log warning.</strong>
+        {status.audit.problem}
+      </p>
+    {:else if status.health !== 'error'}
+      <small>
+        Audit log tamper check did not run.{#if status.audit.problem}
+          {status.audit.problem}{/if}
+      </small>
+    {/if}
   {:else if unavailable}
     <span>Database status is available only in the desktop app.</span>
   {:else}
@@ -63,6 +79,14 @@
   }
   .database-status code {
     word-break: break-all;
+  }
+  .audit-warning {
+    flex-basis: 100%;
+    margin: 0.25rem 0 0;
+    padding: 0.5rem 0.75rem;
+    border-left: 4px solid #b45309;
+    background: #fffbeb;
+    color: #78350f;
   }
   .ready {
     border-left-color: #15803d;

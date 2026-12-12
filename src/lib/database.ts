@@ -3,6 +3,20 @@ import { invoke } from '@tauri-apps/api/core';
 /** Overall result of opening the encrypted database at startup. */
 export type DatabaseHealth = 'ready' | 'integrityProblem' | 'error';
 
+/** State of the audit log's tamper check (hash chain) at startup. */
+export type AuditState = 'notChecked' | 'intact' | 'broken';
+
+/** Result of the audit log tamper check, run at every start after the integrity check and upgrade. */
+export interface AuditSummary {
+  state: AuditState;
+  /** Number of audit entries read. */
+  entries: number | null;
+  /** Time taken by the check. */
+  checkMicroseconds: number | null;
+  /** Plain-language description of the problem, or why it was not checked. */
+  problem: string | null;
+}
+
 /** Startup database status (including the schema upgrade), as returned by the Rust command `get_database_status`. */
 export interface DatabaseStatus {
   health: DatabaseHealth;
@@ -22,6 +36,8 @@ export interface DatabaseStatus {
   upgradedFrom: number | null;
   /** Where the verified safety copy taken before the upgrade was saved. */
   safetyCopy: string | null;
+  /** Result of the audit log tamper check. */
+  audit: AuditSummary;
 }
 
 /** Asks the Rust core how opening the database went. */

@@ -1,5 +1,6 @@
 //! Opens the encrypted database when the app starts, upgrades its schema
-//! (after a verified safety copy) and reports the status to the UI. All rules
+//! (after a verified safety copy), verifies the audit log's hash chain and
+//! reports the status to the UI. All rules
 //! about keys, migrations and existing records live in `treasurer-storage`;
 //! this module only wires them into the app.
 
@@ -9,7 +10,8 @@ use std::time::Duration;
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
 use treasurer_storage::{
-    CredentialStoreKeyProvider, DATABASE_FILE_NAME, Database, Migrator, SAFETY_COPY_FOLDER,
+    AuditChainStatus, CredentialStoreKeyProvider, DATABASE_FILE_NAME, Database, Migrator,
+    SAFETY_COPY_FOLDER,
 };
 
 /// Database held by the app for its whole run.
@@ -53,6 +55,80 @@ pub struct DatabaseStatus {
     pub upgraded_from: Option<u32>,
     /// Where the verified safety copy taken before the upgrade was saved.
     pub safety_copy: Option<String>,
+    /// Result of the audit log tamper check (decision 0004).
+    pub audit: AuditSummary,
+}
+
+/// State of the audit log's hash chain at startup.
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum AuditState {
+    /// Not checked, because the database could not be opened, was damaged
+    /// or could not be upgraded, or the check itself could not run.
+    NotChecked,
+    /// Checked; no sign of tampering.
+    Intact,
+    /// Checked; tampering or damage found. The app still opens and can be
+    /// used, but no new audit entry (and so no change) can be saved.
+    Broken,
+}
+
+/// Audit log tamper check result sent to the UI.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AuditSummary {
+    pub state: AuditState,
+    /// Number of entries read.
+    pub entries: Option<u64>,
+    /// Time taken by the check.
+    pub check_microseconds: Option<u64>,
+    /// Plain-language description of the problem, or why it was not checked.
+    pub problem: Option<String>,
+}
+
+impl AuditSummary {
+    fn not_checked() -> Self {
+        Self {
+            state: AuditState::NotChecked,
+            entries: None,
+            check_microseconds: None,
+            problem: None,
+        }
+    }
+
+    /// Verifies the chain on `database` and keeps the result on it too
+    /// ([`Database::audit_status`]), for the modules that write later.
+    fn check(database: &mut Database) -> Self {
+        let report = match database.verify_audit_chain() {
+            Ok(report) => report,
+            Err(error) => {
+                return Self {
+                    problem: Some(format!("The audit log tamper check could not run. {error}")),
+                    ..Self::not_checked()
+                };
+            }
+        };
+        let (state, problem) = match database.audit_status() {
+            AuditChainStatus::Intact { .. } => (AuditState::Intact, None),
+            AuditChainStatus::Broken(problem) => (
+                AuditState::Broken,
+                Some(format!(
+                    "The audit log failed its tamper check: {}. The records may have been \
+                     changed outside the app. You can keep using the app to look at records, \
+                     but new changes cannot be saved until this is resolved. Keep a copy of the \
+                     database file and ask for help.",
+                    problem.description()
+                )),
+            ),
+            AuditChainStatus::NotChecked => (AuditState::NotChecked, None),
+        };
+        Self {
+            state,
+            entries: Some(report.entries),
+            check_microseconds: Some(micros(report.duration)),
+            problem,
+        }
+    }
 }
 
 impl DatabaseStatus {
@@ -67,6 +143,7 @@ impl DatabaseStatus {
             schema_version: None,
             upgraded_from: None,
             safety_copy: None,
+            audit: AuditSummary::not_checked(),
         }
     }
 }
@@ -95,6 +172,25 @@ pub fn open_at_startup(app: &AppHandle) -> DatabaseState {
             status.problem_count
         ),
         DatabaseHealth::Error => log::error!("database not opened: {}", status.message),
+    }
+    match status.audit.state {
+        AuditState::Intact => log::info!(
+            "audit chain intact: entries={:?}, check_us={:?}",
+            status.audit.entries,
+            status.audit.check_microseconds
+        ),
+        AuditState::Broken => log::warn!(
+            "audit chain broken: {}",
+            status.audit.problem.as_deref().unwrap_or_default()
+        ),
+        AuditState::NotChecked => log::warn!(
+            "audit chain not checked: {}",
+            status
+                .audit
+                .problem
+                .as_deref()
+                .unwrap_or("database not ready")
+        ),
     }
     DatabaseState {
         database: Mutex::new(database),
@@ -141,6 +237,7 @@ fn open(app: &AppHandle) -> (Option<Database>, DatabaseStatus) {
         schema_version: database.schema_version().ok(),
         upgraded_from: None,
         safety_copy: None,
+        audit: AuditSummary::not_checked(),
     };
     let report = match report {
         Ok(report) => report,
@@ -195,8 +292,11 @@ fn open(app: &AppHandle) -> (Option<Database>, DatabaseStatus) {
                     "The encrypted database is open. The integrity check passed.".to_string()
                 }
             };
+            // A broken chain is reported, never blocking: the app still opens.
+            let audit = AuditSummary::check(&mut database);
             let status = DatabaseStatus {
                 message,
+                audit,
                 schema_version: Some(migration.to_version),
                 upgraded_from: upgraded.then_some(migration.from_version),
                 safety_copy: migration.safety_copy.map(|path| path.display().to_string()),
