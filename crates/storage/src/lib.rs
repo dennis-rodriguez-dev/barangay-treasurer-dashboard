@@ -7,7 +7,9 @@
 //! forward-only migrations ([`Migrator`]), after taking a verified safety copy
 //! ([`safety_copy`]). Every data change is written with its tamper-evident,
 //! hash-chained audit entry in the same transaction ([`audit`],
-//! [`Database::write`]). Business rules stay in `treasurer-core`.
+//! [`Database::write`]). It checks the stored copy of the role
+//! matrix ([`roles`]).
+//! Business rules stay in `treasurer-core`.
 //!
 //! The rules that protect existing records are recorded in
 //! `docs/dev/decisions/0002-database-encryption-key.md`,
@@ -21,6 +23,7 @@ pub mod error;
 pub mod integrity;
 pub mod key;
 pub mod migrations;
+pub mod roles;
 pub mod safety_copy;
 
 pub use audit::{AuditChainReport, AuditChainStatus, AuditedTransaction, NewAuditEntry};
@@ -30,6 +33,7 @@ pub use error::{StorageError, StorageResult};
 pub use integrity::IntegrityReport;
 pub use key::{CredentialStoreKeyProvider, DatabaseKey, KeyProvider, MemoryKeyProvider};
 pub use migrations::{MIGRATIONS, Migration, MigrationPlan, MigrationReport, Migrator};
+pub use roles::{RoleMatrixDifference, role_matrix_differences};
 pub use safety_copy::{SAFETY_COPY_FOLDER, SafetyCopy};
 
 /// Bytes as lowercase hexadecimal text, as used for SHA-256 checksums and
