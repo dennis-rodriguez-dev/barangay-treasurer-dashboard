@@ -100,6 +100,7 @@ npx tauri build    # Windows installer (unsigned during MVP development)
 | `public/` | Static assets served with the UI |
 | `.github/workflows/` | Continuous integration: Linux and Windows tests (`ci.yml`), Windows app smoke test (`windows-app.yml`) |
 | `scripts/` | `windows-check.ps1` for manual Windows checks; `ci/` scripts used only by CI |
+| `CLAUDE.md`, `.claude/skills/` | Project instructions and workflow skills for Claude (planning, implementing, reviewing, Windows verification, documentation) |
 | `Cargo.toml`, `rust-toolchain.toml` | Rust workspace definition and pinned toolchain |
 
 ### Architectural approach
@@ -178,7 +179,7 @@ This README is the first document a new developer reads. Update it in the same b
 | Folder | Contents |
 | --- | --- |
 | [docs/dev/](docs/dev/) | Setup guide, testing and verification, development standards, solo development policy, project identity, open business-rule questions |
-| [docs/dev/decisions/](docs/dev/decisions/) | Decision records for rules that must not change silently: money in whole centavos (0001), database encryption and key storage (0002), migrations and safety copies (0003), audit log hash chain (0004), testing workflow and disposable development profile (0005) |
+| [docs/dev/decisions/](docs/dev/decisions/) | Decision records for rules that must not change silently: money in whole centavos ([0001](docs/dev/decisions/0001-money-in-whole-centavos.md)), database encryption and key storage ([0002](docs/dev/decisions/0002-database-encryption-key.md)), migrations and safety copies ([0003](docs/dev/decisions/0003-migrations-and-safety-copies.md)), audit log hash chain ([0004](docs/dev/decisions/0004-audit-log-hash-chain.md)), testing workflow and disposable development profile ([0005](docs/dev/decisions/0005-testing-workflow-and-dev-profile.md)), authentication, sessions and roles ([0006](docs/dev/decisions/0006-authentication-sessions-and-roles.md)) |
 | [docs/milestones/](docs/milestones/) | Task plans per milestone |
 | [docs/deferred-commercial-release/](docs/deferred-commercial-release/) | Commercial procedures deferred until release |
 
