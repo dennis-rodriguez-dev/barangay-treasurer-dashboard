@@ -74,6 +74,19 @@ pub const CHANGE_PASSWORD: CommandSpec = CommandSpec {
     allowed_before_password_change: true,
 };
 
+/// Record real keyboard or mouse input in the UI, postponing the auto-lock
+/// (M1-09, decision 0008). The UI calls it at most once a minute and never
+/// from a timer. It reads and changes no data, so a user who must change
+/// the password may run it while typing the new one.
+pub const RECORD_ACTIVITY: CommandSpec = CommandSpec {
+    name: "record_activity",
+    access: Access::SignedIn {
+        feature: Feature::LocalPasswordSecurity,
+    },
+    counts_as_activity: true,
+    allowed_before_password_change: true,
+};
+
 /// Turn an optional feature on or off (system configuration).
 pub const SET_FEATURE_ENABLED: CommandSpec = CommandSpec {
     name: "set_feature_enabled",
@@ -94,5 +107,6 @@ pub const COMMANDS: &[CommandSpec] = &[
     LOGOUT,
     LOCK,
     CHANGE_PASSWORD,
+    RECORD_ACTIVITY,
     SET_FEATURE_ENABLED,
 ];

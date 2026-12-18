@@ -852,3 +852,109 @@ fn turning_off_the_test_feature_removes_its_page_from_the_menu() {
     commands::set_feature_enabled(&mut s.context, switch(false), now).unwrap();
     assert!(!has_gallery(&mut s));
 }
+
+// ----- record_activity (M1-09, decision 0008) --------------------------------
+
+#[test]
+fn record_activity_is_refused_without_a_session() {
+    for (name, entitlements) in configurations() {
+        let mut s = setup(entitlements);
+        let now = Moment::now();
+        assert_eq!(
+            kind(commands::record_activity(&mut s.context, now)),
+            CommandErrorKind::NotSignedIn,
+            "{name}"
+        );
+        login(&mut s, "encoder", now);
+        commands::lock(&mut s.context, now).unwrap();
+        assert_eq!(
+            kind(commands::record_activity(&mut s.context, now)),
+            CommandErrorKind::NotSignedIn,
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn record_activity_postpones_the_auto_lock() {
+    for (name, entitlements) in configurations() {
+        let mut s = setup(entitlements);
+        let start = Moment::now();
+        login(&mut s, "encoder", start);
+        for minute in [8, 16, 24] {
+            commands::record_activity(&mut s.context, later(start, minute)).unwrap();
+        }
+        // Last activity at 24 minutes: still open at 33, ended at 35.
+        assert!(
+            commands::get_session(&mut s.context, later(start, 33)).is_ok(),
+            "{name}"
+        );
+        assert_eq!(
+            kind(commands::get_session(&mut s.context, later(start, 35))),
+            CommandErrorKind::SessionEnded,
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn record_activity_cannot_revive_an_idle_session() {
+    for (name, entitlements) in configurations() {
+        let mut s = setup(entitlements);
+        let start = Moment::now();
+        login(&mut s, "encoder", start);
+        assert_eq!(
+            kind(commands::record_activity(&mut s.context, later(start, 11))),
+            CommandErrorKind::SessionEnded,
+            "{name}"
+        );
+        assert_eq!(
+            kind(commands::get_session(&mut s.context, later(start, 11))),
+            CommandErrorKind::NotSignedIn,
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn record_activity_is_allowed_before_a_password_change_and_changes_nothing() {
+    for (name, entitlements) in configurations() {
+        let mut s = setup(entitlements);
+        let now = Moment::now();
+        let admin = s.admin;
+        create_user(
+            db(&mut s),
+            &HASHER,
+            &admin,
+            &NewUser {
+                username: "newcomer",
+                full_name: "New Synthetic Person",
+                role: Role::Viewer,
+                password: PASSWORD,
+            },
+        )
+        .unwrap();
+        login(&mut s, "newcomer", now);
+        let audit_before = count(db(&mut s), "SELECT count(*) FROM audit_log");
+        commands::record_activity(&mut s.context, now).unwrap();
+        let audit_after = count(db(&mut s), "SELECT count(*) FROM audit_log");
+        assert_eq!(audit_before, audit_after, "{name}");
+    }
+}
+
+#[test]
+fn record_activity_is_refused_when_the_user_is_deactivated() {
+    for (name, entitlements) in configurations() {
+        let mut s = setup(entitlements);
+        let now = Moment::now();
+        login(&mut s, "encoder", now);
+        let admin = s.admin;
+        let encoder = s.ids[2].1;
+        deactivate(db(&mut s), &admin, encoder).unwrap();
+        assert_eq!(
+            kind(commands::record_activity(&mut s.context, now)),
+            CommandErrorKind::SessionEnded,
+            "{name}"
+        );
+    }
+}

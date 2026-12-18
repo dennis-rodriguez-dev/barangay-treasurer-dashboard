@@ -76,7 +76,7 @@ fn only_session_commands_are_allowed_before_a_password_change() {
             assert!(
                 matches!(
                     spec.name,
-                    "get_session" | "logout" | "lock" | "change_password"
+                    "get_session" | "logout" | "lock" | "change_password" | "record_activity"
                 ),
                 "{}",
                 spec.name

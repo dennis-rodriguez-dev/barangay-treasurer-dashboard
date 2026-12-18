@@ -77,6 +77,11 @@ pub fn change_password(
 }
 
 #[tauri::command]
+pub fn record_activity(state: State<'_, DatabaseState>) -> Result<(), CommandError> {
+    guarded::record_activity(&mut *context(&state)?, Moment::now())
+}
+
+#[tauri::command]
 pub fn set_feature_enabled(
     state: State<'_, DatabaseState>,
     request: SetFeatureEnabledRequest,

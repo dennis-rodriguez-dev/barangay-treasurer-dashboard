@@ -120,6 +120,12 @@ pub fn change_password(
     })
 }
 
+/// `record_activity`: real keyboard or mouse input in the UI. The guard
+/// records it as activity, postponing the auto-lock; nothing else happens.
+pub fn record_activity(context: &mut CommandContext, now: Moment) -> Result<(), CommandError> {
+    context.run(&table::RECORD_ACTIVITY, now, |_| Ok(()))
+}
+
 /// `set_feature_enabled`: turns an optional feature on or off
 /// (`settings.manage`).
 pub fn set_feature_enabled(
