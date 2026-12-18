@@ -60,6 +60,7 @@ These standards apply to every pull request. CI enforces the ones marked **(CI)*
 - The UI never decides who may see or do something. The sidebar is `SessionInfo.menu`, decided in Rust by `treasurer_core::menu_for`; a new screen adds its `Page` with its feature and permission, and a test ([decision 0008](decisions/0008-ui-shell-menu-and-activity.md)). Never compare role names or permission keys in the UI.
 - Show command errors with their `message`; handle an ended session through the session store (`session.handle`), which locks the screen. Call `recordActivity` only through the session store, from real input.
 - Clear password and code fields right after submitting them, and never put them in the address, storage or console.
+- Build screens from the component kit in `src/lib/components/`: `PesoField` passes the amount as typed (Rust parses it with `Money::parse`), `DateField` sends `YYYY-MM-DD`, `DataTable` shows values Rust already formatted and computes no totals, `Dialog` for any modal, and `ConfirmPost` before every posting. The debug-only component gallery (`#/component-gallery`, with the test feature on) shows each one.
 - Every screen works with the keyboard alone (visible focus, labelled fields, Enter submits, focus moves to the new page's title) and fits a 1366 × 690 page with no sideways scrolling. Add a UI test in `tests/ui/` for each new screen.
 - No network calls, CDNs, remote fonts or remote images. Everything is bundled.
 

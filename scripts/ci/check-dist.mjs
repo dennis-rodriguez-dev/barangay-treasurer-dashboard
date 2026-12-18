@@ -1,9 +1,10 @@
-// Fails if the UI test stand-in for the Rust commands (src/test-support/) reached the app build.
-// Run after `npm run build`. It is loaded only in `vite --mode e2e`.
+// Fails if development-only code reached the app build: the UI test stand-in for the Rust
+// commands (src/test-support/, loaded only in `vite --mode e2e`) or the component gallery
+// (loaded only in development builds). Run after `npm run build`.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const MARKER = 'btd-test-only-mock-commands';
+const MARKERS = ['btd-test-only-mock-commands', 'btd-dev-only-component-gallery'];
 
 function files(folder) {
   return readdirSync(folder, { withFileTypes: true }).flatMap((entry) =>
@@ -11,9 +12,12 @@ function files(folder) {
   );
 }
 
-const found = files('dist').filter((file) => readFileSync(file, 'latin1').includes(MARKER));
+const found = files('dist').flatMap((file) => {
+  const text = readFileSync(file, 'latin1');
+  return MARKERS.filter((marker) => text.includes(marker)).map((marker) => `${file} (${marker})`);
+});
 if (found.length > 0) {
-  console.error(`FAIL: the UI test stand-in is in the app build: ${found.join(', ')}`);
+  console.error(`FAIL: development-only code is in the app build: ${found.join(', ')}`);
   process.exit(1);
 }
-process.stdout.write('PASS: the app build contains no UI test code.\n');
+process.stdout.write('PASS: the app build contains no UI test or development-only code.\n');

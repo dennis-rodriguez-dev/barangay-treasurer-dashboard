@@ -17,8 +17,8 @@ Once the Windows CI jobs are green, nobody is asked to re-run on their PC a test
 | Check | Where | When |
 | --- | --- | --- |
 | ESLint, Prettier, svelte-check / tsc, Vite build | Linux (`ci.yml`, UI job) | Every PR and push to `main` |
-| The app build holds no UI test code (`npm run check:dist`) | Linux (`ci.yml`, UI job) | Every PR and push to `main` |
-| **UI tests** (Playwright, Chromium at 1366 × 690): keyboard-only use, layout fit at 1366 × 768 and 1024 × 600, the sign-in screens, the auto-lock, the menu from Rust, activity at most once a minute; after every test, no request left the app and no typed password reached the console or the address | Linux (`ci.yml`, UI job) | Every PR and push to `main` |
+| The app build holds no UI test code and no debug-only component gallery (`npm run check:dist`) | Linux (`ci.yml`, UI job) | Every PR and push to `main` |
+| **UI tests** (Playwright, Chromium at 1366 × 690): keyboard-only use, layout fit at 1366 × 768 and 1024 × 600, the sign-in screens, the auto-lock, the menu from Rust, activity at most once a minute, and every component of the kit on the debug-only gallery page; after every test, no request left the app and no typed password reached the console or the address | Linux (`ci.yml`, UI job) | Every PR and push to `main` |
 | `cargo fmt`, `cargo clippy -D warnings`, all core and storage tests | Linux (`ci.yml`, Rust core job) | Every PR and push to `main` |
 | `cargo clippy` and all core and storage tests **on Windows** (SQLCipher and OpenSSL built with Strawberry Perl, Windows file behaviour, CRLF checkout) | Windows (`ci.yml`, Windows tests job) | After the Linux jobs pass |
 | Windows Credential Manager tests with disposable credentials, and a check that none are left behind | Windows (`ci.yml`, Windows tests job) | After the Linux jobs pass |

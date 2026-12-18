@@ -44,6 +44,11 @@ export const test = base.extend<Fixtures>({
         (window as unknown as { __btdMockConfig: unknown }).__btdMockConfig = value;
       }, config);
       await page.goto('/');
+      // The stand-in loads before the app mounts; wait for both, so no test races the start.
+      await page.waitForFunction(
+        () => 'calls' in ((window as { __btdMock?: object }).__btdMock ?? {}),
+      );
+      await page.locator('#app > *').first().waitFor();
     });
 
     expect(outside, 'requests outside the app').toEqual([]);

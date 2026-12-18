@@ -49,6 +49,11 @@
         <DashboardPage />
       {:else if page === 'change-password'}
         <ChangePasswordPage />
+      {:else if page === 'component-gallery' && import.meta.env.DEV}
+        <!-- Development builds only: release builds drop this branch and the file. -->
+        {#await import('../screens/ComponentGallery.svelte') then gallery}
+          <gallery.default />
+        {/await}
       {:else}
         <NotAvailablePage />
       {/if}
