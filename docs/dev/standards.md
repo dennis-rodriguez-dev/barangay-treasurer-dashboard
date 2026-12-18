@@ -19,7 +19,11 @@ These standards apply to every pull request. CI enforces the ones marked **(CI)*
   - `unwrap`, `expect`, `panic!`, `todo!` and `dbg!` produce warnings (errors in CI) outside tests. Return `Result` with a meaningful error instead.
   - Every crate under `crates/` must declare `[lints] workspace = true`. `src-tauri` declares an empty `[lints]` table on purpose: it keeps Rust's default lints, because its generated startup code is outside these rules. Cargo should print no `missing [lints]` warning.
 - Business rules live only in `crates/core`. `src-tauri` registers commands and calls services. It contains no accounting logic.
-- Every command checks the session, then the feature, then the permission, before calling a service (from M1-08).
+- Every command checks the session, then the feature, then the permission, before calling a service, following [decision 0007](decisions/0007-feature-registry-entitlements-and-command-guard.md):
+  - Add each command to `treasurer_storage::commands::table` with its access, write its function in `treasurer_storage::commands` (through `CommandContext::run`), and register a one-line Tauri command in `src-tauri/src/commands.rs` and `lib.rs`. A test fails if the shell and the table differ. Never add a public command without a new decision.
+  - Request and response types live in `crates/storage/src/commands/types.rs`. After changing them, regenerate the TypeScript with `BTD_UPDATE_TYPESCRIPT=1 cargo test -p treasurer-storage --lib typescript` and commit `src/lib/api/generated/commands.ts`; never edit that file by hand.
+  - Typed passwords and codes use `Secret`; responses never carry a password, hash, session token or key.
+  - Features are `Feature` values; check them only through the guard (`Entitlements::is_enabled`). Development licenses are never treated as commercial, and development private keys never enter the repository.
 - Users, roles and logins follow [decision 0006](decisions/0006-authentication-sessions-and-roles.md):
   - Check permissions with `Role::allows` and the `Permission` enum; never compare role names or read `role_permissions` to decide anything. The compiled matrix is the only one used.
   - Keep system administration and financial management apart: Settings checks `settings.manage`; funds, the chart of accounts and fiscal years and periods check `funds.manage`, `accounts.manage` and `fiscal_years.manage` (Treasurer). Changing the matrix needs a new migration, a matching code change and a new decision.

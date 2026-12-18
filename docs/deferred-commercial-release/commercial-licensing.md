@@ -29,8 +29,8 @@ Everything needed to *sell and issue* licenses: a customer register, pricing and
 
 ## Interim approach during MVP development
 
-- Generate a **development** key pair locally (free). Keep its private key outside the repository (for example in `%USERPROFILE%\.barangay-treasurer-dev\`), listed in `.gitignore` rules as a safety net.
-- Development builds embed the development public key. Production keys are never generated until this item is un-deferred.
+- A **development** key pair, made with `cargo run -p treasurer-core --example dev_license -- new-key <folder>` (free). The issuer refuses a folder inside the repository and never overwrites a key; keep the folder outside it (for example `%USERPROFILE%\.barangay-treasurer-dev\`), with `*.key` in `.gitignore` as a safety net. The key built into M1 was generated for the M1-07 + M1-08 pull request and its private key deleted ([decision 0007](../dev/decisions/0007-feature-registry-entitlements-and-command-guard.md)).
+- Every build until Milestone 9, including test installers, embeds the development public key and one signed Standard **development** license. The app refuses any license that says it is commercial. Production keys are never generated until this item is un-deferred, and M9 replaces the development key and license before any release.
 - Offline activation (request code and activation code) is the only activation path in the MVP. It needs no server.
 
 ## Trigger to un-defer
