@@ -9,7 +9,8 @@
 //! hash-chained audit entry in the same transaction ([`audit`],
 //! [`Database::write`]). It keeps user accounts ([`users`]), logins
 //! and sessions ([`auth`]), and checks the stored copy of the role matrix
-//! ([`roles`]). It keeps the local feature switches ([`features`]).
+//! ([`roles`]). It keeps the local feature switches ([`features`]), and
+//! runs every command the UI can call through one guard ([`commands`]).
 //! Business rules stay in `treasurer-core`.
 //!
 //! The rules that protect existing records are recorded in
@@ -19,6 +20,7 @@
 
 pub mod audit;
 pub mod auth;
+pub mod commands;
 pub mod database;
 pub mod dev_profile;
 pub mod error;
@@ -32,6 +34,7 @@ pub mod users;
 
 pub use audit::{AuditChainReport, AuditChainStatus, AuditedTransaction, NewAuditEntry};
 pub use auth::{Authenticator, EndReason, Session, close_stale_sessions};
+pub use commands::{CommandContext, CommandError, CommandErrorKind};
 pub use database::{APPLICATION_ID, DATABASE_FILE_NAME, Database, OpenedDatabase};
 pub use dev_profile::{DEV_PROFILE_ENV, DevProfile};
 pub use error::{StorageError, StorageResult};

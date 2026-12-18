@@ -65,8 +65,9 @@ pub fn set_feature_enabled(
             |row| row.get(0),
         )
         .optional()?;
-    // Optional features are off until someone turns them on.
-    let before = stored.unwrap_or(false);
+    // Without a stored switch, the default applies (off, unless the app
+    // was started with every feature on).
+    let before = stored.unwrap_or_else(|| licensed.is_enabled(feature));
     if before == enabled {
         return Ok(());
     }

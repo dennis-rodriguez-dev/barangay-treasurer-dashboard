@@ -29,13 +29,21 @@ thiserror = "2.0.21"
 chrono = { version = "0.4.46", default-features = false, features = ["clock", "std"] }
 # SHA-256 checksums of migrations, so an edited shipped migration is detected.
 sha2 = "0.10"
+# Request and response types sent to and from the UI by the commands
+# (M1-08). Already in the workspace through the Tauri shell.
+serde = { version = "1.0", features = ["derive"] }
 
 [target.'cfg(windows)'.dependencies]
 # Windows Credential Manager back end for keyring-core.
 windows-native-keyring-store = { version = "1.1.0", default-features = false }
 
 [dev-dependencies]
+# Checks that no response sent to the UI holds a secret.
+serde_json = "1.0"
 tempfile = "3.27.0"
+# Generates the TypeScript types in src/lib/api/generated/ from the request
+# and response types, in a test only. Never built into the app.
+ts-rs = "12.0.1"
 
 [lints]
 workspace = true
