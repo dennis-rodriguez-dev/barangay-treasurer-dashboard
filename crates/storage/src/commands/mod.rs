@@ -10,12 +10,13 @@ pub mod guard;
 pub mod table;
 pub mod types;
 
+use rusqlite::{Connection, OptionalExtension};
 use treasurer_core::auth::Moment;
-use treasurer_core::{Entitlements, Feature};
+use treasurer_core::{Entitlements, Feature, menu_for};
 
 pub use guard::{Access, CommandContext, CommandSpec, Guarded, PublicAccess};
 pub use types::{
-    ChangePasswordRequest, CommandError, CommandErrorKind, FeatureSummary, LoginRequest,
+    ChangePasswordRequest, CommandError, CommandErrorKind, FeatureSummary, LoginRequest, MenuEntry,
     RecoveryResetRequest, RecoveryResetResponse, Secret, SessionInfo, SetFeatureEnabledRequest,
     UserSummary,
 };
@@ -41,7 +42,12 @@ pub fn login(
             now,
         )?;
         let entitlements = load_entitlements(database.connection(), access.licensed)?;
-        let info = session_info(&session, session.user(), &entitlements);
+        let info = session_info(
+            database.connection(),
+            &session,
+            session.user(),
+            &entitlements,
+        )?;
         *access.session = Some(session);
         Ok(info)
     })
@@ -76,11 +82,12 @@ pub fn reset_password_with_recovery_code(
 /// are on. Does not postpone the auto-lock.
 pub fn get_session(context: &mut CommandContext, now: Moment) -> Result<SessionInfo, CommandError> {
     context.run(&table::GET_SESSION, now, |guarded| {
-        Ok(session_info(
+        session_info(
+            guarded.database.connection(),
             guarded.session,
             &guarded.user,
             &guarded.entitlements,
-        ))
+        )
     })
 }
 
@@ -137,9 +144,14 @@ pub fn set_feature_enabled(
     })
 }
 
-fn session_info(session: &Session, user: &User, entitlements: &Entitlements) -> SessionInfo {
+fn session_info(
+    connection: &Connection,
+    session: &Session,
+    user: &User,
+    entitlements: &Entitlements,
+) -> Result<SessionInfo, CommandError> {
     let minutes = session.idle_timer().timeout().as_secs() / 60;
-    SessionInfo {
+    Ok(SessionInfo {
         user: UserSummary {
             id: user.id,
             username: user.username.clone(),
@@ -165,5 +177,26 @@ fn session_info(session: &Session, user: &User, entitlements: &Entitlements) -> 
         read_only: session.is_read_only(),
         must_change_password: user.must_change_password,
         auto_lock_minutes: u32::try_from(minutes).unwrap_or(u32::MAX),
-    }
+        barangay_name: barangay_name(connection)?,
+        menu: menu_for(user.role, entitlements)
+            .into_iter()
+            .map(|page| MenuEntry {
+                key: page.key().to_owned(),
+                label: page.label().to_owned(),
+            })
+            .collect(),
+    })
+}
+
+/// The barangay's name from the profile, or `None` before it is set up.
+fn barangay_name(connection: &Connection) -> Result<Option<String>, CommandError> {
+    let name: Option<String> = connection
+        .query_row(
+            "SELECT barangay_name FROM barangay_profile WHERE id = 1",
+            [],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(crate::error::StorageError::from)?;
+    Ok(name)
 }

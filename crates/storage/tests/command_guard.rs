@@ -768,3 +768,87 @@ fn the_standard_license_shows_every_requirement_in_the_session() {
     assert_eq!(info.auto_lock_minutes, 10);
     assert!(!info.read_only);
 }
+
+// ----- Session info for the app shell (M1-09) --------------------------------
+
+#[test]
+fn the_session_carries_the_barangay_name_once_the_profile_exists() {
+    for (name, entitlements) in configurations() {
+        let mut s = setup(entitlements);
+        let now = Moment::now();
+        login(&mut s, "viewer", now);
+        let info = commands::get_session(&mut s.context, now).unwrap();
+        assert_eq!(info.barangay_name, None, "{name}");
+        // Test data set-up only: the profile screen comes in M1-10.
+        db(&mut s)
+            .connection()
+            .execute(
+                "INSERT INTO barangay_profile \
+                 (id, barangay_name, municipality, province, region, created_at, updated_at) \
+                 VALUES (1, 'Barangay Synthetic', 'Sample Town', 'Sample Province', \
+                 'Region X', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+                [],
+            )
+            .unwrap();
+        let info = commands::get_session(&mut s.context, now).unwrap();
+        assert_eq!(
+            info.barangay_name.as_deref(),
+            Some("Barangay Synthetic"),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn the_session_menu_is_the_rust_menu_for_the_current_role() {
+    for (name, entitlements) in configurations() {
+        for role in Role::ALL {
+            let mut s = setup(entitlements.clone());
+            let now = Moment::now();
+            login(&mut s, username(role), now);
+            let info = commands::get_session(&mut s.context, now).unwrap();
+            let keys: Vec<&str> = info.menu.iter().map(|entry| entry.key.as_str()).collect();
+            let expected: Vec<&str> = treasurer_core::menu_for(role, &entitlements)
+                .into_iter()
+                .map(|page| page.key())
+                .collect();
+            assert_eq!(keys, expected, "{name} {role:?}");
+            assert_eq!(keys.first(), Some(&"dashboard"), "{name} {role:?}");
+            // The development gallery follows the test feature's switch.
+            let gallery = keys.contains(&"component-gallery");
+            assert_eq!(
+                gallery,
+                cfg!(debug_assertions) && name == "all features on",
+                "{name} {role:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn turning_off_the_test_feature_removes_its_page_from_the_menu() {
+    let all_on = Entitlements::for_edition(Edition::Standard).with_all_switched_on();
+    let mut s = setup(all_on);
+    let now = Moment::now();
+    login(&mut s, "admin", now);
+    let has_gallery = |s: &mut Setup| {
+        commands::get_session(&mut s.context, now)
+            .unwrap()
+            .menu
+            .iter()
+            .any(|entry| entry.key == "component-gallery")
+    };
+    // Debug builds only have the test feature (decision 0007, rule 3).
+    if !cfg!(debug_assertions) {
+        assert!(!has_gallery(&mut s));
+        return;
+    }
+    let switch = |enabled| SetFeatureEnabledRequest {
+        feature_key: "test.sample_feature".into(),
+        enabled,
+    };
+    commands::set_feature_enabled(&mut s.context, switch(true), now).unwrap();
+    assert!(has_gallery(&mut s));
+    commands::set_feature_enabled(&mut s.context, switch(false), now).unwrap();
+    assert!(!has_gallery(&mut s));
+}

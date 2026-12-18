@@ -141,6 +141,18 @@ pub struct FeatureSummary {
     pub switchable: bool,
 }
 
+/// A page the signed-in user may open, in sidebar order (M1-09). Decided
+/// in Rust by `treasurer_core::menu_for`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct MenuEntry {
+    /// The page's route key, for example `dashboard`.
+    pub key: String,
+    /// The label shown in the sidebar.
+    pub label: String,
+}
+
 /// The signed-in session, as `login` and `get_session` return it. The UI
 /// uses it to decide what to show; every command is still checked in Rust.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -160,6 +172,11 @@ pub struct SessionInfo {
     pub must_change_password: bool,
     /// Minutes of inactivity before the auto-lock.
     pub auto_lock_minutes: u32,
+    /// The barangay's name for the header, or `null` until the barangay
+    /// profile is set up.
+    pub barangay_name: Option<String>,
+    /// The pages this user may open, in sidebar order.
+    pub menu: Vec<MenuEntry>,
 }
 
 /// Why a command was refused.
@@ -266,6 +283,7 @@ mod typescript {
             SetFeatureEnabledRequest::decl(&config),
             UserSummary::decl(&config),
             FeatureSummary::decl(&config),
+            MenuEntry::decl(&config),
             SessionInfo::decl(&config),
             CommandErrorKind::decl(&config),
             CommandError::decl(&config),
