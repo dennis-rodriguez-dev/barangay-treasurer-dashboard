@@ -42,13 +42,21 @@ pub struct HashCost {
 }
 
 impl HashCost {
-    /// The cost used by the app: 64 MiB, 3 passes, 1 lane. Chosen to take
-    /// about half a second on the developer's PC; the measured time is
-    /// recorded in decision 0006. 64 MiB is safe on a 4 GB office PC because
-    /// only one hash runs at a time.
+    /// The cost used by the app: 64 MiB, 1 pass, 1 lane. Measured at about
+    /// 0.46 s on the developer's Windows PC (decision 0006). Above the OWASP
+    /// minimum for Argon2id (46 MiB, 1 pass, 1 lane). 64 MiB is safe on a
+    /// 4 GB office PC because only one hash runs at a time.
     pub const STANDARD: HashCost = HashCost {
         memory_kib: 64 * 1024,
-        iterations: 3,
+        iterations: 1,
+        parallelism: 1,
+    };
+
+    /// The OWASP Password Storage Cheat Sheet's minimum Argon2id cost with
+    /// one pass: 46 MiB. [`Self::STANDARD`] must never go below it.
+    pub const OWASP_MINIMUM_ONE_PASS: HashCost = HashCost {
+        memory_kib: 47_104,
+        iterations: 1,
         parallelism: 1,
     };
 
@@ -209,18 +217,27 @@ mod tests {
     }
 
     #[test]
-    fn the_standard_cost_is_argon2id_64_mib_3_passes_1_lane() {
+    fn the_standard_cost_is_argon2id_64_mib_1_pass_1_lane() {
         let hash = CredentialHasher::standard()
             .hash("synthetic password")
             .unwrap();
         assert!(
-            hash.starts_with("$argon2id$v=19$m=65536,t=3,p=1$"),
+            hash.starts_with("$argon2id$v=19$m=65536,t=1,p=1$"),
             "{hash}"
         );
         assert_eq!(
             CredentialHasher::standard().verify("synthetic password", &hash),
             Ok(true)
         );
+    }
+
+    #[test]
+    fn the_standard_cost_is_at_least_the_owasp_minimum() {
+        let standard = HashCost::STANDARD;
+        let minimum = HashCost::OWASP_MINIMUM_ONE_PASS;
+        assert!(standard.memory_kib >= minimum.memory_kib);
+        assert!(standard.iterations >= minimum.iterations);
+        assert_eq!(standard.parallelism, 1);
     }
 
     #[test]

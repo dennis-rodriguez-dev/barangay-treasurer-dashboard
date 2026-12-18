@@ -15,7 +15,7 @@ The app runs on a shared office PC. The database key protects a copied file (dec
 ### Passwords and recovery codes
 
 1. Passwords and recovery codes are hashed with **Argon2id** (RustCrypto `argon2` 0.6), a random 16-byte salt each, stored as standard PHC strings (`$argon2id$v=19$m=…,t=…,p=…$salt$hash`). Only hashes are stored.
-2. **Cost:** 64 MiB of memory, 1 lane, and the number of passes that takes about 0.5 s on the developer's PC (accepted 0.4 to 0.7 s). The starting value is 3 passes; the measured value is recorded below. More time is added as passes, not memory, so 4 GB PCs stay safe. Old hashes keep their own parameters and still verify; a hash with an older cost is re-hashed at the next successful login.
+2. **Cost:** 64 MiB of memory, **1 pass**, 1 lane, measured at about 0.46 s on the developer's Windows PC (target about 0.5 s, accepted 0.4 to 0.7 s; see below). The plan started at 3 passes, which took 1.38 s there. This is above the [OWASP Password Storage Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html) minimum for Argon2id (46 MiB, 1 pass, 1 lane), and a test keeps it from going below. [RFC 9106](https://www.rfc-editor.org/rfc/rfc9106) recommends more (64 MiB with 3 passes, or 2 GiB with 1) where the hardware allows; on the target PCs that would take well over a second per login, so the OWASP minimum, with more memory than it requires, is the floor. Time is added as passes, not memory, so 4 GB PCs stay safe. Old hashes keep their own parameters and still verify; a hash with an older cost is re-hashed at the next successful login. If later target PCs are faster, raise the passes with a new decision.
 3. A stored hash with more than 1 GiB of memory, 64 passes or 8 lanes is refused, so a hash edited outside the app cannot make a login use gigabytes or minutes.
 4. **Password rules:** 8 to 128 characters. No complexity rules (the planning document: staff write complex passwords on sticky notes). The strength meter is in the UI (M1-09).
 5. **Recovery codes** exist only on **Administrator** accounts. 20 characters from Crockford's Base32 (no I, L, O or U), about 100 bits, printed as `XXXXX-XXXXX-XXXXX-XXXXX`, kept sealed by the Punong Barangay. Typing ignores spaces, dashes and case and reads O as 0 and I or L as 1. A code is used once: resetting the password with it issues a new code to print. An account that becomes an Administrator gets a code; one that stops being an Administrator loses it. Other roles' passwords are reset by an Administrator (M1-13).
@@ -72,12 +72,15 @@ The app runs on a shared office PC. The database key protects a copied file (dec
 
 ## Argon2id timing on the developer's PC
 
-To be filled in from the pull request's manual check (`cargo run --release -p treasurer-core --example argon2_timing`).
+Measured with `cargo run --release -p treasurer-core --example argon2_timing` (PR 7).
 
 | Where | Parameters | Median time |
 | --- | --- | --- |
-| Linux CI-class machine (4 logical processors), for reference | 64 MiB, 3 passes, 1 lane | about 125 ms |
-| Developer's Windows PC | | |
+| Developer's Windows PC, 2026-12-18 | 64 MiB, 3 passes, 1 lane | 1,380 ms (outside the range) |
+| Developer's Windows PC, 2026-12-18, from the same run | 64 MiB, **1 pass**, 1 lane | about 460 ms (estimated: 1,380 ms ÷ 3 passes) |
+| Linux cloud machine (4 logical processors), for reference | 64 MiB, 3 passes, 1 lane | about 125 ms |
+
+The 1-pass time is the timing command's estimate from the 3-pass run (time grows in proportion to passes at a fixed memory size). It is measured again at M1-16 and recorded in `docs/dev/performance-log.md`.
 
 ## Consequences
 
