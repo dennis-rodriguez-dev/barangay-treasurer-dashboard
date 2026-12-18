@@ -34,8 +34,8 @@ The tables in the encrypted database and the migration that created them. The SQ
 | `audit_log` | Who did what, when, with before and after values | **Append-only:** triggers refuse `UPDATE` and `DELETE`. **Hash chain:** each `hash` covers the entry and `prev_hash`; ids run 1, 2, 3 … with no gaps; written only by the audit service ([decision 0004](decisions/0004-audit-log-hash-chain.md)) | M1-04 |
 | `funds` | Funds with set-aside percentage | Unique code; deactivate, never delete (M1-11) | M1-11 |
 | `accounts` | Chart of accounts | Class: asset, liability, equity, income, expense; normal balance: debit or credit | M1-12 |
-| `feature_config` | Local on/off for optional features (`module.feature`) | Cannot grant what the license lacks | M1-07 |
-| `license` | The installed license | Exactly one row (`id = 1`) | M1-07 |
+| `feature_config` | Local on/off for optional features (`module.feature`) | Cannot grant what the license lacks; rows for core, platform or unknown features are ignored; written only by the audited switch ([decision 0007](decisions/0007-feature-registry-entitlements-and-command-guard.md)) | M1-07 |
+| `license` | The installed license | Exactly one row (`id = 1`); empty until Milestone 9 installs a license (in M1 the development license is built into the app, [decision 0007](decisions/0007-feature-registry-entitlements-and-command-guard.md)) | M9 |
 
 ## Change history
 

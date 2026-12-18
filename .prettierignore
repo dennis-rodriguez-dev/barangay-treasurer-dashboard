@@ -4,6 +4,9 @@ node_modules/
 target/
 package-lock.json
 
+# TypeScript generated from the Rust command types (checked by a Rust test)
+src/lib/api/generated/
+
 # Rust code is formatted by rustfmt
 src-tauri/
 crates/

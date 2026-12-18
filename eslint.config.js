@@ -8,7 +8,16 @@ import svelteConfig from './svelte.config.js';
 
 export default ts.config(
   {
-    ignores: ['dist/', 'node_modules/', 'src-tauri/', 'crates/', 'target/', 'docs/'],
+    ignores: [
+      'dist/',
+      'node_modules/',
+      'src-tauri/',
+      'crates/',
+      'target/',
+      'docs/',
+      // Generated from the Rust command types; a Rust test keeps it current.
+      'src/lib/api/generated/',
+    ],
   },
   js.configs.recommended,
   ...ts.configs.recommended,

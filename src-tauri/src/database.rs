@@ -1,8 +1,10 @@
 //! Opens the encrypted database when the app starts, upgrades its schema
 //! (after a verified safety copy), verifies the audit log's hash chain and
-//! reports the status to the UI. All rules
-//! about keys, migrations and existing records live in `treasurer-storage`;
-//! this module only wires them into the app.
+//! reports the status to the UI. It also builds the command context: the
+//! database, the authenticator and what the built-in development license
+//! grants (M1-07). All rules about keys, migrations, existing records and
+//! licenses live in `treasurer-storage` and `treasurer-core`; this module
+//! only wires them into the app.
 //!
 //! Debug builds only: if `BTD_DEV_PROFILE` is set, the app uses a disposable
 //! development profile (a throwaway folder and key) instead of the real
@@ -14,15 +16,19 @@ use std::time::Duration;
 
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
+use treasurer_core::Entitlements;
+use treasurer_core::auth::CredentialHasher;
 use treasurer_storage::{
-    AuditChainStatus, CredentialStoreKeyProvider, DATABASE_FILE_NAME, Database, Migrator,
-    SAFETY_COPY_FOLDER, close_stale_sessions, role_matrix_differences,
+    AuditChainStatus, Authenticator, CommandContext, CredentialStoreKeyProvider,
+    DATABASE_FILE_NAME, Database, Migrator, SAFETY_COPY_FOLDER, close_stale_sessions,
+    role_matrix_differences,
 };
 
-/// Database held by the app for its whole run.
+/// What the app holds for its whole run.
 pub struct DatabaseState {
-    /// The open database, or `None` if it could not be opened.
-    pub database: Mutex<Option<Database>>,
+    /// The database, the authenticator, the session and the entitlements,
+    /// behind one lock. Every command goes through it (M1-08).
+    pub context: Mutex<CommandContext>,
     /// What happened at startup, shown in the UI.
     pub status: DatabaseStatus,
 }
@@ -207,9 +213,35 @@ pub fn open_at_startup(app: &AppHandle) -> DatabaseState {
                 .unwrap_or("database not ready")
         ),
     }
+    let context = CommandContext::new(
+        database,
+        Authenticator::new(CredentialHasher::standard()),
+        licensed_entitlements(),
+    );
     DatabaseState {
-        database: Mutex::new(database),
+        context: Mutex::new(context),
         status,
+    }
+}
+
+/// What the built-in development license grants (M1-07, decision 0007).
+/// Development licensing only: commercial licenses come in Milestone 9. If
+/// the license cannot be checked, only the platform features are on, so
+/// users can still log in, log out and lock.
+fn licensed_entitlements() -> Entitlements {
+    match treasurer_core::license::built_in_development_license(treasurer_core::today_ph()) {
+        Ok(license) => {
+            log::info!(
+                "development license: edition={}, commercial={}",
+                license.edition.key(),
+                license.is_commercial()
+            );
+            license.entitlements()
+        }
+        Err(error) => {
+            log::warn!("development license not accepted: {error}");
+            Entitlements::platform_only()
+        }
     }
 }
 
@@ -413,24 +445,14 @@ fn role_matrix_check(database: &Database) -> Option<String> {
     }
 }
 
-/// Returns the startup database status.
-///
-/// This command runs before anyone logs in, so it has no session or
-/// permission check. It returns only the status, never any records. When the
-/// command guard is added (M1-08) it is registered as a public command.
-#[tauri::command]
-pub fn get_database_status(state: tauri::State<'_, DatabaseState>) -> DatabaseStatus {
-    state.status.clone()
-}
-
 /// Closes the database cleanly when the app exits, so the write-ahead log is
 /// folded back into the main file.
 pub fn close_on_exit(app: &AppHandle) {
     let Some(state) = app.try_state::<DatabaseState>() else {
         return;
     };
-    let database = match state.database.lock() {
-        Ok(mut guard) => guard.take(),
+    let database = match state.context.lock() {
+        Ok(mut context) => context.take_database(),
         Err(_) => None,
     };
     if let Some(database) = database

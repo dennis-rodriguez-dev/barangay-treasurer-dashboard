@@ -31,6 +31,8 @@ Run the Linux checks locally with one command:
 npm run verify
 ```
 
+The command guard tests run every rule twice, with the default entitlements and with every feature on (including the debug-only test feature), inside the same jobs. A Rust test also fails if `src/lib/api/generated/commands.ts` is out of date with the Rust command types ([decision 0007](decisions/0007-feature-registry-entitlements-and-command-guard.md)).
+
 New tests for each milestone task go into the same suites (unit tests in `crates/*/src`, integration tests in `crates/*/tests`) and run in both the Linux and Windows jobs automatically. Tests that need Windows are marked `#[cfg(windows)]`; tests that touch Credential Manager use disposable credentials and are `#[ignore]`d so they run only in the Windows job (with `--ignored --test-threads=1`) or by hand.
 
 ## What still needs the developer

@@ -1,3 +1,4 @@
+mod commands;
 mod database;
 
 use tauri::{Manager, RunEvent};
@@ -19,7 +20,18 @@ pub fn run() {
             app.manage(state);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![database::get_database_status])
+        // Every command here must be in treasurer_storage::commands::table
+        // (a test checks it) and goes through the command guard.
+        .invoke_handler(tauri::generate_handler![
+            commands::get_database_status,
+            commands::login,
+            commands::reset_password_with_recovery_code,
+            commands::get_session,
+            commands::logout,
+            commands::lock,
+            commands::change_password,
+            commands::set_feature_enabled,
+        ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         .run(|app, event| {

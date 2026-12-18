@@ -246,6 +246,14 @@ pub enum StorageError {
         reason: &'static str,
     },
 
+    /// The feature is part of the product and cannot be switched off.
+    #[error("This feature is part of the app and cannot be turned on or off. Nothing was changed.")]
+    FeatureNotSwitchable,
+
+    /// The license does not include the feature, so it cannot be turned on.
+    #[error("The license does not include this feature. Nothing was changed.")]
+    FeatureNotLicensed,
+
     /// No user account with this id.
     #[error("The user account was not found.")]
     UserNotFound,
