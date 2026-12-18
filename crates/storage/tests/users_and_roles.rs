@@ -6,14 +6,14 @@
 
 use tempfile::TempDir;
 use treasurer_core::Role;
-use treasurer_core::auth::{CredentialHasher, HashCost};
+use treasurer_core::auth::{CredentialHasher, HashCost, Moment};
 use treasurer_storage::users::{
-    active_administrators, change_role, create_first_administrator, create_user, deactivate,
+    self, active_administrators, change_role, create_first_administrator, create_user, deactivate,
     get_user,
 };
 use treasurer_storage::{
-    Actor, DATABASE_FILE_NAME, Database, MemoryKeyProvider, Migrator, NewUser, SAFETY_COPY_FOLDER,
-    StorageError,
+    Actor, Authenticator, DATABASE_FILE_NAME, Database, MemoryKeyProvider, Migrator, NewUser,
+    SAFETY_COPY_FOLDER, StorageError,
 };
 
 const HASHER: CredentialHasher = CredentialHasher::with_cost(HashCost::FAST_FOR_TESTS);
@@ -362,6 +362,41 @@ fn becoming_an_administrator_issues_a_code_and_leaving_removes_it() {
     assert!(before.contains(r#""role":"administrator""#), "{before}");
     assert!(after.contains(r#""role":"viewer""#), "{after}");
     assert!(after.contains(r#""recovery_set":false"#), "{after}");
+}
+
+#[test]
+fn deactivating_a_user_ends_their_session() {
+    let (mut s, admin) = with_admin();
+    create_user(
+        &mut s.db,
+        &HASHER,
+        &admin,
+        &new_user("encoder1", Role::Encoder),
+    )
+    .unwrap();
+    let mut auth = Authenticator::new(HASHER);
+    let session = auth
+        .login(&mut s.db, "encoder1", PASSWORD, Moment::now())
+        .unwrap();
+    deactivate(&mut s.db, &admin, session.user().id).unwrap();
+    let reason: String =
+        s.db.connection()
+            .query_row(
+                "SELECT end_reason FROM sessions WHERE id = ?1",
+                [session.id()],
+                |r| r.get(0),
+            )
+            .unwrap();
+    assert_eq!(reason, "locked");
+    let error = auth
+        .login(&mut s.db, "encoder1", PASSWORD, Moment::now())
+        .unwrap_err();
+    assert!(matches!(error, StorageError::LoginFailed), "{error:?}");
+    assert!(
+        !users::get_user(s.db.connection(), session.user().id)
+            .unwrap()
+            .is_active
+    );
 }
 
 #[test]
