@@ -20,6 +20,11 @@ These standards apply to every pull request. CI enforces the ones marked **(CI)*
   - Every crate under `crates/` must declare `[lints] workspace = true`. `src-tauri` declares an empty `[lints]` table on purpose: it keeps Rust's default lints, because its generated startup code is outside these rules. Cargo should print no `missing [lints]` warning.
 - Business rules live only in `crates/core`. `src-tauri` registers commands and calls services. It contains no accounting logic.
 - Every command checks the session, then the feature, then the permission, before calling a service (from M1-08).
+- Users, roles and logins follow [decision 0006](decisions/0006-authentication-sessions-and-roles.md):
+  - Check permissions with `Role::allows` and the `Permission` enum; never compare role names or read `role_permissions` to decide anything. The compiled matrix is the only one used.
+  - Keep system administration and financial management apart: Settings checks `settings.manage`; funds, the chart of accounts and fiscal years and periods check `funds.manage`, `accounts.manage` and `fiscal_years.manage` (Treasurer). Changing the matrix needs a new migration, a matching code change and a new decision.
+  - Passwords and recovery codes are hashed only with `CredentialHasher`; never store, log, return or audit them, their hashes or session tokens.
+  - Audit user changes with the safe field list in `users` (`user_audit_json`), never by serialising a whole `users` row.
 - Every data change writes its audit entry in the same database transaction, following [decision 0004](decisions/0004-audit-log-hash-chain.md):
   - Make every data change inside `Database::write(|tx| ...)` and record it there with `tx.record(&NewAuditEntry::new("module.verb", "entity_type")...)`. Never commit a change without its entry, and never write `audit_log` with SQL.
   - Never put passwords, password hashes, recovery codes, session tokens, encryption keys or other secrets in `before_json` or `after_json`. Leave those fields out of the JSON. The writer's refusal of secret-looking field names is only a safety net.
@@ -81,7 +86,7 @@ Never write passwords, recovery codes, encryption keys (including the database k
 ## Security standards
 
 - **Threats considered:** a stolen or shared office PC, a copied database or backup, forged licenses, tampered updates, and malicious content in the web view.
-- **Passwords:** Argon2id, tuned to about 0.5 seconds on a low-end PC; lockout after 5 failed attempts; auto-lock after inactivity.
+- **Passwords:** Argon2id, tuned to about 0.5 seconds on the developer's PC; lockout for 5 minutes after 5 failed attempts; auto-lock after 10 minutes of inactivity by default; a hashed, single-use recovery code for Administrators ([decision 0006](decisions/0006-authentication-sessions-and-roles.md)).
 - **Data at rest:** SQLCipher-encrypted database with a random 256-bit key kept in Windows Credential Manager ([decision 0002](decisions/0002-database-encryption-key.md)); backups encrypted with a separate backup password (M9).
 - **Web view:** strict Content Security Policy (no remote sources, no `eval`); Tauri capabilities grant only the permissions the UI needs; prototype freezing enabled.
 - **Keys:** development signing keys live outside the repository; production keys are generated only at commercial release (see `docs/deferred-commercial-release/commercial-licensing.md`).

@@ -2,7 +2,7 @@
 
 The tables in the encrypted database and the migration that created them. The SQL in `crates/storage/migrations/` is the source of truth; `crates/storage/tests/expected_schema.sql` is the full current schema, checked by CI. Rules for changing the schema: [decision 0003](decisions/0003-migrations-and-safety-copies.md).
 
-**Current version: 1** (migration 0001, M1-03).
+**Current version: 2** (migration 0002, M1-05 + M1-06).
 
 ## Conventions
 
@@ -28,9 +28,9 @@ The tables in the encrypted database and the migration that created them. The SQ
 | `fiscal_years` | One row per year, `open` or `closed` | A closed year must have `closed_at` | M1-10 |
 | `accounting_periods` | Twelve monthly periods per fiscal year | Unique per year and month; month 1–12 | M1-10 |
 | `roles` | The four fixed roles | Seeded: administrator, treasurer, encoder, viewer; no other keys allowed | M1-06 |
-| `role_permissions` | Permission keys (`module.action`) per role | Filled in M1-06 | M1-06 |
-| `users` | App users: username (unique, ignoring case), name, role, password hash, recovery code hash, lockout fields | Hashing in M1-05 | M1-05, M1-13 |
-| `sessions` | Login sessions, by hash of the session token | `end_reason`: logout, timeout, locked, replaced | M1-05 |
+| `role_permissions` | Permission keys (`module.action`) per role | Filled by migration 0002 with a copy of the compiled matrix ([decision 0006](decisions/0006-authentication-sessions-and-roles.md)); for display only, compared with the compiled matrix at every start | M1-06 |
+| `users` | App users: username (unique, ignoring case), name, role, password hash, recovery code hash, lockout fields | Argon2id PHC strings only; recovery code hash on Administrators only; never deleted, only deactivated (decision 0006) | M1-05, M1-13 |
+| `sessions` | Login sessions, by SHA-256 of the session token | `end_reason`: logout, timeout, locked, replaced; `last_activity_at` written when the session ends | M1-05 |
 | `audit_log` | Who did what, when, with before and after values | **Append-only:** triggers refuse `UPDATE` and `DELETE`. **Hash chain:** each `hash` covers the entry and `prev_hash`; ids run 1, 2, 3 … with no gaps; written only by the audit service ([decision 0004](decisions/0004-audit-log-hash-chain.md)) | M1-04 |
 | `funds` | Funds with set-aside percentage | Unique code; deactivate, never delete (M1-11) | M1-11 |
 | `accounts` | Chart of accounts | Class: asset, liability, equity, income, expense; normal balance: debit or credit | M1-12 |
@@ -42,3 +42,4 @@ The tables in the encrypted database and the migration that created them. The SQ
 | Version | Migration | Task | Change |
 | --- | --- | --- | --- |
 | 1 | `0001_baseline.sql` | M1-03 | Baseline M1 tables, four roles, append-only audit log |
+| 2 | `0002_role_permissions.sql` | M1-05 + M1-06 | Rows only, no schema change: the role permission matrix in `role_permissions` |

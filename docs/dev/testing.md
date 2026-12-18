@@ -38,7 +38,7 @@ New tests for each milestone task go into the same suites (unit tests in `crates
 | What | Why CI cannot do it |
 | --- | --- |
 | Screens: wording, layout at 1366 × 768, keyboard-only navigation | Needs a person looking at the window |
-| Performance: database open time, Argon2id time (about 0.5 s), cold start, memory | Must be measured on the developer's hardware, not a CI server |
+| Performance: database open time, Argon2id time (about 0.5 s; `cargo run --release -p treasurer-core --example argon2_timing`, which opens no database and reads no key), cold start, memory | Must be measured on the developer's hardware, not a CI server |
 | Installer: install, start from the Start menu, uninstall, SmartScreen | Needs a real desktop session |
 | Setup wizard with a non-technical tester (M1-14) | Needs a person |
 | Real-key behaviour of an installed build, when a PR changes key handling | CI never has the developer's key |
