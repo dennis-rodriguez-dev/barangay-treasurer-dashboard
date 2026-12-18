@@ -18,6 +18,11 @@ use treasurer_storage::{
 
 const PAGE_SIZE: usize = 4096;
 
+/// The version the shipped migrations bring a database to.
+const SHIPPED: u32 = MIGRATIONS.len() as u32;
+/// The number a test migration takes when added after the shipped ones.
+const NEXT: u32 = SHIPPED + 1;
+
 // ----- Helpers ------------------------------------------------------------
 
 struct Setup {
@@ -138,24 +143,24 @@ fn count(db: &Database, sql: &str) -> i64 {
     db.connection().query_row(sql, [], |r| r.get(0)).unwrap()
 }
 
-const GOOD_0002: Migration = Migration {
-    version: 2,
+const GOOD_NEXT: Migration = Migration {
+    version: NEXT,
     name: "add_test_notes",
     sql: "CREATE TABLE test_notes (id INTEGER PRIMARY KEY, note TEXT NOT NULL) STRICT;
           INSERT INTO test_notes (note) VALUES ('synthetic');",
 };
 
 /// Creates a table and then fails, to prove the table is rolled back.
-const FAILING_0002: Migration = Migration {
-    version: 2,
+const FAILING_NEXT: Migration = Migration {
+    version: NEXT,
     name: "fails_halfway",
     sql: "CREATE TABLE half_done (id INTEGER PRIMARY KEY) STRICT;
           INSERT INTO half_done (id) VALUES (1);
           INSERT INTO table_that_does_not_exist (id) VALUES (1);",
 };
 
-const FAILING_0003: Migration = Migration {
-    version: 3,
+const FAILING_AFTER_NEXT: Migration = Migration {
+    version: NEXT + 1,
     name: "fails",
     sql: "SELECT no_such_function();",
 };
@@ -175,11 +180,11 @@ fn a_new_database_is_migrated_to_the_latest_version_without_a_copy() {
     let report = Migrator::shipped().run(&mut db, &s.copies).unwrap();
     assert_eq!(report.from_version, 0);
     assert_eq!(report.to_version, MIGRATIONS.len() as u32);
-    assert_eq!(report.applied, vec![1]);
+    assert_eq!(report.applied, (1..=SHIPPED).collect::<Vec<_>>());
     // An empty database holds nothing to protect.
     assert_eq!(report.safety_copy, None);
     assert!(files_in(&s.copies).is_empty());
-    assert_eq!(db.schema_version().unwrap(), 1);
+    assert_eq!(db.schema_version().unwrap(), SHIPPED);
     assert!(db.check_integrity().unwrap().is_ok());
 }
 
@@ -188,21 +193,59 @@ fn schema_version_records_each_migration() {
     let s = setup();
     let mut db = open(&s);
     Migrator::shipped().run(&mut db, &s.copies).unwrap();
-    let (version, name, checksum, applied_at, app_version): (u32, String, String, String, String) =
-        db.connection()
-            .query_row(
-                "SELECT version, name, checksum, applied_at, app_version FROM schema_version",
-                [],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+    let rows: Vec<(u32, String, String, String, String)> = {
+        let mut st = db
+            .connection()
+            .prepare(
+                "SELECT version, name, checksum, applied_at, app_version FROM schema_version \
+                 ORDER BY version",
             )
             .unwrap();
-    assert_eq!((version, name.as_str()), (1, "baseline"));
-    assert_eq!(checksum, MIGRATIONS[0].checksum());
+        st.query_map([], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+        })
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap()
+    };
+    let names: Vec<(u32, &str)> = rows.iter().map(|r| (r.0, r.1.as_str())).collect();
+    assert_eq!(names, [(1, "baseline"), (2, "role_permissions")]);
+    for ((_, _, checksum, applied_at, app_version), migration) in rows.iter().zip(MIGRATIONS) {
+        assert_eq!(*checksum, migration.checksum());
+        assert!(
+            applied_at.ends_with('Z') && applied_at.len() == 20,
+            "{applied_at}"
+        );
+        assert_eq!(app_version, env!("CARGO_PKG_VERSION"));
+    }
+}
+
+#[test]
+fn a_version_1_database_is_upgraded_to_the_role_matrix_with_a_copy() {
+    // The state PR 5 (M1-04) left on a PC: version 1, with records and an
+    // audit entry.
+    let s = setup();
+    let mut db = open(&s);
+    Migrator::new(&MIGRATIONS[..1], "test")
+        .unwrap()
+        .run(&mut db, &s.copies)
+        .unwrap();
+    insert_audit(&db, 1);
+    let audit_before = count(&db, "SELECT count(*) FROM audit_log");
+    assert_eq!(count(&db, "SELECT count(*) FROM role_permissions"), 0);
+
+    let report = Migrator::shipped().run(&mut db, &s.copies).unwrap();
+    assert_eq!((report.from_version, report.to_version), (1, SHIPPED));
     assert!(
-        applied_at.ends_with('Z') && applied_at.len() == 20,
-        "{applied_at}"
+        report.safety_copy.is_some(),
+        "a database with content is copied first"
     );
-    assert_eq!(app_version, env!("CARGO_PKG_VERSION"));
+    assert_eq!(count(&db, "SELECT count(*) FROM audit_log"), audit_before);
+    assert!(
+        treasurer_storage::role_matrix_differences(db.connection())
+            .unwrap()
+            .is_empty()
+    );
 }
 
 #[test]
@@ -229,7 +272,7 @@ fn an_existing_database_keeps_its_records_and_gets_a_verified_copy() {
     let before = dump(db.connection());
 
     let report = Migrator::shipped().run(&mut db, &s.copies).unwrap();
-    assert_eq!((report.from_version, report.to_version), (0, 1));
+    assert_eq!((report.from_version, report.to_version), (0, SHIPPED));
     assert_eq!(count(&db, "SELECT count(*) FROM sample_records"), 50);
 
     // The copy is a complete database at version 0 with the same records.
@@ -328,7 +371,7 @@ fn a_reader_on_another_connection_does_not_block_the_copy_or_the_migration() {
     assert_eq!(seen, 10);
 
     let report = Migrator::shipped().run(&mut db, &s.copies).unwrap();
-    assert_eq!(report.to_version, 1);
+    assert_eq!(report.to_version, SHIPPED);
     assert!(report.safety_copy.is_some());
     reader.execute_batch("COMMIT").unwrap();
 }
@@ -352,7 +395,7 @@ fn a_writer_holding_the_lock_stops_the_migration_and_nothing_changes() {
 
     // Once the other window lets go, the next start migrates normally.
     let report = Migrator::shipped().run(&mut db, &s.copies).unwrap();
-    assert_eq!(report.to_version, 1);
+    assert_eq!(report.to_version, SHIPPED);
 }
 
 #[test]
@@ -395,7 +438,7 @@ fn a_leftover_partial_copy_is_ignored_and_left_alone() {
 fn copies_never_overwrite_each_other() {
     let s = setup();
     create_m1_02_database_with_records(&s, 3);
-    let list = with(&[GOOD_0002]);
+    let list = with(&[GOOD_NEXT]);
     let first = Migrator::new(&list[..1], "test").unwrap();
     let second = Migrator::new(&list, "test").unwrap();
     let mut db = open(&s);
@@ -414,13 +457,13 @@ fn a_failing_migration_leaves_data_unchanged() {
     let mut db = open(&s);
     let before = dump(db.connection());
 
-    let list = with(&[FAILING_0002]);
+    let list = with(&[FAILING_NEXT]);
     let error = Migrator::new(&list, "test")
         .unwrap()
         .run(&mut db, &s.copies)
         .unwrap_err();
     assert!(
-        matches!(error, StorageError::MigrationFailed { version: 2, .. }),
+        matches!(error, StorageError::MigrationFailed { version: NEXT, .. }),
         "{error:?}"
     );
     // 0001 ran in the same transaction and was undone too.
@@ -445,18 +488,19 @@ fn a_failing_migration_after_earlier_ones_keeps_the_earlier_version() {
         .unwrap();
     let before = dump(db.connection());
 
-    let list = with(&[GOOD_0002, FAILING_0003]);
+    let list = with(&[GOOD_NEXT, FAILING_AFTER_NEXT]);
     let error = Migrator::new(&list, "test")
         .unwrap()
         .run(&mut db, &s.copies)
         .unwrap_err();
     assert!(
-        matches!(error, StorageError::MigrationFailed { version: 3, .. }),
+        matches!(error, StorageError::MigrationFailed { version, .. } if version == NEXT + 1),
         "{error:?}"
     );
-    // 0002 succeeded on its own but is undone with 0003: no half-upgrade.
+    // The first test migration succeeded on its own but is undone with the
+    // failing one after it: no half-upgrade.
     assert_eq!(dump(db.connection()), before);
-    assert_eq!(db.schema_version().unwrap(), 1);
+    assert_eq!(db.schema_version().unwrap(), SHIPPED);
 }
 
 #[test]
@@ -465,7 +509,7 @@ fn after_a_failure_the_fixed_migration_applies_on_the_next_start() {
     create_m1_02_database_with_records(&s, 5);
     {
         let mut db = open(&s);
-        let broken = with(&[FAILING_0002]);
+        let broken = with(&[FAILING_NEXT]);
         assert!(
             Migrator::new(&broken, "test")
                 .unwrap()
@@ -476,12 +520,12 @@ fn after_a_failure_the_fixed_migration_applies_on_the_next_start() {
     }
     // Recovery: the next app version ships a fixed migration 0002.
     let mut db = open(&s);
-    let fixed = with(&[GOOD_0002]);
+    let fixed = with(&[GOOD_NEXT]);
     let report = Migrator::new(&fixed, "test")
         .unwrap()
         .run(&mut db, &s.copies)
         .unwrap();
-    assert_eq!((report.from_version, report.to_version), (0, 2));
+    assert_eq!((report.from_version, report.to_version), (0, NEXT));
     assert_eq!(count(&db, "SELECT count(*) FROM sample_records"), 5);
     assert_eq!(count(&db, "SELECT count(*) FROM test_notes"), 1);
     assert_eq!(files_in(&s.copies).len(), 2, "one copy per attempt");
@@ -527,7 +571,7 @@ fn refused_without_change(s: &Setup, db: &mut Database, migrator: Migrator<'_>) 
 #[test]
 fn a_database_from_a_newer_app_is_refused() {
     let s = setup();
-    let newer = with(&[GOOD_0002]);
+    let newer = with(&[GOOD_NEXT]);
     let mut db = open(&s);
     Migrator::new(&newer, "newer")
         .unwrap()
@@ -535,7 +579,7 @@ fn a_database_from_a_newer_app_is_refused() {
         .unwrap();
     let error = refused_without_change(&s, &mut db, Migrator::shipped());
     assert!(matches!(error, StorageError::DatabaseTooNew), "{error:?}");
-    assert_eq!(db.schema_version().unwrap(), 2);
+    assert_eq!(db.schema_version().unwrap(), NEXT);
 }
 
 #[test]
@@ -639,7 +683,7 @@ fn a_migration_that_removes_the_audit_protection_is_refused() {
     insert_audit(&db, 1);
     let before = dump(db.connection());
     let list = with(&[Migration {
-        version: 2,
+        version: NEXT,
         name: "drops_protection",
         sql: "DROP TRIGGER audit_log_no_delete;",
     }]);
@@ -665,7 +709,7 @@ fn a_migration_cannot_alter_or_remove_audit_entries() {
         "DELETE FROM audit_log;",
     ] {
         let list = with(&[Migration {
-            version: 2,
+            version: NEXT,
             name: "tampers",
             sql,
         }]);
@@ -674,7 +718,7 @@ fn a_migration_cannot_alter_or_remove_audit_entries() {
             .run(&mut db, &s.copies)
             .unwrap_err();
         assert!(
-            matches!(error, StorageError::MigrationFailed { version: 2, .. }),
+            matches!(error, StorageError::MigrationFailed { version: NEXT, .. }),
             "{error:?}"
         );
         assert_eq!(dump(db.connection()), before);
@@ -704,7 +748,7 @@ fn a_reviewed_migration_can_restructure_the_audit_log_and_keep_every_entry() {
     let before = entries(&db);
 
     let list = with(&[Migration {
-        version: 2,
+        version: NEXT,
         name: "audit_log_add_device",
         sql: "ALTER TABLE audit_log ADD COLUMN device TEXT;",
     }]);
@@ -736,7 +780,7 @@ fn a_reviewed_rebuild_of_the_audit_log_keeps_every_entry() {
         .filter(|line| line.starts_with("  audit_log:"))
         .collect();
     let list = with(&[Migration {
-        version: 2,
+        version: NEXT,
         name: "audit_log_rebuild",
         sql: "CREATE TABLE audit_log_new (
                   id INTEGER PRIMARY KEY, occurred_at TEXT NOT NULL,
@@ -779,7 +823,7 @@ fn a_database_whose_audit_protection_was_removed_is_not_migrated() {
     db.connection()
         .execute_batch("DROP TRIGGER audit_log_no_update;")
         .unwrap();
-    let list = with(&[GOOD_0002]);
+    let list = with(&[GOOD_NEXT]);
     let error = refused_without_change(&s, &mut db, Migrator::new(&list, "test").unwrap());
     assert!(
         matches!(error, StorageError::AuditProtectionMissing),

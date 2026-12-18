@@ -16,7 +16,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Manager};
 use treasurer_storage::{
     AuditChainStatus, CredentialStoreKeyProvider, DATABASE_FILE_NAME, Database, Migrator,
-    SAFETY_COPY_FOLDER,
+    SAFETY_COPY_FOLDER, close_stale_sessions, role_matrix_differences,
 };
 
 /// Database held by the app for its whole run.
@@ -65,6 +65,10 @@ pub struct DatabaseStatus {
     /// Name of the disposable development profile in use (debug builds
     /// only), or `None` when the real database is used.
     pub dev_profile: Option<String>,
+    /// Set if the stored copy of the role matrix (`role_permissions`)
+    /// differs from the compiled matrix. Decisions always use the compiled
+    /// matrix, so this is a warning only (decision 0006).
+    pub role_matrix_problem: Option<String>,
 }
 
 /// State of the audit log's hash chain at startup.
@@ -153,6 +157,7 @@ impl DatabaseStatus {
             safety_copy: None,
             audit: AuditSummary::not_checked(),
             dev_profile: None,
+            role_matrix_problem: None,
         }
     }
 }
@@ -301,6 +306,7 @@ fn open_at(location: Location) -> (Option<Database>, DatabaseStatus) {
         safety_copy: None,
         audit: AuditSummary::not_checked(),
         dev_profile: None,
+        role_matrix_problem: None,
     };
     let report = match report {
         Ok(report) => report,
@@ -357,9 +363,18 @@ fn open_at(location: Location) -> (Option<Database>, DatabaseStatus) {
             };
             // A broken chain is reported, never blocking: the app still opens.
             let audit = AuditSummary::check(&mut database);
+            // Sessions left open by a crash or power cut are closed and
+            // audited (nothing is written if the audit chain is broken).
+            match close_stale_sessions(&mut database, treasurer_core::auth::Moment::now().utc) {
+                Ok(0) => {}
+                Ok(closed) => log::info!("closed {closed} session(s) left open"),
+                Err(error) => log::warn!("open sessions could not be closed: {error}"),
+            }
+            let role_matrix_problem = role_matrix_check(&database);
             let status = DatabaseStatus {
                 message,
                 audit,
+                role_matrix_problem,
                 schema_version: Some(migration.to_version),
                 upgraded_from: upgraded.then_some(migration.from_version),
                 safety_copy: migration.safety_copy.map(|path| path.display().to_string()),
@@ -372,6 +387,28 @@ fn open_at(location: Location) -> (Option<Database>, DatabaseStatus) {
                 log::warn!("database did not close cleanly: {close_error}");
             }
             (None, DatabaseStatus::error(error.to_string()))
+        }
+    }
+}
+
+/// Compares the stored role matrix with the compiled one (decision 0006).
+fn role_matrix_check(database: &Database) -> Option<String> {
+    match role_matrix_differences(database.connection()) {
+        Ok(differences) if differences.is_empty() => None,
+        Ok(differences) => {
+            for difference in &differences {
+                log::warn!("role matrix: {}", difference.description());
+            }
+            Some(format!(
+                "The stored list of role permissions was changed outside the app ({} \
+                 difference(s)). The app ignores it and uses its built-in permissions, so no \
+                 one gained access. Ask for help.",
+                differences.len()
+            ))
+        }
+        Err(error) => {
+            log::warn!("role matrix could not be checked: {error}");
+            Some("The stored list of role permissions could not be checked.".into())
         }
     }
 }

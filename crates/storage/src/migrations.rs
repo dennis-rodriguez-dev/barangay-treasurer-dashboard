@@ -51,11 +51,18 @@ impl Migration {
 /// The migrations shipped with this version of the app, in order.
 ///
 /// Add new migrations at the end. Never edit or remove one that is in `main`.
-pub const MIGRATIONS: &[Migration] = &[Migration {
-    version: 1,
-    name: "baseline",
-    sql: include_str!("../migrations/0001_baseline.sql"),
-}];
+pub const MIGRATIONS: &[Migration] = &[
+    Migration {
+        version: 1,
+        name: "baseline",
+        sql: include_str!("../migrations/0001_baseline.sql"),
+    },
+    Migration {
+        version: 2,
+        name: "role_permissions",
+        sql: include_str!("../migrations/0002_role_permissions.sql"),
+    },
+];
 
 /// Triggers that make the audit log append-only. Every migration must leave
 /// them in place.
@@ -361,7 +368,7 @@ mod tests {
     #[test]
     fn shipped_migrations_are_numbered_without_gaps() {
         assert!(Migrator::new(MIGRATIONS, "test").is_ok());
-        assert_eq!(Migrator::shipped().target_version(), 1);
+        assert_eq!(Migrator::shipped().target_version(), 2);
     }
 
     #[test]
@@ -404,4 +411,13 @@ mod tests {
 
     const FROZEN_0001_CHECKSUM: &str =
         "7e1f41f59b588837c32865eb1b94578d0bba5189913e7940c71373644e70e446";
+
+    /// Migration 0002 is frozen once merged (decision 0003).
+    #[test]
+    fn migration_0002_is_frozen() {
+        assert_eq!(MIGRATIONS[1].checksum(), FROZEN_0002_CHECKSUM);
+    }
+
+    const FROZEN_0002_CHECKSUM: &str =
+        "145a342390078ed952939c15b0e55cea388ac7154342678434fde0554678e552";
 }

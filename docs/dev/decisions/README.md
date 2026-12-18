@@ -9,3 +9,4 @@ Short records of decisions that later work must not change without a new record.
 | [0003](0003-migrations-and-safety-copies.md) | Forward-only schema migrations in one transaction, verified safety copy before every upgrade, append-only audit log | Accepted |
 | [0004](0004-audit-log-hash-chain.md) | Audit entries written in the same transaction as each change, SHA-256 hash chain with a chain head, verification at every start, no secrets in audit entries | Accepted |
 | [0005](0005-testing-workflow-and-dev-profile.md) | Windows CI, manual checks only where CI cannot test, and a disposable development profile in debug builds only | Accepted |
+| [0006](0006-authentication-sessions-and-roles.md) | Argon2id passwords and Administrator recovery codes, lockout, sessions and auto-lock, read-only login while the audit chain is broken, and the role permission matrix with system administration separated from financial management | Accepted |

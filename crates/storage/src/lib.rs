@@ -7,7 +7,10 @@
 //! forward-only migrations ([`Migrator`]), after taking a verified safety copy
 //! ([`safety_copy`]). Every data change is written with its tamper-evident,
 //! hash-chained audit entry in the same transaction ([`audit`],
-//! [`Database::write`]). Business rules stay in `treasurer-core`.
+//! [`Database::write`]). It keeps user accounts ([`users`]), logins
+//! and sessions ([`auth`]), and checks the stored copy of the role matrix
+//! ([`roles`]).
+//! Business rules stay in `treasurer-core`.
 //!
 //! The rules that protect existing records are recorded in
 //! `docs/dev/decisions/0002-database-encryption-key.md`,
@@ -15,22 +18,28 @@
 //! `docs/dev/decisions/0004-audit-log-hash-chain.md`.
 
 pub mod audit;
+pub mod auth;
 pub mod database;
 pub mod dev_profile;
 pub mod error;
 pub mod integrity;
 pub mod key;
 pub mod migrations;
+pub mod roles;
 pub mod safety_copy;
+pub mod users;
 
 pub use audit::{AuditChainReport, AuditChainStatus, AuditedTransaction, NewAuditEntry};
+pub use auth::{Authenticator, EndReason, Session, close_stale_sessions};
 pub use database::{APPLICATION_ID, DATABASE_FILE_NAME, Database, OpenedDatabase};
 pub use dev_profile::{DEV_PROFILE_ENV, DevProfile};
 pub use error::{StorageError, StorageResult};
 pub use integrity::IntegrityReport;
 pub use key::{CredentialStoreKeyProvider, DatabaseKey, KeyProvider, MemoryKeyProvider};
 pub use migrations::{MIGRATIONS, Migration, MigrationPlan, MigrationReport, Migrator};
+pub use roles::{RoleMatrixDifference, role_matrix_differences};
 pub use safety_copy::{SAFETY_COPY_FOLDER, SafetyCopy};
+pub use users::{Actor, CreatedUser, NewUser, User};
 
 /// Bytes as lowercase hexadecimal text, as used for SHA-256 checksums and
 /// audit hashes.

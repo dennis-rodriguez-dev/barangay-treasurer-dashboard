@@ -59,6 +59,12 @@
           {status.audit.problem}{/if}
       </small>
     {/if}
+    {#if status.roleMatrixProblem}
+      <p class="audit-warning" role="alert">
+        <strong>Role permissions warning.</strong>
+        {status.roleMatrixProblem}
+      </p>
+    {/if}
   {:else if unavailable}
     <span>Database status is available only in the desktop app.</span>
   {:else}

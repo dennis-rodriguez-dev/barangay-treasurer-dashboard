@@ -32,6 +32,40 @@ pub enum CoreError {
     /// Text could not be read as a date.
     #[error("This is not a valid date. Use the format YYYY-MM-DD.")]
     InvalidDate,
+
+    /// A new password is too short.
+    #[error("The password must be at least {min} characters long.")]
+    PasswordTooShort {
+        /// The minimum number of characters.
+        min: usize,
+    },
+
+    /// A new password is longer than the app accepts.
+    #[error("The password must be at most {max} characters long.")]
+    PasswordTooLong {
+        /// The maximum number of characters.
+        max: usize,
+    },
+
+    /// The new password is the same as the current one.
+    #[error("The new password must be different from the current one.")]
+    PasswordUnchanged,
+
+    /// Text could not be read as a recovery code.
+    #[error(
+        "This is not a valid recovery code. It has 20 letters and digits, \
+         printed in four groups of five."
+    )]
+    InvalidRecoveryCode,
+
+    /// A saved password or recovery-code hash could not be read, or hashing
+    /// failed. The secret itself is never part of the message.
+    #[error("The password could not be checked. Ask an Administrator for help.")]
+    CredentialHashUnusable,
+
+    /// The operating system could not produce random numbers.
+    #[error("The app could not create a secure random value. Try again.")]
+    RandomUnavailable,
 }
 
 /// Shorthand for results from business rules.

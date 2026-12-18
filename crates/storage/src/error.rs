@@ -191,6 +191,70 @@ pub enum StorageError {
     )]
     AuditChainBroken,
 
+    /// A login failed. The same message for an unknown username, a wrong
+    /// password and a deactivated account, so nobody can learn which
+    /// usernames exist.
+    #[error("The username or password is incorrect.")]
+    LoginFailed,
+
+    /// The account is locked after too many failed attempts.
+    #[error("This account is locked after 5 failed attempts. Try again in {minutes} minute(s).")]
+    AccountLocked {
+        /// Whole minutes left, rounded up.
+        minutes: i64,
+    },
+
+    /// The current password given when changing the password is wrong.
+    #[error("The current password is incorrect.")]
+    CurrentPasswordWrong,
+
+    /// A password reset with a recovery code failed. The same message for an
+    /// unknown username, a wrong code and an account without a code.
+    #[error("The username or recovery code is incorrect.")]
+    RecoveryFailed,
+
+    /// The signed-in user's role does not allow this.
+    #[error("Your role does not allow this.")]
+    PermissionDenied,
+
+    /// The session ended (logged out, locked or timed out). Log in again.
+    #[error("Your session has ended. Log in again.")]
+    SessionEnded,
+
+    /// The change would leave no active Administrator.
+    #[error(
+        "This is the only active Administrator, so it cannot be deactivated or given another \
+         role. Create another Administrator first. Nothing was changed."
+    )]
+    LastAdministrator,
+
+    /// The first Administrator can be created only while none exists.
+    #[error("An Administrator already exists, so first-run setup cannot create another one.")]
+    AdministratorExists,
+
+    /// The username is already used by another account.
+    #[error("This username is already used. Choose another one.")]
+    UsernameTaken,
+
+    /// A username or full name is empty, too long or has control
+    /// characters.
+    #[error("The {field} is not valid: {reason}.")]
+    InvalidUserDetails {
+        /// Which field, for example "username".
+        field: &'static str,
+        /// Why, in plain language.
+        reason: &'static str,
+    },
+
+    /// No user account with this id.
+    #[error("The user account was not found.")]
+    UserNotFound,
+
+    /// A business rule refused the request (for example a password that is
+    /// too short).
+    #[error(transparent)]
+    Rule(#[from] treasurer_core::CoreError),
+
     /// A file system operation failed.
     #[error("The database folder could not be used ({action}).")]
     Io {
