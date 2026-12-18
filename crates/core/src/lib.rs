@@ -10,7 +10,7 @@
 //! hashing, lockout and session rules ([`auth`]); M1-06 adds the four roles
 //! and the permission matrix ([`permissions`]). M1-07 adds the feature
 //! registry and entitlements ([`features`]) and development licenses
-//! ([`license`]).
+//! ([`license`]). M1-09 adds the menu registry ([`navigation`]).
 
 pub mod auth;
 pub mod dates;
@@ -18,6 +18,7 @@ pub mod error;
 pub mod features;
 pub mod license;
 pub mod money;
+pub mod navigation;
 pub mod permissions;
 
 pub use dates::{
@@ -26,6 +27,7 @@ pub use dates::{
 pub use error::{CoreError, CoreResult};
 pub use features::{Edition, Entitlements, Feature, FeatureKind};
 pub use money::{FULL_PERCENT_BASIS_POINTS, Money};
+pub use navigation::{Page, menu_for};
 pub use permissions::{Permission, PermissionGroup, Role};
 
 /// Version of the business-rules crate, taken from `Cargo.toml`.

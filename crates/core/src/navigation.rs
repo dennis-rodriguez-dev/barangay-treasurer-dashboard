@@ -1,0 +1,180 @@
+//! The menu registry (M1-09, decision 0008).
+//!
+//! Every page the sidebar can show is a [`Page`], fixed in code like
+//! [`Feature`] and [`Permission`], with the feature that must be on and the
+//! permission the role must hold. [`menu_for`] decides which pages a user
+//! sees from the compiled matrix ([`Role::allows`]) and the entitlements, so
+//! the UI never decides it. Hiding a page is a convenience: every command
+//! behind it is still checked by the command guard.
+//!
+//! Each later task adds its own page here, with its feature and permission,
+//! when its screen is built. Pages that do not exist yet are not listed.
+
+use crate::features::{Entitlements, Feature};
+use crate::permissions::{Permission, Role};
+
+/// A page the sidebar can open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Page {
+    /// The landing page after login (its widgets come in M1-15).
+    Dashboard,
+    /// A page that shows every UI component. Compiled into debug builds
+    /// only, behind the debug-only test feature, so a release build never
+    /// contains it.
+    #[cfg(debug_assertions)]
+    ComponentGallery,
+}
+
+impl Page {
+    /// Every page in this build, in menu order.
+    pub const ALL: &'static [Page] = &[
+        Page::Dashboard,
+        #[cfg(debug_assertions)]
+        Page::ComponentGallery,
+    ];
+
+    /// The route key the UI uses, lowercase words joined by `-`.
+    pub const fn key(self) -> &'static str {
+        match self {
+            Page::Dashboard => "dashboard",
+            #[cfg(debug_assertions)]
+            Page::ComponentGallery => "component-gallery",
+        }
+    }
+
+    /// The label shown in the sidebar.
+    pub const fn label(self) -> &'static str {
+        match self {
+            Page::Dashboard => "Dashboard",
+            #[cfg(debug_assertions)]
+            Page::ComponentGallery => "Component gallery (development)",
+        }
+    }
+
+    /// The feature that must be on.
+    pub const fn feature(self) -> Feature {
+        match self {
+            Page::Dashboard => Feature::DashboardOverview,
+            #[cfg(debug_assertions)]
+            Page::ComponentGallery => Feature::TestSampleFeature,
+        }
+    }
+
+    /// The permission the role must hold, if any.
+    pub const fn permission(self) -> Option<Permission> {
+        match self {
+            Page::Dashboard => Some(Permission::DashboardView),
+            #[cfg(debug_assertions)]
+            Page::ComponentGallery => None,
+        }
+    }
+
+    /// `true` if `role` may see this page with these entitlements.
+    pub fn is_visible(self, role: Role, entitlements: &Entitlements) -> bool {
+        entitlements.is_enabled(self.feature())
+            && self
+                .permission()
+                .is_none_or(|permission| role.allows(permission))
+    }
+
+    /// The page with this key, if this build has it.
+    pub fn from_key(key: &str) -> Option<Page> {
+        Page::ALL.iter().copied().find(|page| page.key() == key)
+    }
+}
+
+/// The pages `role` sees with `entitlements`, in menu order.
+pub fn menu_for(role: Role, entitlements: &Entitlements) -> Vec<Page> {
+    Page::ALL
+        .iter()
+        .copied()
+        .filter(|page| page.is_visible(role, entitlements))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::features::Edition;
+
+    fn configurations() -> [Entitlements; 3] {
+        [
+            Entitlements::platform_only(),
+            Entitlements::for_edition(Edition::Standard),
+            Entitlements::for_edition(Edition::Standard).with_all_switched_on(),
+        ]
+    }
+
+    #[test]
+    fn keys_are_unique_and_round_trip() {
+        let mut keys: Vec<&str> = Page::ALL.iter().map(|page| page.key()).collect();
+        for key in &keys {
+            assert!(
+                !key.is_empty()
+                    && key
+                        .bytes()
+                        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'),
+                "{key}"
+            );
+        }
+        keys.sort_unstable();
+        keys.dedup();
+        assert_eq!(keys.len(), Page::ALL.len());
+        for page in Page::ALL {
+            assert_eq!(Page::from_key(page.key()), Some(*page));
+            assert!(!page.label().is_empty());
+        }
+        assert_eq!(Page::from_key("settings"), None);
+    }
+
+    #[test]
+    fn every_role_sees_exactly_what_the_matrix_and_features_allow() {
+        for entitlements in configurations() {
+            for role in Role::ALL {
+                let menu = menu_for(role, &entitlements);
+                for page in Page::ALL {
+                    let expected = entitlements.is_enabled(page.feature())
+                        && page.permission().is_none_or(|p| role.allows(p));
+                    assert_eq!(menu.contains(page), expected, "{role:?} {page:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn every_role_sees_the_dashboard_with_the_standard_edition() {
+        let standard = Entitlements::for_edition(Edition::Standard);
+        for role in Role::ALL {
+            assert_eq!(menu_for(role, &standard).first(), Some(&Page::Dashboard));
+        }
+    }
+
+    #[test]
+    fn a_page_is_hidden_when_its_feature_is_off() {
+        for role in Role::ALL {
+            assert!(menu_for(role, &Entitlements::platform_only()).is_empty());
+        }
+    }
+
+    #[cfg(debug_assertions)]
+    #[test]
+    fn the_gallery_follows_the_test_feature_switch() {
+        let off = Entitlements::for_edition(Edition::Standard);
+        let on = off.clone().with_all_switched_on();
+        for role in Role::ALL {
+            assert!(!menu_for(role, &off).contains(&Page::ComponentGallery));
+            assert!(menu_for(role, &on).contains(&Page::ComponentGallery));
+        }
+    }
+
+    #[test]
+    fn menu_order_follows_the_registry() {
+        let all_on = Entitlements::for_edition(Edition::Standard).with_all_switched_on();
+        let menu = menu_for(Role::Administrator, &all_on);
+        let positions: Vec<usize> = menu
+            .iter()
+            .filter_map(|page| Page::ALL.iter().position(|p| p == page))
+            .collect();
+        assert!(positions.windows(2).all(|pair| pair[0] < pair[1]));
+    }
+}
