@@ -24,7 +24,7 @@ concurrency:
 
 jobs:
   ui:
-    name: UI (lint, format, type check, build)
+    name: UI (lint, format, type check, build, UI tests)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -37,6 +37,12 @@ jobs:
       - run: npm run format:check
       - run: npm run check
       - run: npm run build
+      # The app build must not contain the UI tests' stand-in for the Rust commands.
+      - run: npm run check:dist
+      # UI tests (keyboard only, 1366 x 768 layout, offline) in Chromium with the commands
+      # replaced by a synthetic stand-in. See docs/dev/testing.md.
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:ui
 
   rust-core:
     name: Rust core (format, clippy, tests)
