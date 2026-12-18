@@ -66,6 +66,27 @@ pub enum CoreError {
     /// The operating system could not produce random numbers.
     #[error("The app could not create a secure random value. Try again.")]
     RandomUnavailable,
+
+    /// A license, or a key for checking one, could not be read.
+    #[error("The license is not valid: {reason}.")]
+    LicenseInvalid {
+        /// What is wrong, in plain language.
+        reason: &'static str,
+    },
+
+    /// The license's signature does not match the key it is checked
+    /// against: it was changed, or signed with another key.
+    #[error("The license is not valid: its signature does not match.")]
+    LicenseSignatureInvalid,
+
+    /// The license's last valid day has passed.
+    #[error("The license has expired.")]
+    LicenseExpired,
+
+    /// The license is not a development license. Before commercial
+    /// licensing is built (Milestone 9), no other kind is accepted.
+    #[error("This kind of license is not accepted by this version of the app.")]
+    LicenseKindNotAccepted,
 }
 
 /// Shorthand for results from business rules.

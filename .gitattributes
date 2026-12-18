@@ -1,3 +1,6 @@
 # Keep line endings identical on every computer: migration checksums and
 # the schema snapshot are computed from these files.
 *.sql text eol=lf
+
+# Development licenses are signed byte for byte; keep LF endings everywhere.
+*.license text eol=lf

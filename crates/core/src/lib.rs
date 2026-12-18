@@ -9,12 +9,14 @@
 //! shared error type and the Philippine time helpers. M1-05 adds password
 //! hashing, lockout and session rules ([`auth`]); M1-06 adds the four roles
 //! and the permission matrix ([`permissions`]). M1-07 adds the feature
-//! registry and entitlements ([`features`]).
+//! registry and entitlements ([`features`]) and development licenses
+//! ([`license`]).
 
 pub mod auth;
 pub mod dates;
 pub mod error;
 pub mod features;
+pub mod license;
 pub mod money;
 pub mod permissions;
 
