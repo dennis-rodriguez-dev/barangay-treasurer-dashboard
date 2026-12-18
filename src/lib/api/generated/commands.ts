@@ -87,6 +87,16 @@ name: string,
  */
 switchable: boolean, };
 
+export type MenuEntry = { 
+/**
+ * The page's route key, for example `dashboard`.
+ */
+key: string, 
+/**
+ * The label shown in the sidebar.
+ */
+label: string, };
+
 export type SessionInfo = { 
 /**
  * Who is signed in.
@@ -112,7 +122,16 @@ mustChangePassword: boolean,
 /**
  * Minutes of inactivity before the auto-lock.
  */
-autoLockMinutes: number, };
+autoLockMinutes: number, 
+/**
+ * The barangay's name for the header, or `null` until the barangay
+ * profile is set up.
+ */
+barangayName: string | null, 
+/**
+ * The pages this user may open, in sidebar order.
+ */
+menu: Array<MenuEntry>, };
 
 export type CommandErrorKind = "databaseUnavailable" | "notSignedIn" | "sessionEnded" | "passwordChangeRequired" | "featureUnavailable" | "permissionDenied" | "readOnly" | "failed";
 

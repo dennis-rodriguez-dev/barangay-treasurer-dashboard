@@ -1,0 +1,112 @@
+import { test as base, expect, type Page } from '@playwright/test';
+
+/** Synthetic accounts known to the stand-in (src/test-support/mock-commands.ts). */
+export const ADMIN = { username: 'admin', password: 'synthetic-admin-pass' };
+export const TREASURER = { username: 'treasurer', password: 'synthetic-treasurer-pass' };
+export const ENCODER = { username: 'encoder', password: 'synthetic-encoder-pass' };
+export const RECOVERY_CODE = 'abcde fghjk-mnpqr stvwx';
+
+/** Every password the tests type, which must never reach the console or the address. */
+const SECRETS = [ADMIN.password, TREASURER.password, ENCODER.password, 'new-synthetic-phrase-42'];
+
+export interface MockConfig {
+  databaseHealth?: 'ready' | 'error';
+  auditBroken?: boolean;
+  devProfile?: string | null;
+  barangayName?: string | null;
+  galleryInMenu?: boolean;
+  autoLockMinutes?: number;
+}
+
+interface Fixtures {
+  /** Opens the app with the stand-in configured. */
+  openApp: (config?: MockConfig) => Promise<void>;
+}
+
+/**
+ * The test with automatic checks after every test: no request left the app (offline), and no
+ * typed password appeared in the console or the address bar.
+ */
+export const test = base.extend<Fixtures>({
+  openApp: async ({ page }, use) => {
+    const outside: string[] = [];
+    const consoleText: string[] = [];
+    page.on('request', (request) => {
+      const url = new URL(request.url());
+      if (!['localhost', '127.0.0.1'].includes(url.hostname) && url.protocol !== 'data:') {
+        outside.push(request.url());
+      }
+    });
+    page.on('console', (message) => consoleText.push(message.text()));
+
+    await use(async (config = {}) => {
+      await page.addInitScript((value) => {
+        (window as unknown as { __btdMockConfig: unknown }).__btdMockConfig = value;
+      }, config);
+      await page.goto('/');
+    });
+
+    expect(outside, 'requests outside the app').toEqual([]);
+    const seen = [...consoleText, page.url()].join('\n');
+    for (const secret of SECRETS) {
+      expect(seen.includes(secret), 'a password appeared in the console or the address').toBe(
+        false,
+      );
+    }
+  },
+});
+
+export { expect };
+
+/** Logs in through the Login screen with the mouse-free path: type, then Enter. */
+export async function logIn(page: Page, user: { username: string; password: string }) {
+  await field(page, 'Username').fill(user.username);
+  await field(page, 'Password').fill(user.password);
+  await field(page, 'Password').press('Enter');
+}
+
+/** The commands the UI called, in order. */
+export async function calls(page: Page): Promise<string[]> {
+  return page.evaluate(
+    () => (window as unknown as { __btdMock: { calls: string[] } }).__btdMock.calls,
+  );
+}
+
+/** Ends the session as the auto-lock would, without the UI knowing. */
+export async function expireSession(page: Page) {
+  await page.evaluate(() =>
+    (window as unknown as { __btdMock: { expireSession(): void } }).__btdMock.expireSession(),
+  );
+}
+
+/** Fails if the page scrolls sideways or anything sticks out past the right edge. */
+export async function expectFitsWidth(page: Page) {
+  const overflow = await page.evaluate(() => {
+    const root = document.documentElement;
+    const wide = [...document.querySelectorAll<HTMLElement>('body *')]
+      .filter((element) => element.getBoundingClientRect().right > root.clientWidth + 1)
+      .map((element) => element.tagName + (element.className ? `.${element.className}` : ''));
+    return { scroll: root.scrollWidth - root.clientWidth, wide };
+  });
+  expect(overflow.scroll, 'horizontal scrolling').toBeLessThanOrEqual(0);
+  expect(overflow.wide, 'elements past the right edge').toEqual([]);
+}
+
+/** The element that has the keyboard focus, described for assertions. */
+export async function focused(page: Page): Promise<string> {
+  return page.evaluate(() => {
+    const element = document.activeElement as HTMLElement | null;
+    if (!element) return '';
+    const label =
+      element.getAttribute('aria-label') ??
+      (element.id ? document.querySelector(`label[for="${element.id}"]`)?.textContent : null) ??
+      element.textContent ??
+      '';
+    return `${element.tagName.toLowerCase()}:${label.trim()}`;
+  });
+}
+
+/** A text or password field by its exact label (not its Show button). */
+export function field(page: Page, label: string) {
+  return page.getByRole('textbox', { name: label, exact: true });
+}

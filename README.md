@@ -2,7 +2,7 @@
 
 An offline-first Windows desktop application for Philippine barangay treasurers. It records collections, official receipts, deposits, disbursements, budget, bank reconciliation and property, and computes cashbooks, fund balances and standard reports from that single record.
 
-> **Status:** pre-release, in active development. **Current milestone: M1 - Foundation.** Tasks M1-00 (repository hardening), M1-01 (Money type), M1-02 (encrypted database), M1-03 (migrations and baseline schema), M1-04 (audit service), M1-05 (authentication), M1-06 (roles and permissions), M1-07 (feature registry and entitlements) and M1-08 (command layer) are complete, and the development workflow runs the tests on Windows CI as well. Next is M1-09 (UI shell) together with M1-15 (dashboard shell). Not ready for use with real barangay data.
+> **Status:** pre-release, in active development. **Current milestone: M1 - Foundation.** Tasks M1-00 (repository hardening), M1-01 (Money type), M1-02 (encrypted database), M1-03 (migrations and baseline schema), M1-04 (audit service), M1-05 (authentication), M1-06 (roles and permissions), M1-07 (feature registry and entitlements) and M1-08 (command layer) are complete, and the development workflow runs the tests on Windows CI as well. M1-09 (UI shell and component kit) is in progress in two pull requests: part 1, the app shell with the Login, Lock, Forgot password and Change password screens, is done; part 2, the rest of the component kit, is next. M1-15 (dashboard shell) comes after M1-09. Not ready for use with real barangay data.
 
 ## Project overview
 
@@ -35,7 +35,7 @@ Anything else is a **Future Paid Customization** and is not built in 1.0.
 | Build tool | Vite |
 | Database | SQLite with SQLCipher encryption (bundled through `rusqlite`), key in Windows Credential Manager |
 | Package manager | npm |
-| Quality tooling | rustfmt, clippy, ESLint, Prettier, svelte-check, GitHub Actions CI on Linux and Windows |
+| Quality tooling | rustfmt, clippy, ESLint, Prettier, svelte-check, Playwright UI tests, GitHub Actions CI on Linux and Windows |
 
 ## Development setup
 
@@ -58,6 +58,7 @@ git clone https://github.com/dennis-rodriguez-dev/barangay-treasurer-dashboard.g
 cd barangay-treasurer-dashboard
 npm install
 rustup toolchain install   # installs the pinned Rust version
+npx playwright install chromium   # browser for the UI tests only
 ```
 
 ### Running locally
@@ -67,6 +68,7 @@ npx tauri dev      # desktop app with hot reload
 npm run dev        # web UI only, in a browser
 npm run check      # TypeScript and Svelte checks
 npm run lint       # ESLint
+npm run test:ui    # UI tests (Playwright): keyboard only, 1366 x 768 layout
 npm run format     # Prettier (UI code)
 cargo test -p treasurer-core -p treasurer-storage   # Rust business crates
 npm run verify     # everything CI's Linux jobs run, before opening a pull request
@@ -99,6 +101,7 @@ npx tauri build    # Windows installer (unsigned during MVP development)
 | `docs/` | Project documentation (see the index below) |
 | `public/` | Static assets served with the UI |
 | `.github/workflows/` | Continuous integration: Linux and Windows tests (`ci.yml`), Windows app smoke test (`windows-app.yml`) |
+| `tests/ui/` | Playwright UI tests (keyboard only, 1366 × 768 layout, sign-in screens) against a synthetic stand-in for the commands in `src/test-support/` |
 | `scripts/` | `windows-check.ps1` for manual Windows checks; `ci/` scripts used only by CI |
 | `CLAUDE.md`, `.claude/skills/` | Project instructions and workflow skills for Claude (planning, implementing, reviewing, Windows verification, documentation) |
 | `Cargo.toml`, `rust-toolchain.toml` | Rust workspace definition and pinned toolchain |
@@ -116,6 +119,7 @@ npx tauri build    # Windows installer (unsigned during MVP development)
 - **Posted records are immutable.** Corrections are made by cancellation or reversal, so the audit trail stays complete.
 - **One codebase for every customer.** Differences between barangays are handled by configuration, license entitlements, feature flags and user roles, never by per-client branches or forks.
 - **Workspace layout.** Business logic lives in a Cargo workspace under `crates/` (`core` and `storage` now; `reports` and `licensing` later). These crates compile and test on any platform without the UI, so CI is fast. CI also runs them on Windows, together with the Credential Manager tests and a smoke test of the app ([decision 0005](docs/dev/decisions/0005-testing-workflow-and-dev-profile.md)).
+- **The UI decides nothing.** The sidebar menu comes from Rust with the session (each page names its feature and permission), the screen locks itself when Rust says the session ended, and only real keyboard or mouse input postpones the auto-lock. See [decision 0008](docs/dev/decisions/0008-ui-shell-menu-and-activity.md).
 - **Locked-down web view.** A strict Content Security Policy and minimal Tauri capabilities: the UI can only reach the Rust core through the app's own commands.
 
 ## Roadmap
@@ -180,7 +184,7 @@ This README is the first document a new developer reads. Update it in the same b
 | Folder | Contents |
 | --- | --- |
 | [docs/dev/](docs/dev/) | Setup guide, testing and verification, development standards, solo development policy, project identity, open business-rule questions |
-| [docs/dev/decisions/](docs/dev/decisions/) | Decision records for rules that must not change silently: money in whole centavos ([0001](docs/dev/decisions/0001-money-in-whole-centavos.md)), database encryption and key storage ([0002](docs/dev/decisions/0002-database-encryption-key.md)), migrations and safety copies ([0003](docs/dev/decisions/0003-migrations-and-safety-copies.md)), audit log hash chain ([0004](docs/dev/decisions/0004-audit-log-hash-chain.md)), testing workflow and disposable development profile ([0005](docs/dev/decisions/0005-testing-workflow-and-dev-profile.md)), authentication, sessions and roles ([0006](docs/dev/decisions/0006-authentication-sessions-and-roles.md)), feature registry, development licenses and the command guard ([0007](docs/dev/decisions/0007-feature-registry-entitlements-and-command-guard.md)) |
+| [docs/dev/decisions/](docs/dev/decisions/) | Decision records for rules that must not change silently: money in whole centavos ([0001](docs/dev/decisions/0001-money-in-whole-centavos.md)), database encryption and key storage ([0002](docs/dev/decisions/0002-database-encryption-key.md)), migrations and safety copies ([0003](docs/dev/decisions/0003-migrations-and-safety-copies.md)), audit log hash chain ([0004](docs/dev/decisions/0004-audit-log-hash-chain.md)), testing workflow and disposable development profile ([0005](docs/dev/decisions/0005-testing-workflow-and-dev-profile.md)), authentication, sessions and roles ([0006](docs/dev/decisions/0006-authentication-sessions-and-roles.md)), feature registry, development licenses and the command guard ([0007](docs/dev/decisions/0007-feature-registry-entitlements-and-command-guard.md)), app shell menu, session screens and activity ([0008](docs/dev/decisions/0008-ui-shell-menu-and-activity.md)) |
 | [docs/milestones/](docs/milestones/) | Task plans per milestone |
 | [docs/deferred-commercial-release/](docs/deferred-commercial-release/) | Commercial procedures deferred until release |
 

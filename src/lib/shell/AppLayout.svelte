@@ -1,0 +1,93 @@
+<script lang="ts">
+  import { tick } from 'svelte';
+  import { ACCOUNT_PAGES, router } from '../router.svelte';
+  import ChangePasswordPage from '../screens/ChangePasswordPage.svelte';
+  import DashboardPage from '../screens/DashboardPage.svelte';
+  import NotAvailablePage from '../screens/NotAvailablePage.svelte';
+  import { session } from '../session.svelte';
+  import Header from './Header.svelte';
+  import Sidebar from './Sidebar.svelte';
+  import StatusBanners from './StatusBanners.svelte';
+
+  const menu = $derived(session.info?.menu ?? []);
+  const allowed = $derived([...menu.map((entry) => entry.key), ...ACCOUNT_PAGES] as string[]);
+  /** The page to show: the address if allowed, the first menu page if none. */
+  const page = $derived(router.current === '' ? (menu[0]?.key ?? '') : router.current);
+  let firstRender = true;
+
+  // Move the keyboard focus to the page title when the page changes, so keyboard and
+  // screen-reader users start at the new content.
+  $effect(() => {
+    void page;
+    if (firstRender) {
+      firstRender = false;
+      return;
+    }
+    void tick().then(() => document.getElementById('page-title')?.focus());
+  });
+</script>
+
+<div class="layout">
+  <a
+    class="skip-link"
+    href="#main-content"
+    onclick={(event) => {
+      event.preventDefault();
+      document.getElementById('main-content')?.focus();
+    }}
+  >
+    Skip to main content
+  </a>
+  <Sidebar {menu} current={page} />
+  <div class="column">
+    <Header />
+    <StatusBanners status={session.database} readOnly={session.info?.readOnly ?? false} />
+    <main id="main-content" class="content" tabindex="-1">
+      {#if !allowed.includes(page)}
+        <NotAvailablePage />
+      {:else if page === 'dashboard'}
+        <DashboardPage />
+      {:else if page === 'change-password'}
+        <ChangePasswordPage />
+      {:else}
+        <NotAvailablePage />
+      {/if}
+    </main>
+  </div>
+</div>
+
+<style>
+  .layout {
+    display: grid;
+    grid-template-columns: 14rem minmax(0, 1fr);
+    height: 100%;
+  }
+  .column {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+  }
+  .content {
+    flex: 1;
+    min-height: 0;
+    padding: 1.5rem 1.75rem;
+    overflow: auto;
+  }
+  .content:focus {
+    outline: none;
+  }
+  .skip-link {
+    position: absolute;
+    top: -3rem;
+    left: 0.5rem;
+    z-index: 10;
+    padding: 0.5rem 0.75rem;
+    background: var(--surface);
+    border: 2px solid var(--accent);
+    border-radius: var(--radius);
+  }
+  .skip-link:focus {
+    top: 0.5rem;
+  }
+</style>

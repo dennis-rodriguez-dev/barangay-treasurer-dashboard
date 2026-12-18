@@ -59,6 +59,14 @@ export function changePassword(request: ChangePasswordRequest): Promise<void> {
   return invoke<void>('change_password', { request });
 }
 
+/**
+ * Records real keyboard or mouse input, postponing the auto-lock. Call it only from user input,
+ * at most once a minute, never from a timer (decision 0008).
+ */
+export function recordActivity(): Promise<void> {
+  return invoke<void>('record_activity');
+}
+
 /** Turns an optional feature on or off (Administrator, `settings.manage`). */
 export function setFeatureEnabled(request: SetFeatureEnabledRequest): Promise<void> {
   return invoke<void>('set_feature_enabled', { request });

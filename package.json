@@ -7,15 +7,18 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "check": "svelte-check --tsconfig ./tsconfig.app.json && tsc -p tsconfig.node.json",
+    "check": "svelte-check --tsconfig ./tsconfig.app.json && tsc -p tsconfig.node.json && tsc -p tests/ui/tsconfig.json",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "verify": "npm run lint && npm run format:check && npm run check && npm run build && cargo fmt --all --check && cargo clippy -p treasurer-core -p treasurer-storage --all-targets -- -D warnings && cargo test -p treasurer-core -p treasurer-storage"
+    "verify": "npm run lint && npm run format:check && npm run check && npm run build && npm run check:dist && npm run test:ui && cargo fmt --all --check && cargo clippy -p treasurer-core -p treasurer-storage --all-targets -- -D warnings && cargo test -p treasurer-core -p treasurer-storage",
+    "test:ui": "playwright test",
+    "check:dist": "node scripts/ci/check-dist.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.1",
     "@sveltejs/vite-plugin-svelte": "^7.3.1",
     "@tauri-apps/cli": "^2.13.0",
     "@tsconfig/svelte": "^5.0.9",
