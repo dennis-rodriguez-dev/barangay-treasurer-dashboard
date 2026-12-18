@@ -2,7 +2,7 @@
 
 An offline-first Windows desktop application for Philippine barangay treasurers. It records collections, official receipts, deposits, disbursements, budget, bank reconciliation and property, and computes cashbooks, fund balances and standard reports from that single record.
 
-> **Status:** pre-release, in active development. **Current milestone: M1 - Foundation.** Tasks M1-00 (repository hardening), M1-01 (Money type), M1-02 (encrypted database), M1-03 (migrations and baseline schema), M1-04 (audit service), M1-05 (authentication), M1-06 (roles and permissions), M1-07 (feature registry and entitlements) and M1-08 (command layer) are complete, and the development workflow runs the tests on Windows CI as well. M1-09 (UI shell and component kit) is in progress in two pull requests: part 1, the app shell with the Login, Lock, Forgot password and Change password screens, is done; part 2, the rest of the component kit, is next. M1-15 (dashboard shell) comes after M1-09. Not ready for use with real barangay data.
+> **Status:** pre-release, in active development. **Current milestone: M1 - Foundation.** Tasks M1-00 (repository hardening), M1-01 (Money type), M1-02 (encrypted database), M1-03 (migrations and baseline schema), M1-04 (audit service), M1-05 (authentication), M1-06 (roles and permissions), M1-07 (feature registry and entitlements), M1-08 (command layer) and M1-09 (UI shell and component kit) are complete, and the development workflow runs the tests on Windows CI as well. Next is M1-15 (dashboard shell). Not ready for use with real barangay data.
 
 ## Project overview
 
