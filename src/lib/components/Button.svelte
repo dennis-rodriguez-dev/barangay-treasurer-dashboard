@@ -11,6 +11,8 @@
     busy?: boolean;
     busyLabel?: string;
     onclick?: (event: MouseEvent) => void;
+    /** Gives this button the focus when its dialog opens (dialogs only). */
+    autofocus?: boolean;
     children: Snippet;
   }
 
@@ -21,11 +23,20 @@
     busy = false,
     busyLabel = 'Please wait…',
     onclick,
+    autofocus = false,
     children,
   }: Props = $props();
 </script>
 
-<button {type} class="button {variant}" disabled={disabled || busy} aria-busy={busy} {onclick}>
+<!-- svelte-ignore a11y_autofocus (used only inside dialogs, where the window moves the focus) -->
+<button
+  {type}
+  class="button {variant}"
+  disabled={disabled || busy}
+  aria-busy={busy}
+  {autofocus}
+  {onclick}
+>
   {#if busy}{busyLabel}{:else}{@render children()}{/if}
 </button>
 
