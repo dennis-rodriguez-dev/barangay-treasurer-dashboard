@@ -9,7 +9,7 @@
 //! hash-chained audit entry in the same transaction ([`audit`],
 //! [`Database::write`]). It keeps user accounts ([`users`]), logins
 //! and sessions ([`auth`]), and checks the stored copy of the role matrix
-//! ([`roles`]).
+//! ([`roles`]). It keeps the local feature switches ([`features`]).
 //! Business rules stay in `treasurer-core`.
 //!
 //! The rules that protect existing records are recorded in
@@ -22,6 +22,7 @@ pub mod auth;
 pub mod database;
 pub mod dev_profile;
 pub mod error;
+pub mod features;
 pub mod integrity;
 pub mod key;
 pub mod migrations;
