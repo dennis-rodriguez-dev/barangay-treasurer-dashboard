@@ -1,92 +1,35 @@
-<script>
-  import svelteLogo from './assets/svelte.svg';
-  import viteLogo from './assets/vite.svg';
-  import heroImg from './assets/hero.png';
-  import Counter from './lib/Counter.svelte';
-  import DatabaseStatus from './lib/DatabaseStatus.svelte';
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import ChangePasswordScreen from './lib/screens/ChangePasswordScreen.svelte';
+  import DatabaseErrorScreen from './lib/screens/DatabaseErrorScreen.svelte';
+  import ForgotPasswordScreen from './lib/screens/ForgotPasswordScreen.svelte';
+  import LockScreen from './lib/screens/LockScreen.svelte';
+  import LoginScreen from './lib/screens/LoginScreen.svelte';
+  import AppLayout from './lib/shell/AppLayout.svelte';
+  import StatusBanners from './lib/shell/StatusBanners.svelte';
+  import { session } from './lib/session.svelte';
+
+  onMount(() => {
+    void session.start();
+  });
 </script>
 
-<DatabaseStatus />
+{#if session.phase !== 'shell' && session.phase !== 'starting'}
+  <StatusBanners status={session.database} />
+{/if}
 
-<section id="center">
-  <div class="hero">
-    <img src={heroImg} class="base" width="170" height="179" alt="" />
-    <img src={svelteLogo} class="framework" alt="Svelte logo" />
-    <img src={viteLogo} class="vite" alt="Vite logo" />
-  </div>
-  <div>
-    <h1>Get started</h1>
-    <p>Edit <code>src/App.svelte</code> and save to test <code>HMR</code></p>
-  </div>
-  <Counter />
-</section>
-
-<div class="ticks"></div>
-
-<section id="next-steps">
-  <div id="docs">
-    <svg class="icon" role="presentation" aria-hidden="true">
-      <use href="/icons.svg#documentation-icon"></use>
-    </svg>
-    <h2>Documentation</h2>
-    <p>Your questions, answered</p>
-    <ul>
-      <li>
-        <a href="https://vite.dev/" target="_blank" rel="noreferrer">
-          <img class="logo" src={viteLogo} alt="" />
-          Explore Vite
-        </a>
-      </li>
-      <li>
-        <a href="https://svelte.dev/" target="_blank" rel="noreferrer">
-          <img class="button-icon" src={svelteLogo} alt="" />
-          Learn more
-        </a>
-      </li>
-    </ul>
-  </div>
-  <div id="social">
-    <svg class="icon" role="presentation" aria-hidden="true">
-      <use href="/icons.svg#social-icon"></use>
-    </svg>
-    <h2>Connect with us</h2>
-    <p>Join the Vite community</p>
-    <ul>
-      <li>
-        <a href="https://github.com/vitejs/vite" target="_blank" rel="noreferrer">
-          <svg class="button-icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#github-icon"></use>
-          </svg>
-          GitHub
-        </a>
-      </li>
-      <li>
-        <a href="https://chat.vite.dev/" target="_blank" rel="noreferrer">
-          <svg class="button-icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#discord-icon"></use>
-          </svg>
-          Discord
-        </a>
-      </li>
-      <li>
-        <a href="https://x.com/vite_js" target="_blank" rel="noreferrer">
-          <svg class="button-icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#x-icon"></use>
-          </svg>
-          X.com
-        </a>
-      </li>
-      <li>
-        <a href="https://bsky.app/profile/vite.dev" target="_blank" rel="noreferrer">
-          <svg class="button-icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#bluesky-icon"></use>
-          </svg>
-          Bluesky
-        </a>
-      </li>
-    </ul>
-  </div>
-</section>
-
-<div class="ticks"></div>
-<section id="spacer"></section>
+{#if session.phase === 'starting'}
+  <main class="auth-page"><p role="status">Opening the database…</p></main>
+{:else if session.phase === 'databaseError'}
+  <DatabaseErrorScreen />
+{:else if session.phase === 'login'}
+  <LoginScreen />
+{:else if session.phase === 'forgotPassword'}
+  <ForgotPasswordScreen />
+{:else if session.phase === 'locked'}
+  <LockScreen />
+{:else if session.phase === 'changePassword'}
+  <ChangePasswordScreen />
+{:else if session.phase === 'shell'}
+  <AppLayout />
+{/if}

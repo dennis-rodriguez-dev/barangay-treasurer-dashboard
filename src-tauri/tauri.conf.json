@@ -14,8 +14,11 @@
       {
         "title": "Barangay Treasurer Dashboard",
         "width": 1280,
-        "height": 720,
+        "height": 680,
         "resizable": true,
+        "maximized": true,
+        "minimizable": true,
+        "maximizable": true,
         "fullscreen": false,
         "minWidth": 1024,
         "minHeight": 600,
