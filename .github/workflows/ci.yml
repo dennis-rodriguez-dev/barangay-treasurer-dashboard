@@ -79,6 +79,23 @@ jobs:
           cargo test -p treasurer-storage --test migrations leave_a_demo -- --ignored --exact --nocapture
           $env:M1_04_DEMO_DIR = Join-Path $env:RUNNER_TEMP 'btd-m1-04-demo'
           cargo test -p treasurer-storage --test audit_log leave_a_demo -- --ignored --exact --nocapture
+      - name: Synthetic accounts tool for manual checks (disposable profile, removed after)
+        run: |
+          $name = 'ci-accounts'
+          $target = "ph.dennisrodriguez.barangaytreasurer/dev-profile-$name"
+          $folder = Join-Path ([IO.Path]::GetTempPath()) "btd-dev-profiles\$name"
+          try {
+            cargo run -q -p treasurer-storage --example dev_profile_accounts -- $name
+            if ($LASTEXITCODE -ne 0) { throw 'The accounts tool failed on a new profile.' }
+            if (-not (Test-Path (Join-Path $folder 'treasurer.db'))) { throw 'No profile database.' }
+            cargo run -q -p treasurer-storage --example dev_profile_accounts -- $name
+            if ($LASTEXITCODE -eq 0) { throw 'The accounts tool ran twice on the same profile.' }
+            $global:LASTEXITCODE = 0
+          }
+          finally {
+            cmdkey /delete:$target | Out-Null
+            if (Test-Path $folder) { Remove-Item -Recurse -Force $folder }
+          }
 
   windows-build:
     name: Windows installer (tags and manual runs only)

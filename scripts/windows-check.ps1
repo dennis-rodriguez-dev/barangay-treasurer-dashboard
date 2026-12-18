@@ -24,11 +24,16 @@
 #                        digits and hyphens, up to 32 characters.
 #   -Keep                Keep the throwaway database and key for another run.
 #   -NoApp               Skip starting the app (only fingerprints and cleanup).
+#   -WithAccounts        Before starting the app, create synthetic accounts
+#                        (admin, treasurer, encoder, viewer) in the profile and
+#                        print their random passwords and the Administrator's
+#                        recovery code. Disposable profile only.
 
 param(
     [string] $ProfileName = 'check',
     [switch] $Keep,
-    [switch] $NoApp
+    [switch] $NoApp,
+    [switch] $WithAccounts
 )
 
 $ErrorActionPreference = 'Stop'
@@ -80,6 +85,17 @@ Write-Host "Real key present: $keyBefore"
 if (-not $Keep) {
     # Start from an empty profile, so the check sees a genuine first run.
     Remove-Profile
+}
+
+if ($WithAccounts -and -not $NoApp) {
+    Write-Host ''
+    Write-Host "== Step 2a: create synthetic accounts in the disposable profile '$ProfileName'" -ForegroundColor Cyan
+    cargo run -q -p treasurer-storage --example dev_profile_accounts -- $ProfileName
+    Check ($LASTEXITCODE -eq 0) 'Synthetic accounts created in the disposable profile'
+    if ($LASTEXITCODE -ne 0) {
+        throw 'The synthetic accounts could not be created. If the profile was kept with -Keep, run again without it.'
+    }
+    Write-Host 'Keep this window open: you need the passwords and the recovery code above.' -ForegroundColor Yellow
 }
 
 if (-not $NoApp) {
