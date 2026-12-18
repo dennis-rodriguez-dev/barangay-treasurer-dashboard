@@ -32,9 +32,10 @@ git clone https://github.com/dennis-rodriguez-dev/barangay-treasurer-dashboard.g
 cd barangay-treasurer-dashboard
 npm install
 rustup toolchain install
+npx playwright install chromium
 ```
 
-`rustup toolchain install` reads `rust-toolchain.toml` and installs the pinned Rust version with rustfmt and clippy. It needs internet once.
+`rustup toolchain install` reads `rust-toolchain.toml` and installs the pinned Rust version with rustfmt and clippy. `npx playwright install chromium` downloads the browser the UI tests use (part of `npm run verify`); it is a test tool only and is never part of the app. Both need internet once.
 
 ## Everyday commands
 
@@ -48,12 +49,14 @@ rustup toolchain install
 | Build the web UI only | `npm run build` |
 | Build the Windows installer | `npx tauri build` |
 | Everything CI's Linux jobs run, in one command | `npm run verify` |
+| UI tests (Playwright, keyboard and 1366 × 768 layout, commands replaced by a synthetic stand-in) | `npm run test:ui` |
 | Rust business-crate tests | `cargo test -p treasurer-core -p treasurer-storage` |
 | Windows Credential Manager tests (disposable test credentials; never touches the real key; CI runs these on every PR) | `cargo test -p treasurer-storage --test windows_credential_manager -- --ignored --test-threads=1` |
 | Measure database open time (release build) | `cargo test -p treasurer-storage --release --test encrypted_database -- --ignored --nocapture` |
 | Rust format | `cargo fmt --all` |
 | Rust lint | `cargo clippy -p treasurer-core -p treasurer-storage --all-targets -- -D warnings` |
 | Manual Windows check in a disposable profile (fingerprints your real database and key, then confirms they are unchanged) | `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\windows-check.ps1` |
+| The same, with synthetic accounts (one per role) to log in with | `... windows-check.ps1 -WithAccounts` |
 | Run the app with a throwaway database and key (debug builds only) | `$env:BTD_DEV_PROFILE = "check"; npx tauri dev` |
 
 The installer produced by `npx tauri build` is unsigned during MVP development. Windows SmartScreen may warn on first run; choose "More info" then "Run anyway" on your own PC only. See [../deferred-commercial-release/code-signing.md](../deferred-commercial-release/code-signing.md).

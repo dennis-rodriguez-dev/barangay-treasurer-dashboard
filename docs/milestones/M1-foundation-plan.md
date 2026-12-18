@@ -49,13 +49,15 @@ Total: about 41 working days (roughly 8 weeks full-time). Part-time work stretch
 
 ## Pull request groups (from M1-05)
 
-The remaining 12 tasks are delivered in 8 pull requests. Every task keeps its own commits (task ID first), its deliverables and its "Done when" criteria above, copied into the pull request checklist. No requirement, test or security check is dropped. Automated tests run on Linux and Windows CI ([testing.md](../dev/testing.md)); the last column lists the only manual checks.
+The remaining 12 tasks are delivered in 10 pull requests (PR 3 split into 3a to 3c on 2026-12-18). Every task keeps its own commits (task ID first), its deliverables and its "Done when" criteria above, copied into the pull request checklist. No requirement, test or security check is dropped. Automated tests run on Linux and Windows CI ([testing.md](../dev/testing.md)); the last column lists the only manual checks.
 
 | PR | Tasks | Why grouping is low-risk | Manual Windows check |
 | --- | --- | --- | --- |
 | 1 | M1-05 Authentication + M1-06 Roles and permissions | Roles are a small fixed matrix in Rust, fully covered by the every-permission-by-every-role test; authentication needs the role on each user ("at least one active Administrator"). No UI | Argon2id timing on your PC (one command) |
 | 2 | M1-07 Feature registry + M1-08 Command layer | The guard (session, then feature, then permission) can only be tested with both. Pure Rust; every rule is a CI test, including calls that bypass the UI | None |
-| 3 | M1-09 UI shell and component kit + M1-15 Dashboard shell | The empty dashboard is the shell's landing page (no data). UI only; the rules are already in Rust | Session 1: login, lock, keyboard-only, 1366 × 768, offline |
+| 3a | M1-09 part 1: app shell, routing, Login, Lock, Forgot password and Change password screens | Revised 2026-12-18 (owner's approval of the M1-09 plan): M1-09 alone was estimated at about 1,900 lines, so it is split along its deliverables, and M1-15 gets its own pull request. The menu and the activity rule are in Rust ([decision 0008](../dev/decisions/0008-ui-shell-menu-and-activity.md)); keyboard-only use and the 1366 × 768 layout are UI tests in CI | Session 1: login, lock, forced and forgotten password with printing, keyboard-only, 1366 × 768, offline |
+| 3b | M1-09 part 2: the rest of the component kit (peso field, date field, table, dialog, confirm-post pattern) | Components only, shown on a debug-only gallery page; keyboard use is covered by UI tests | None (seen in session 2) |
+| 3c | M1-15 Dashboard shell | The empty dashboard is the shell's landing page (no data) | None expected |
 | 4 | M1-10 Settings, fiscal years and periods | Kept alone: the period model is frozen at the exit gate and deserves a focused review | In session 2 |
 | 5 | M1-11 Funds + M1-12 Chart of accounts | Same pattern: master-data list and form, audited writes, deactivate-only, a bundled template or seed. No security mechanism changes | In session 2 |
 | 6 | M1-13 Users, audit log viewer, About | Kept alone: password reset and role-based menus are security-sensitive | Session 2: all screens from PRs 4 to 6, each role's menus |

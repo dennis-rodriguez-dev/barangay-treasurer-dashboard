@@ -17,10 +17,13 @@ Once the Windows CI jobs are green, nobody is asked to re-run on their PC a test
 | Check | Where | When |
 | --- | --- | --- |
 | ESLint, Prettier, svelte-check / tsc, Vite build | Linux (`ci.yml`, UI job) | Every PR and push to `main` |
+| The app build holds no UI test code (`npm run check:dist`) | Linux (`ci.yml`, UI job) | Every PR and push to `main` |
+| **UI tests** (Playwright, Chromium at 1366 × 690): keyboard-only use, layout fit at 1366 × 768 and 1024 × 600, the sign-in screens, the auto-lock, the menu from Rust, activity at most once a minute; after every test, no request left the app and no typed password reached the console or the address | Linux (`ci.yml`, UI job) | Every PR and push to `main` |
 | `cargo fmt`, `cargo clippy -D warnings`, all core and storage tests | Linux (`ci.yml`, Rust core job) | Every PR and push to `main` |
 | `cargo clippy` and all core and storage tests **on Windows** (SQLCipher and OpenSSL built with Strawberry Perl, Windows file behaviour, CRLF checkout) | Windows (`ci.yml`, Windows tests job) | After the Linux jobs pass |
 | Windows Credential Manager tests with disposable credentials, and a check that none are left behind | Windows (`ci.yml`, Windows tests job) | After the Linux jobs pass |
 | M1-03 safety copy demo and M1-04 tamper demo (temporary folders, throwaway key) | Windows (`ci.yml`, Windows tests job) | After the Linux jobs pass |
+| Synthetic accounts tool on a throwaway profile, refused on a second run, then removed | Windows (`ci.yml`, Windows tests job) | After the Linux jobs pass |
 | Tauri shell clippy (debug and release) on Windows | Windows (`windows-app.yml`) | Every PR and push to `main`, except documentation-only changes |
 | **App smoke test**: release build starts with its network blocked, creates an encrypted database and key in the normal place, reopens it, and ignores `BTD_DEV_PROFILE`; debug build with a profile leaves the real database unchanged; an invalid profile opens nothing | Windows (`windows-app.yml`, [`scripts/ci/windows-smoke.ps1`](../../scripts/ci/windows-smoke.ps1)) | Same as above |
 | Windows installer build (unsigned) | Windows (`ci.yml`) | Release tags and manual runs |
@@ -33,13 +36,15 @@ npm run verify
 
 The command guard tests run every rule twice, with the default entitlements and with every feature on (including the debug-only test feature), inside the same jobs. A Rust test also fails if `src/lib/api/generated/commands.ts` is out of date with the Rust command types ([decision 0007](decisions/0007-feature-registry-entitlements-and-command-guard.md)).
 
+The UI tests (`tests/ui/`) run the Svelte UI in a browser with the commands replaced by a synthetic stand-in (`src/test-support/mock-commands.ts`, loaded only by `vite --mode e2e`), so they check the screens, not the rules; the rules are tested in Rust ([decision 0008](decisions/0008-ui-shell-menu-and-activity.md)). They need the Playwright browser once: `npx playwright install chromium`.
+
 New tests for each milestone task go into the same suites (unit tests in `crates/*/src`, integration tests in `crates/*/tests`) and run in both the Linux and Windows jobs automatically. Tests that need Windows are marked `#[cfg(windows)]`; tests that touch Credential Manager use disposable credentials and are `#[ignore]`d so they run only in the Windows job (with `--ignored --test-threads=1`) or by hand.
 
 ## What still needs the developer
 
 | What | Why CI cannot do it |
 | --- | --- |
-| Screens: wording, layout at 1366 × 768, keyboard-only navigation | Needs a person looking at the window |
+| Screens in the real window: wording, look at 1366 × 768, keyboard-only use, printing | The UI tests use Chromium and a stand-in for the commands, not WebView2 and the real app; a person checks the real window once per screen group |
 | Performance: database open time, Argon2id time (about 0.5 s; `cargo run --release -p treasurer-core --example argon2_timing`, which opens no database and reads no key), cold start, memory | Must be measured on the developer's hardware, not a CI server |
 | Installer: install, start from the Start menu, uninstall, SmartScreen | Needs a real desktop session |
 | Setup wizard with a non-technical tester (M1-14) | Needs a person |
@@ -65,6 +70,8 @@ The script:
 4. removes the throwaway database and key (add `-Keep` to keep them), and prints a PASS / FAIL summary to paste into the pull request.
 
 It never reads, changes or deletes the real database or key. A pull request that needs extra steps lists them with their expected results.
+
+Add `-WithAccounts` to log in before the setup wizard exists: before starting the app, the script creates one synthetic account per role (`admin`, `treasurer`, `encoder`, `viewer`) in the disposable profile and prints their random passwords and the Administrator's recovery code. The treasurer, encoder and viewer must change their password at first login. The tool is `cargo run -p treasurer-storage --example dev_profile_accounts -- <profile>`; it accepts only a profile name and refuses a profile that already has an Administrator ([decision 0008](decisions/0008-ui-shell-menu-and-activity.md)).
 
 ## Disposable development profile
 
