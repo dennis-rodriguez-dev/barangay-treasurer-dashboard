@@ -40,6 +40,11 @@ export interface DatabaseStatus {
   audit: AuditSummary;
   /** Disposable development profile in use (debug builds only), or null for the real database. */
   devProfile: string | null;
+  /**
+   * Plain-language warning if the stored copy of the role permission matrix differs from the one
+   * built into the app, or null. Decisions always use the built-in matrix.
+   */
+  roleMatrixProblem: string | null;
 }
 
 /** Asks the Rust core how opening the database went. */
