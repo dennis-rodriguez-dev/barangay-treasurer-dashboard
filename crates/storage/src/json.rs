@@ -29,8 +29,15 @@ impl JsonObject {
         }
     }
 
-    /// Adds a field whose value is already JSON (`null`, or an object built
-    /// with this writer).
+    /// Adds a whole-number field.
+    pub(crate) fn number(mut self, name: &str, value: i64) -> Self {
+        let value = value.to_string();
+        self.push(name, &value);
+        self
+    }
+
+    /// Adds a field whose value is already JSON (an array or object built
+    /// with this writer, or `null`).
     pub(crate) fn raw(mut self, name: &str, json: &str) -> Self {
         self.push(name, json);
         self
@@ -49,6 +56,11 @@ impl JsonObject {
         self.text.push(':');
         self.text.push_str(value);
     }
+}
+
+/// A JSON array of values that are already JSON.
+pub(crate) fn array(items: &[String]) -> String {
+    format!("[{}]", items.join(","))
 }
 
 /// A JSON string with every special character escaped.
@@ -80,13 +92,15 @@ mod tests {
     fn objects_are_valid_json_with_escapes() {
         let json = JsonObject::new()
             .string("name", "Barangay \"Sample\" \\ Ñ\n\u{1}")
+            .number("year", 2027)
             .optional_string("before", None)
-            .raw("inner", &JsonObject::new().string("a", "b").finish())
+            .raw("list", &array(&["1".into(), "{}".into()]))
             .finish();
         let value: serde_json::Value = serde_json::from_str(&json).unwrap();
         assert_eq!(value["name"], "Barangay \"Sample\" \\ Ñ\n\u{1}");
+        assert_eq!(value["year"], 2027);
         assert!(value["before"].is_null());
-        assert_eq!(value["inner"]["a"], "b");
+        assert_eq!(value["list"][0], 1);
         assert_eq!(JsonObject::new().finish(), "{}");
     }
 }
