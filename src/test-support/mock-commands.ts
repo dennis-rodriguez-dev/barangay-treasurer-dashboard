@@ -159,6 +159,7 @@ function sessionInfo(user: MockUser): SessionInfo {
     autoLockMinutes: config.autoLockMinutes ?? 10,
     barangayName: config.barangayName === undefined ? null : config.barangayName,
     menu,
+    textSize: 'normal',
   };
 }
 

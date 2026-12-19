@@ -12,19 +12,33 @@ pub mod types;
 
 use rusqlite::{Connection, OptionalExtension};
 use treasurer_core::auth::Moment;
+use treasurer_core::auth::{
+    LOCKOUT_MINUTES, MAX_AUTO_LOCK_MINUTES, MAX_FAILED_ATTEMPTS, MIN_AUTO_LOCK_MINUTES,
+};
+use treasurer_core::periods::{last_creatable_year, month_name};
+use treasurer_core::settings::number_preview;
 use treasurer_core::{
-    Entitlements, Feature, format_iso_date, format_long_date, menu_for, ph_date_of, widgets_for,
+    BarangayDetails, Entitlements, FIRST_FISCAL_YEAR, Feature, SettingKey, Signatories,
+    format_iso_date, format_long_date, menu_for, ph_date_of, widgets_for,
 };
 
 pub use guard::{Access, CommandContext, CommandSpec, Guarded, PublicAccess};
 pub use types::{
-    ChangePasswordRequest, CommandError, CommandErrorKind, DashboardInfo, FeatureSummary,
-    LoginRequest, MenuEntry, RecoveryResetRequest, RecoveryResetResponse, Secret, SessionInfo,
-    SetFeatureEnabledRequest, UserSummary, WidgetEntry,
+    BarangayProfileInfo, ChangePasswordRequest, CommandError, CommandErrorKind,
+    CreateFiscalYearRequest, DashboardInfo, FeatureSummary, FiscalYearInfo, FiscalYearsInfo,
+    LoginRequest, MenuEntry, NumberPatternInfo, PeriodInfo, RecoveryResetRequest,
+    RecoveryResetResponse, SaveBarangayProfileRequest, SaveDisplayRequest, SaveNumberingRequest,
+    SaveSecuritySettingsRequest, SaveSignatoriesRequest, Secret, SecuritySettingsInfo, SessionInfo,
+    SetFeatureEnabledRequest, SettingsInfo, SignatoriesInfo, UserSummary, WidgetEntry,
 };
 
 use crate::auth::{EndReason, Session};
 use crate::features::load_entitlements;
+use crate::fiscal_years::{
+    FiscalYear, create_fiscal_year as create_year, list_fiscal_years as list_years,
+};
+use crate::profile::{get_profile, save_barangay_details, save_signatories as save_names};
+use crate::settings::{save_settings, setting_value, setting_values};
 use crate::users::User;
 
 /// `login`: logs in and returns the session. Any open session is replaced.
@@ -175,6 +189,245 @@ pub fn set_feature_enabled(
     })
 }
 
+/// `get_settings`: the Barangay profile, Signatories, Numbering and Display
+/// tabs (`settings.manage`). Reads only; not activity.
+pub fn get_settings(
+    context: &mut CommandContext,
+    now: Moment,
+) -> Result<SettingsInfo, CommandError> {
+    context.run(&table::GET_SETTINGS, now, |guarded| {
+        settings_info(guarded.database.connection())
+    })
+}
+
+/// `save_barangay_profile`: saves the barangay's name and location; the
+/// first save creates the profile. Returns the updated tabs.
+pub fn save_barangay_profile(
+    context: &mut CommandContext,
+    request: SaveBarangayProfileRequest,
+    now: Moment,
+) -> Result<SettingsInfo, CommandError> {
+    context.run(&table::SAVE_BARANGAY_PROFILE, now, |guarded| {
+        let details = BarangayDetails {
+            barangay_name: request.barangay_name,
+            municipality: request.municipality,
+            province: request.province,
+            region: request.region,
+            address: request.address,
+            contact: request.contact,
+        };
+        save_barangay_details(guarded.database, &guarded.actor, &details, now.utc)?;
+        settings_info(guarded.database.connection())
+    })
+}
+
+/// `save_signatories`: saves the two signatories. The profile must exist.
+pub fn save_signatories(
+    context: &mut CommandContext,
+    request: SaveSignatoriesRequest,
+    now: Moment,
+) -> Result<SettingsInfo, CommandError> {
+    context.run(&table::SAVE_SIGNATORIES, now, |guarded| {
+        let names = Signatories {
+            punong_barangay_name: request.punong_barangay_name,
+            treasurer_name: request.treasurer_name,
+        };
+        save_names(guarded.database, &guarded.actor, &names, now.utc)?;
+        settings_info(guarded.database.connection())
+    })
+}
+
+/// `save_numbering`: saves the provisional RCD and DV number patterns.
+pub fn save_numbering(
+    context: &mut CommandContext,
+    request: SaveNumberingRequest,
+    now: Moment,
+) -> Result<SettingsInfo, CommandError> {
+    context.run(&table::SAVE_NUMBERING, now, |guarded| {
+        save_settings(
+            guarded.database,
+            &guarded.actor,
+            &[
+                (SettingKey::RcdNumberPattern, request.rcd_pattern.as_str()),
+                (
+                    SettingKey::RcdSerialDigits,
+                    request.rcd_serial_digits.as_str(),
+                ),
+                (SettingKey::DvNumberPattern, request.dv_pattern.as_str()),
+                (
+                    SettingKey::DvSerialDigits,
+                    request.dv_serial_digits.as_str(),
+                ),
+            ],
+            now.utc,
+        )?;
+        settings_info(guarded.database.connection())
+    })
+}
+
+/// `save_display`: saves the text size.
+pub fn save_display(
+    context: &mut CommandContext,
+    request: SaveDisplayRequest,
+    now: Moment,
+) -> Result<SettingsInfo, CommandError> {
+    context.run(&table::SAVE_DISPLAY, now, |guarded| {
+        save_settings(
+            guarded.database,
+            &guarded.actor,
+            &[(SettingKey::TextSize, request.text_size.as_str())],
+            now.utc,
+        )?;
+        settings_info(guarded.database.connection())
+    })
+}
+
+/// `get_security_settings`: the auto-lock time and the fixed lockout rule.
+pub fn get_security_settings(
+    context: &mut CommandContext,
+    now: Moment,
+) -> Result<SecuritySettingsInfo, CommandError> {
+    context.run(&table::GET_SECURITY_SETTINGS, now, |guarded| {
+        security_info(guarded.database.connection())
+    })
+}
+
+/// `save_security_settings`: saves the auto-lock time. It applies from the
+/// next sign-in; open sessions keep theirs.
+pub fn save_security_settings(
+    context: &mut CommandContext,
+    request: SaveSecuritySettingsRequest,
+    now: Moment,
+) -> Result<SecuritySettingsInfo, CommandError> {
+    context.run(&table::SAVE_SECURITY_SETTINGS, now, |guarded| {
+        save_settings(
+            guarded.database,
+            &guarded.actor,
+            &[(
+                SettingKey::AutoLockMinutes,
+                request.auto_lock_minutes.as_str(),
+            )],
+            now.utc,
+        )?;
+        security_info(guarded.database.connection())
+    })
+}
+
+/// `list_fiscal_years`: every fiscal year with its periods, and the range
+/// of years that can be created (`fiscal_years.manage`). Not activity.
+pub fn list_fiscal_years(
+    context: &mut CommandContext,
+    now: Moment,
+) -> Result<FiscalYearsInfo, CommandError> {
+    context.run(&table::LIST_FISCAL_YEARS, now, |guarded| {
+        fiscal_years_info(guarded.database.connection(), now)
+    })
+}
+
+/// `create_fiscal_year`: creates a year with its 12 open periods and
+/// returns the updated list.
+pub fn create_fiscal_year(
+    context: &mut CommandContext,
+    request: CreateFiscalYearRequest,
+    now: Moment,
+) -> Result<FiscalYearsInfo, CommandError> {
+    context.run(&table::CREATE_FISCAL_YEAR, now, |guarded| {
+        create_year(guarded.database, &guarded.actor, request.year, now.utc)?;
+        fiscal_years_info(guarded.database.connection(), now)
+    })
+}
+
+fn settings_info(connection: &Connection) -> Result<SettingsInfo, CommandError> {
+    let profile = get_profile(connection)?;
+    let values = setting_values(connection)?;
+    let value = |setting: SettingKey| values.get(&setting).cloned().unwrap_or_default();
+    let numbering = |pattern: SettingKey, digits: SettingKey| {
+        let (pattern, digits) = (value(pattern), value(digits));
+        NumberPatternInfo {
+            preview: number_preview(&pattern, &digits),
+            serial_digits: digits.parse().unwrap_or_default(),
+            pattern,
+        }
+    };
+    Ok(SettingsInfo {
+        signatories: SignatoriesInfo {
+            punong_barangay_name: profile
+                .as_ref()
+                .map(|p| p.signatories.punong_barangay_name.clone())
+                .unwrap_or_default(),
+            treasurer_name: profile
+                .as_ref()
+                .map(|p| p.signatories.treasurer_name.clone())
+                .unwrap_or_default(),
+        },
+        profile: profile.map(|p| BarangayProfileInfo {
+            barangay_name: p.details.barangay_name,
+            municipality: p.details.municipality,
+            province: p.details.province,
+            region: p.details.region,
+            address: p.details.address,
+            contact: p.details.contact,
+        }),
+        rcd_numbering: numbering(SettingKey::RcdNumberPattern, SettingKey::RcdSerialDigits),
+        dv_numbering: numbering(SettingKey::DvNumberPattern, SettingKey::DvSerialDigits),
+        text_size: value(SettingKey::TextSize),
+    })
+}
+
+fn security_info(connection: &Connection) -> Result<SecuritySettingsInfo, CommandError> {
+    let minutes = setting_value(connection, SettingKey::AutoLockMinutes)?;
+    Ok(SecuritySettingsInfo {
+        auto_lock_minutes: minutes.parse().unwrap_or_default(),
+        min_auto_lock_minutes: MIN_AUTO_LOCK_MINUTES,
+        max_auto_lock_minutes: MAX_AUTO_LOCK_MINUTES,
+        lockout_attempts: MAX_FAILED_ATTEMPTS,
+        lockout_minutes: u32::try_from(LOCKOUT_MINUTES).unwrap_or_default(),
+    })
+}
+
+fn fiscal_years_info(
+    connection: &Connection,
+    now: Moment,
+) -> Result<FiscalYearsInfo, CommandError> {
+    Ok(FiscalYearsInfo {
+        years: list_years(connection)?
+            .into_iter()
+            .map(fiscal_year_info)
+            .collect(),
+        first_year: FIRST_FISCAL_YEAR,
+        last_year: last_creatable_year(ph_date_of(now.utc)),
+    })
+}
+
+fn fiscal_year_info(year: FiscalYear) -> FiscalYearInfo {
+    FiscalYearInfo {
+        periods: year
+            .periods
+            .into_iter()
+            .map(|period| PeriodInfo {
+                label: format!("{} {}", month_name(period.month), year.year),
+                month: period.month,
+                start_date: period.start_date,
+                end_date: period.end_date,
+                status: status_label(&period.status),
+            })
+            .collect(),
+        year: year.year,
+        start_date: year.start_date,
+        end_date: year.end_date,
+        status: status_label(&year.status),
+    }
+}
+
+fn status_label(status: &str) -> String {
+    match status {
+        "open" => "Open",
+        "closed" => "Closed",
+        other => other,
+    }
+    .to_owned()
+}
+
 fn session_info(
     connection: &Connection,
     session: &Session,
@@ -216,6 +469,7 @@ fn session_info(
                 label: page.label().to_owned(),
             })
             .collect(),
+        text_size: setting_value(connection, SettingKey::TextSize)?,
     })
 }
 
