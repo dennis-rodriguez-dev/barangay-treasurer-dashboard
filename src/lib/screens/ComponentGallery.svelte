@@ -13,6 +13,7 @@
   import PasswordField from '../components/PasswordField.svelte';
   import PesoField from '../components/PesoField.svelte';
   import StrengthMeter from '../components/StrengthMeter.svelte';
+  import Tabs from '../components/Tabs.svelte';
   import TextField from '../components/TextField.svelte';
 
   /** A marker the dist/ check looks for, to prove this page never ships. */
@@ -27,6 +28,12 @@
   let refuseNext = $state(false);
   let confirmError = $state('');
   let lastAction = $state('Nothing posted yet.');
+  let sampleTab = $state('first');
+  const sampleTabs = [
+    { key: 'first', label: 'First tab' },
+    { key: 'second', label: 'Second tab' },
+    { key: 'third', label: 'Third tab' },
+  ];
 
   // Synthetic, already-formatted display values, as a command would return them.
   const rows = [
@@ -100,6 +107,16 @@
       rowKey="id"
       empty="No receipts in this period."
     />
+
+    <h2>Tabs</h2>
+    <Tabs label="Sample tabs" tabs={sampleTabs} bind:selected={sampleTab}>
+      {#snippet panel(key)}
+        <p>
+          Showing the {sampleTabs.find((tab) => tab.key === key)?.label.toLowerCase()}. Use the
+          arrow keys, Home and End on the tabs.
+        </p>
+      {/snippet}
+    </Tabs>
   </section>
 </div>
 
