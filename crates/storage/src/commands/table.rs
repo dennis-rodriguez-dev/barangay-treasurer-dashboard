@@ -112,6 +112,111 @@ pub const SET_FEATURE_ENABLED: CommandSpec = CommandSpec {
     allowed_before_password_change: false,
 };
 
+/// The Barangay profile, Signatories, Numbering and Display tabs (M1-10,
+/// decision 0010). System configuration (`settings.manage`) under the
+/// platform feature `offline.support`, so it stays reachable whatever the
+/// license state. Reading is not activity.
+pub const GET_SETTINGS: CommandSpec = CommandSpec {
+    name: "get_settings",
+    access: Access::Permitted {
+        feature: Feature::OfflineSupport,
+        permission: Permission::SettingsManage,
+    },
+    counts_as_activity: false,
+    allowed_before_password_change: false,
+};
+
+/// Save the barangay's name and location (the first save creates the
+/// profile).
+pub const SAVE_BARANGAY_PROFILE: CommandSpec = CommandSpec {
+    name: "save_barangay_profile",
+    access: Access::Permitted {
+        feature: Feature::OfflineSupport,
+        permission: Permission::SettingsManage,
+    },
+    counts_as_activity: true,
+    allowed_before_password_change: false,
+};
+
+/// Save the Punong Barangay's and the Barangay Treasurer's names.
+pub const SAVE_SIGNATORIES: CommandSpec = CommandSpec {
+    name: "save_signatories",
+    access: Access::Permitted {
+        feature: Feature::OfflineSupport,
+        permission: Permission::SettingsManage,
+    },
+    counts_as_activity: true,
+    allowed_before_password_change: false,
+};
+
+/// Save the provisional RCD and DV number patterns.
+pub const SAVE_NUMBERING: CommandSpec = CommandSpec {
+    name: "save_numbering",
+    access: Access::Permitted {
+        feature: Feature::OfflineSupport,
+        permission: Permission::SettingsManage,
+    },
+    counts_as_activity: true,
+    allowed_before_password_change: false,
+};
+
+/// Save the text size.
+pub const SAVE_DISPLAY: CommandSpec = CommandSpec {
+    name: "save_display",
+    access: Access::Permitted {
+        feature: Feature::OfflineSupport,
+        permission: Permission::SettingsManage,
+    },
+    counts_as_activity: true,
+    allowed_before_password_change: false,
+};
+
+/// The Security tab: the auto-lock time and the fixed lockout rule
+/// (`settings.manage` under `security.local_password`, decision 0010).
+pub const GET_SECURITY_SETTINGS: CommandSpec = CommandSpec {
+    name: "get_security_settings",
+    access: Access::Permitted {
+        feature: Feature::LocalPasswordSecurity,
+        permission: Permission::SettingsManage,
+    },
+    counts_as_activity: false,
+    allowed_before_password_change: false,
+};
+
+/// Save the auto-lock time. It applies from the next sign-in.
+pub const SAVE_SECURITY_SETTINGS: CommandSpec = CommandSpec {
+    name: "save_security_settings",
+    access: Access::Permitted {
+        feature: Feature::LocalPasswordSecurity,
+        permission: Permission::SettingsManage,
+    },
+    counts_as_activity: true,
+    allowed_before_password_change: false,
+};
+
+/// Fiscal years and their periods (M1-10): financial set-up
+/// (`fiscal_years.manage`, the Treasurer) under `funds.monitoring`.
+pub const LIST_FISCAL_YEARS: CommandSpec = CommandSpec {
+    name: "list_fiscal_years",
+    access: Access::Permitted {
+        feature: Feature::FundsMonitoring,
+        permission: Permission::FiscalYearsManage,
+    },
+    counts_as_activity: false,
+    allowed_before_password_change: false,
+};
+
+/// Create a fiscal year with its 12 open periods.
+pub const CREATE_FISCAL_YEAR: CommandSpec = CommandSpec {
+    name: "create_fiscal_year",
+    access: Access::Permitted {
+        feature: Feature::FundsMonitoring,
+        permission: Permission::FiscalYearsManage,
+    },
+    counts_as_activity: true,
+    allowed_before_password_change: false,
+};
+
 /// Every command, in the order the shell registers them.
 pub const COMMANDS: &[CommandSpec] = &[
     GET_DATABASE_STATUS,
@@ -124,4 +229,13 @@ pub const COMMANDS: &[CommandSpec] = &[
     RECORD_ACTIVITY,
     GET_DASHBOARD,
     SET_FEATURE_ENABLED,
+    GET_SETTINGS,
+    SAVE_BARANGAY_PROFILE,
+    SAVE_SIGNATORIES,
+    SAVE_NUMBERING,
+    SAVE_DISPLAY,
+    GET_SECURITY_SETTINGS,
+    SAVE_SECURITY_SETTINGS,
+    LIST_FISCAL_YEARS,
+    CREATE_FISCAL_YEAR,
 ];

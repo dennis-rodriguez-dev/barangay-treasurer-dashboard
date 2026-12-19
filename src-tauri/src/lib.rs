@@ -33,6 +33,15 @@ pub fn run() {
             commands::record_activity,
             commands::get_dashboard,
             commands::set_feature_enabled,
+            commands::get_settings,
+            commands::save_barangay_profile,
+            commands::save_signatories,
+            commands::save_numbering,
+            commands::save_display,
+            commands::get_security_settings,
+            commands::save_security_settings,
+            commands::list_fiscal_years,
+            commands::create_fiscal_year,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

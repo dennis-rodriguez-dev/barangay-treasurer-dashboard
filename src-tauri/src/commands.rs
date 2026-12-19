@@ -13,9 +13,11 @@ use tauri::State;
 use treasurer_core::auth::Moment;
 use treasurer_storage::CommandContext;
 use treasurer_storage::commands::{
-    self as guarded, ChangePasswordRequest, CommandError, CommandErrorKind, DashboardInfo,
-    LoginRequest, RecoveryResetRequest, RecoveryResetResponse, SessionInfo,
-    SetFeatureEnabledRequest, table,
+    self as guarded, ChangePasswordRequest, CommandError, CommandErrorKind,
+    CreateFiscalYearRequest, DashboardInfo, FiscalYearsInfo, LoginRequest, RecoveryResetRequest,
+    RecoveryResetResponse, SaveBarangayProfileRequest, SaveDisplayRequest, SaveNumberingRequest,
+    SaveSecuritySettingsRequest, SaveSignatoriesRequest, SecuritySettingsInfo, SessionInfo,
+    SetFeatureEnabledRequest, SettingsInfo, table,
 };
 
 use crate::database::{DatabaseState, DatabaseStatus};
@@ -93,4 +95,69 @@ pub fn set_feature_enabled(
     request: SetFeatureEnabledRequest,
 ) -> Result<(), CommandError> {
     guarded::set_feature_enabled(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn get_settings(state: State<'_, DatabaseState>) -> Result<SettingsInfo, CommandError> {
+    guarded::get_settings(&mut *context(&state)?, Moment::now())
+}
+
+#[tauri::command]
+pub fn save_barangay_profile(
+    state: State<'_, DatabaseState>,
+    request: SaveBarangayProfileRequest,
+) -> Result<SettingsInfo, CommandError> {
+    guarded::save_barangay_profile(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn save_signatories(
+    state: State<'_, DatabaseState>,
+    request: SaveSignatoriesRequest,
+) -> Result<SettingsInfo, CommandError> {
+    guarded::save_signatories(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn save_numbering(
+    state: State<'_, DatabaseState>,
+    request: SaveNumberingRequest,
+) -> Result<SettingsInfo, CommandError> {
+    guarded::save_numbering(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn save_display(
+    state: State<'_, DatabaseState>,
+    request: SaveDisplayRequest,
+) -> Result<SettingsInfo, CommandError> {
+    guarded::save_display(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn get_security_settings(
+    state: State<'_, DatabaseState>,
+) -> Result<SecuritySettingsInfo, CommandError> {
+    guarded::get_security_settings(&mut *context(&state)?, Moment::now())
+}
+
+#[tauri::command]
+pub fn save_security_settings(
+    state: State<'_, DatabaseState>,
+    request: SaveSecuritySettingsRequest,
+) -> Result<SecuritySettingsInfo, CommandError> {
+    guarded::save_security_settings(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn list_fiscal_years(state: State<'_, DatabaseState>) -> Result<FiscalYearsInfo, CommandError> {
+    guarded::list_fiscal_years(&mut *context(&state)?, Moment::now())
+}
+
+#[tauri::command]
+pub fn create_fiscal_year(
+    state: State<'_, DatabaseState>,
+    request: CreateFiscalYearRequest,
+) -> Result<FiscalYearsInfo, CommandError> {
+    guarded::create_fiscal_year(&mut *context(&state)?, request, Moment::now())
 }

@@ -51,6 +51,230 @@ featureKey: string,
  */
 enabled: boolean, };
 
+export type SaveBarangayProfileRequest = { 
+/**
+ * The barangay's name (required).
+ */
+barangayName: string, 
+/**
+ * City or municipality (required).
+ */
+municipality: string, 
+/**
+ * Province (required).
+ */
+province: string, 
+/**
+ * Region (required, free text).
+ */
+region: string, 
+/**
+ * Address (optional).
+ */
+address: string, 
+/**
+ * Telephone, mobile or email (optional).
+ */
+contact: string, };
+
+export type SaveSignatoriesRequest = { 
+/**
+ * The Punong Barangay's full name.
+ */
+punongBarangayName: string, 
+/**
+ * The Barangay Treasurer's full name.
+ */
+treasurerName: string, };
+
+export type SaveNumberingRequest = { 
+/**
+ * Pattern of report of collections and deposits numbers.
+ */
+rcdPattern: string, 
+/**
+ * Digits in the RCD serial, 3 to 6.
+ */
+rcdSerialDigits: string, 
+/**
+ * Pattern of disbursement voucher numbers.
+ */
+dvPattern: string, 
+/**
+ * Digits in the DV serial, 3 to 6.
+ */
+dvSerialDigits: string, };
+
+export type SaveDisplayRequest = { 
+/**
+ * `normal` or `larger`.
+ */
+textSize: string, };
+
+export type SaveSecuritySettingsRequest = { 
+/**
+ * Minutes of inactivity before the auto-lock, 1 to 60.
+ */
+autoLockMinutes: string, };
+
+export type CreateFiscalYearRequest = { 
+/**
+ * The year, for example 2027.
+ */
+year: number, };
+
+export type BarangayProfileInfo = { 
+/**
+ * The barangay's name.
+ */
+barangayName: string, 
+/**
+ * City or municipality.
+ */
+municipality: string, 
+/**
+ * Province.
+ */
+province: string, 
+/**
+ * Region.
+ */
+region: string, 
+/**
+ * Address.
+ */
+address: string, 
+/**
+ * Telephone, mobile or email.
+ */
+contact: string, };
+
+export type SignatoriesInfo = { 
+/**
+ * The Punong Barangay's full name.
+ */
+punongBarangayName: string, 
+/**
+ * The Barangay Treasurer's full name.
+ */
+treasurerName: string, };
+
+export type NumberPatternInfo = { 
+/**
+ * The pattern, for example `{YYYY}-{MM}-{SERIAL}`.
+ */
+pattern: string, 
+/**
+ * Digits in the serial.
+ */
+serialDigits: number, 
+/**
+ * An example number, for example `2027-03-0045`.
+ */
+preview: string, };
+
+export type SettingsInfo = { 
+/**
+ * The profile, or `null` until it is first saved.
+ */
+profile: BarangayProfileInfo | null, 
+/**
+ * The signatories.
+ */
+signatories: SignatoriesInfo, 
+/**
+ * Report of collections and deposits numbers (provisional).
+ */
+rcdNumbering: NumberPatternInfo, 
+/**
+ * Disbursement voucher numbers (provisional).
+ */
+dvNumbering: NumberPatternInfo, 
+/**
+ * `normal` or `larger`.
+ */
+textSize: string, };
+
+export type SecuritySettingsInfo = { 
+/**
+ * Minutes of inactivity before the auto-lock.
+ */
+autoLockMinutes: number, 
+/**
+ * The shortest auto-lock time accepted.
+ */
+minAutoLockMinutes: number, 
+/**
+ * The longest auto-lock time accepted.
+ */
+maxAutoLockMinutes: number, 
+/**
+ * Failed attempts that lock an account (a fixed rule).
+ */
+lockoutAttempts: number, 
+/**
+ * Minutes an account stays locked (a fixed rule).
+ */
+lockoutMinutes: number, };
+
+export type PeriodInfo = { 
+/**
+ * The month, 1 to 12.
+ */
+month: number, 
+/**
+ * The period's name, for example `January 2027`.
+ */
+label: string, 
+/**
+ * First day, `YYYY-MM-DD`.
+ */
+startDate: string, 
+/**
+ * Last day, `YYYY-MM-DD`.
+ */
+endDate: string, 
+/**
+ * `Open` or `Closed`.
+ */
+status: string, };
+
+export type FiscalYearInfo = { 
+/**
+ * The year, for example 2027.
+ */
+year: number, 
+/**
+ * First day, `YYYY-MM-DD`.
+ */
+startDate: string, 
+/**
+ * Last day, `YYYY-MM-DD`.
+ */
+endDate: string, 
+/**
+ * `Open` or `Closed`.
+ */
+status: string, 
+/**
+ * The 12 periods, January first.
+ */
+periods: Array<PeriodInfo>, };
+
+export type FiscalYearsInfo = { 
+/**
+ * Every fiscal year, newest first.
+ */
+years: Array<FiscalYearInfo>, 
+/**
+ * The earliest year that can be created.
+ */
+firstYear: number, 
+/**
+ * The latest year that can be created (next year, Philippine time).
+ */
+lastYear: number, };
+
 export type UserSummary = { 
 /**
  * The user's id.
@@ -131,7 +355,11 @@ barangayName: string | null,
 /**
  * The pages this user may open, in sidebar order.
  */
-menu: Array<MenuEntry>, };
+menu: Array<MenuEntry>, 
+/**
+ * The app's text size, `normal` or `larger` (Display settings).
+ */
+textSize: string, };
 
 export type WidgetEntry = { 
 /**

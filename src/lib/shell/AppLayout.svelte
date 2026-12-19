@@ -3,7 +3,9 @@
   import { ACCOUNT_PAGES, router } from '../router.svelte';
   import ChangePasswordPage from '../screens/ChangePasswordPage.svelte';
   import DashboardPage from '../screens/DashboardPage.svelte';
+  import FiscalYearsPage from '../screens/FiscalYearsPage.svelte';
   import NotAvailablePage from '../screens/NotAvailablePage.svelte';
+  import SettingsPage from '../screens/SettingsPage.svelte';
   import { session } from '../session.svelte';
   import Header from './Header.svelte';
   import Sidebar from './Sidebar.svelte';
@@ -47,6 +49,10 @@
         <NotAvailablePage />
       {:else if page === 'dashboard'}
         <DashboardPage />
+      {:else if page === 'settings'}
+        <SettingsPage />
+      {:else if page === 'fiscal-years'}
+        <FiscalYearsPage />
       {:else if page === 'change-password'}
         <ChangePasswordPage />
       {:else if page === 'component-gallery' && import.meta.env.DEV}

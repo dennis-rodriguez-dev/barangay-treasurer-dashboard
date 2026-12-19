@@ -127,6 +127,8 @@ fn no_response_holds_a_password_hash_or_session_token() {
     .unwrap();
     let session = commands::get_session(&mut context, now).unwrap();
     let dashboard = commands::get_dashboard(&mut context, now).unwrap();
+    let settings = commands::get_settings(&mut context, now).unwrap();
+    let security = commands::get_security_settings(&mut context, now).unwrap();
     let (session_id, password_hash, code_hash): (String, String, String) = context
         .database_mut()
         .unwrap()
@@ -142,6 +144,8 @@ fn no_response_holds_a_password_hash_or_session_token() {
         serde_json::to_string(&login).unwrap(),
         serde_json::to_string(&session).unwrap(),
         serde_json::to_string(&dashboard).unwrap(),
+        serde_json::to_string(&settings).unwrap(),
+        serde_json::to_string(&security).unwrap(),
     ] {
         for secret in [
             PASSWORD,
@@ -188,4 +192,55 @@ fn get_dashboard_is_a_guarded_read_that_is_not_activity() {
             allowed_before_password_change: false,
         }
     );
+}
+
+#[test]
+fn the_settings_and_fiscal_year_commands_have_the_approved_guards() {
+    use treasurer_core::{Feature, Permission};
+    let expected = [
+        (table::GET_SETTINGS, Feature::OfflineSupport, false),
+        (table::SAVE_BARANGAY_PROFILE, Feature::OfflineSupport, true),
+        (table::SAVE_SIGNATORIES, Feature::OfflineSupport, true),
+        (table::SAVE_NUMBERING, Feature::OfflineSupport, true),
+        (table::SAVE_DISPLAY, Feature::OfflineSupport, true),
+        (
+            table::GET_SECURITY_SETTINGS,
+            Feature::LocalPasswordSecurity,
+            false,
+        ),
+        (
+            table::SAVE_SECURITY_SETTINGS,
+            Feature::LocalPasswordSecurity,
+            true,
+        ),
+    ];
+    for (spec, feature, activity) in expected {
+        assert_eq!(
+            spec.access,
+            Access::Permitted {
+                feature,
+                permission: Permission::SettingsManage,
+            },
+            "{}",
+            spec.name
+        );
+        assert_eq!(spec.counts_as_activity, activity, "{}", spec.name);
+        assert!(!spec.allowed_before_password_change, "{}", spec.name);
+    }
+    for (spec, activity) in [
+        (table::LIST_FISCAL_YEARS, false),
+        (table::CREATE_FISCAL_YEAR, true),
+    ] {
+        assert_eq!(
+            spec.access,
+            Access::Permitted {
+                feature: Feature::FundsMonitoring,
+                permission: Permission::FiscalYearsManage,
+            },
+            "{}",
+            spec.name
+        );
+        assert_eq!(spec.counts_as_activity, activity, "{}", spec.name);
+        assert!(!spec.allowed_before_password_change, "{}", spec.name);
+    }
 }

@@ -87,6 +87,33 @@ pub enum CoreError {
     /// licensing is built (Milestone 9), no other kind is accepted.
     #[error("This kind of license is not accepted by this version of the app.")]
     LicenseKindNotAccepted,
+
+    /// A setting's value is not valid. Nothing was saved.
+    #[error("The {setting} is not valid: {reason}.")]
+    InvalidSetting {
+        /// Which setting, for example "auto-lock time".
+        setting: &'static str,
+        /// Why, in plain language.
+        reason: &'static str,
+    },
+
+    /// A barangay profile or signatory field is not valid.
+    #[error("The {field} is not valid: {reason}.")]
+    InvalidProfileField {
+        /// Which field, for example "barangay name".
+        field: &'static str,
+        /// Why, in plain language.
+        reason: &'static str,
+    },
+
+    /// A fiscal year is outside the years the app accepts.
+    #[error("The fiscal year must be between {first} and {last}.")]
+    InvalidFiscalYear {
+        /// The earliest year accepted.
+        first: i32,
+        /// The latest year accepted (next year, in Philippine time).
+        last: i32,
+    },
 }
 
 /// Shorthand for results from business rules.

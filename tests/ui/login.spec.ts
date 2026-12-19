@@ -42,7 +42,7 @@ test('logging in opens the shell with the header and the menu from Rust', async 
   await expect(header).toContainText('Treasurer');
   await expect(header.getByRole('button', { name: 'Lock' })).toBeVisible();
   const menu = page.getByRole('navigation', { name: 'Main menu' });
-  await expect(menu.getByRole('link')).toHaveText(['Dashboard']);
+  await expect(menu.getByRole('link')).toHaveText(['Dashboard', 'Fiscal years']);
   await expect(menu.getByRole('link', { name: 'Dashboard' })).toHaveAttribute(
     'aria-current',
     'page',
@@ -60,6 +60,7 @@ test('the sidebar shows exactly the menu entries Rust returned', async ({ page, 
   await logIn(page, ADMIN);
   await expect(page.getByRole('navigation', { name: 'Main menu' }).getByRole('link')).toHaveText([
     'Dashboard',
+    'Settings',
     'Component gallery (development)',
   ]);
 });
