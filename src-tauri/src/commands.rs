@@ -13,8 +13,9 @@ use tauri::State;
 use treasurer_core::auth::Moment;
 use treasurer_storage::CommandContext;
 use treasurer_storage::commands::{
-    self as guarded, ChangePasswordRequest, CommandError, CommandErrorKind, LoginRequest,
-    RecoveryResetRequest, RecoveryResetResponse, SessionInfo, SetFeatureEnabledRequest, table,
+    self as guarded, ChangePasswordRequest, CommandError, CommandErrorKind, DashboardInfo,
+    LoginRequest, RecoveryResetRequest, RecoveryResetResponse, SessionInfo,
+    SetFeatureEnabledRequest, table,
 };
 
 use crate::database::{DatabaseState, DatabaseStatus};
@@ -79,6 +80,11 @@ pub fn change_password(
 #[tauri::command]
 pub fn record_activity(state: State<'_, DatabaseState>) -> Result<(), CommandError> {
     guarded::record_activity(&mut *context(&state)?, Moment::now())
+}
+
+#[tauri::command]
+pub fn get_dashboard(state: State<'_, DatabaseState>) -> Result<DashboardInfo, CommandError> {
+    guarded::get_dashboard(&mut *context(&state)?, Moment::now())
 }
 
 #[tauri::command]

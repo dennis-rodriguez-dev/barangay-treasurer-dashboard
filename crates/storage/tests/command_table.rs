@@ -126,6 +126,7 @@ fn no_response_holds_a_password_hash_or_session_token() {
     )
     .unwrap();
     let session = commands::get_session(&mut context, now).unwrap();
+    let dashboard = commands::get_dashboard(&mut context, now).unwrap();
     let (session_id, password_hash, code_hash): (String, String, String) = context
         .database_mut()
         .unwrap()
@@ -140,6 +141,7 @@ fn no_response_holds_a_password_hash_or_session_token() {
     for json in [
         serde_json::to_string(&login).unwrap(),
         serde_json::to_string(&session).unwrap(),
+        serde_json::to_string(&dashboard).unwrap(),
     ] {
         for secret in [
             PASSWORD,
@@ -170,4 +172,20 @@ fn no_response_holds_a_password_hash_or_session_token() {
     let json = serde_json::to_string(&reset).unwrap();
     assert!(!json.contains("another-synthetic-password"));
     assert!(!json.contains("argon2"));
+}
+
+#[test]
+fn get_dashboard_is_a_guarded_read_that_is_not_activity() {
+    assert_eq!(
+        table::GET_DASHBOARD,
+        commands::CommandSpec {
+            name: "get_dashboard",
+            access: Access::Permitted {
+                feature: treasurer_core::Feature::DashboardOverview,
+                permission: treasurer_core::Permission::DashboardView,
+            },
+            counts_as_activity: false,
+            allowed_before_password_change: false,
+        }
+    );
 }

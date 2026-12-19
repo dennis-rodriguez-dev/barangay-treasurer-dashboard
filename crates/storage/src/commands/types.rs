@@ -179,6 +179,33 @@ pub struct SessionInfo {
     pub menu: Vec<MenuEntry>,
 }
 
+/// A widget on the dashboard (M1-15). Decided in Rust by
+/// `treasurer_core::widgets_for`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct WidgetEntry {
+    /// The widget's key, which picks its component in the UI.
+    pub key: String,
+    /// The title shown above the widget.
+    pub title: String,
+}
+
+/// The dashboard, as `get_dashboard` returns it (M1-15). It holds no
+/// money and no records yet.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct DashboardInfo {
+    /// Today's date in the Philippines, `YYYY-MM-DD`.
+    pub today: String,
+    /// Today's date in words, for example `Friday, 18 December 2026`.
+    pub today_label: String,
+    /// The widgets this user sees, in dashboard order. Empty until later
+    /// milestones add widgets.
+    pub widgets: Vec<WidgetEntry>,
+}
+
 /// Why a command was refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -285,6 +312,8 @@ mod typescript {
             FeatureSummary::decl(&config),
             MenuEntry::decl(&config),
             SessionInfo::decl(&config),
+            WidgetEntry::decl(&config),
+            DashboardInfo::decl(&config),
             CommandErrorKind::decl(&config),
             CommandError::decl(&config),
         ];

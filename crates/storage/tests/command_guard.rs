@@ -958,3 +958,154 @@ fn record_activity_is_refused_when_the_user_is_deactivated() {
         );
     }
 }
+
+// ----- get_dashboard (M1-15, decision 0009) ----------------------------------
+
+#[test]
+fn get_dashboard_is_refused_without_a_session() {
+    for (name, entitlements) in configurations() {
+        let mut s = setup(entitlements);
+        let now = Moment::now();
+        assert_eq!(
+            kind(commands::get_dashboard(&mut s.context, now)),
+            CommandErrorKind::NotSignedIn,
+            "{name}"
+        );
+        login(&mut s, "viewer", now);
+        commands::lock(&mut s.context, now).unwrap();
+        assert_eq!(
+            kind(commands::get_dashboard(&mut s.context, now)),
+            CommandErrorKind::NotSignedIn,
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn get_dashboard_does_not_postpone_the_auto_lock() {
+    for (name, entitlements) in configurations() {
+        let mut s = setup(entitlements);
+        let start = Moment::now();
+        login(&mut s, "treasurer", start);
+        for minute in [3, 6, 9] {
+            assert!(
+                commands::get_dashboard(&mut s.context, later(start, minute)).is_ok(),
+                "{name}"
+            );
+        }
+        assert_eq!(
+            kind(commands::get_dashboard(&mut s.context, later(start, 11))),
+            CommandErrorKind::SessionEnded,
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn get_dashboard_is_refused_when_the_dashboard_feature_is_off() {
+    let mut s = setup(Entitlements::platform_only());
+    let now = Moment::now();
+    login(&mut s, "treasurer", now);
+    assert_eq!(
+        kind(commands::get_dashboard(&mut s.context, now)),
+        CommandErrorKind::FeatureUnavailable
+    );
+}
+
+#[test]
+fn get_dashboard_is_refused_before_a_password_change() {
+    for (name, entitlements) in configurations() {
+        let mut s = setup(entitlements);
+        let now = Moment::now();
+        let admin = s.admin;
+        create_user(
+            db(&mut s),
+            &HASHER,
+            &admin,
+            &NewUser {
+                username: "newcomer",
+                full_name: "New Synthetic Person",
+                role: Role::Viewer,
+                password: PASSWORD,
+            },
+        )
+        .unwrap();
+        login(&mut s, "newcomer", now);
+        assert_eq!(
+            kind(commands::get_dashboard(&mut s.context, now)),
+            CommandErrorKind::PasswordChangeRequired,
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn every_role_gets_the_dashboard_with_the_rust_widget_list_and_no_audit_entry() {
+    for (name, entitlements) in configurations() {
+        let mut s = setup(entitlements.clone());
+        for role in Role::ALL {
+            let now = Moment::now();
+            login(&mut s, username(role), now);
+            let audit_before = count(db(&mut s), "SELECT count(*) FROM audit_log");
+            let dashboard = commands::get_dashboard(&mut s.context, now).unwrap();
+            let audit_after = count(db(&mut s), "SELECT count(*) FROM audit_log");
+            assert_eq!(audit_before, audit_after, "{name} {role:?}");
+            let keys: Vec<&str> = dashboard.widgets.iter().map(|w| w.key.as_str()).collect();
+            let expected: Vec<&str> = treasurer_core::widgets_for(role, &entitlements)
+                .into_iter()
+                .map(|widget| widget.key())
+                .collect();
+            assert_eq!(keys, expected, "{name} {role:?}");
+            let sample = keys.contains(&"development-sample");
+            assert_eq!(
+                sample,
+                cfg!(debug_assertions) && name == "all features on",
+                "{name} {role:?}"
+            );
+            commands::logout(&mut s.context, now).unwrap();
+        }
+        db(&mut s).verify_audit_chain().unwrap();
+    }
+}
+
+#[test]
+fn get_dashboard_gives_the_date_in_philippine_time() {
+    let mut s = setup(Entitlements::for_edition(Edition::Standard));
+    let now = Moment {
+        utc: chrono::DateTime::parse_from_rfc3339("2026-12-18T17:00:00Z")
+            .unwrap()
+            .with_timezone(&chrono::Utc),
+        instant: std::time::Instant::now(),
+    };
+    login(&mut s, "viewer", now);
+    let dashboard = commands::get_dashboard(&mut s.context, now).unwrap();
+    assert_eq!(dashboard.today, "2026-12-19");
+    assert_eq!(dashboard.today_label, "Saturday, 19 December 2026");
+}
+
+#[test]
+fn get_dashboard_works_in_a_read_only_session() {
+    let mut s = setup(Entitlements::for_edition(Edition::Standard));
+    db(&mut s)
+        .connection()
+        .execute(
+            "UPDATE settings SET value = '1:0000' WHERE key = 'audit.chain_head'",
+            [],
+        )
+        .unwrap();
+    assert!(
+        !db(&mut s)
+            .verify_audit_chain()
+            .unwrap()
+            .status()
+            .is_intact()
+    );
+    let now = Moment::now();
+    login(&mut s, "treasurer", now);
+    assert!(
+        commands::get_session(&mut s.context, now)
+            .unwrap()
+            .read_only
+    );
+    assert!(commands::get_dashboard(&mut s.context, now).is_ok());
+}
