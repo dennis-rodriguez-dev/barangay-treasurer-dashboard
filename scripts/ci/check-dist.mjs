@@ -1,10 +1,14 @@
 // Fails if development-only code reached the app build: the UI test stand-in for the Rust
 // commands (src/test-support/, loaded only in `vite --mode e2e`) or the component gallery
-// (loaded only in development builds). Run after `npm run build`.
+// and the sample dashboard widget (both loaded only in development builds). Run after `npm run build`.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const MARKERS = ['btd-test-only-mock-commands', 'btd-dev-only-component-gallery'];
+const MARKERS = [
+  'btd-test-only-mock-commands',
+  'btd-dev-only-component-gallery',
+  'btd-dev-only-sample-widget',
+];
 
 function files(folder) {
   return readdirSync(folder, { withFileTypes: true }).flatMap((entry) =>

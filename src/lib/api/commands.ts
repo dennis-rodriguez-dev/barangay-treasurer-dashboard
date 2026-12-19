@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import type {
   ChangePasswordRequest,
   CommandError,
+  DashboardInfo,
   LoginRequest,
   RecoveryResetRequest,
   RecoveryResetResponse,
@@ -65,6 +66,14 @@ export function changePassword(request: ChangePasswordRequest): Promise<void> {
  */
 export function recordActivity(): Promise<void> {
   return invoke<void>('record_activity');
+}
+
+/**
+ * The dashboard: today's date (Philippine time) and the widgets this user sees, decided in Rust.
+ * Reading it does not postpone the auto-lock.
+ */
+export function getDashboard(): Promise<DashboardInfo> {
+  return invoke<DashboardInfo>('get_dashboard');
 }
 
 /** Turns an optional feature on or off (Administrator, `settings.manage`). */
