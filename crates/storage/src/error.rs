@@ -254,6 +254,17 @@ pub enum StorageError {
     #[error("The license does not include this feature. Nothing was changed.")]
     FeatureNotLicensed,
 
+    /// The signatories were saved before the barangay profile exists.
+    #[error("Save the barangay profile first. Nothing was changed.")]
+    ProfileMissing,
+
+    /// A fiscal year with this year already exists.
+    #[error("Fiscal year {year} already exists. Nothing was changed.")]
+    FiscalYearExists {
+        /// The year.
+        year: i32,
+    },
+
     /// No user account with this id.
     #[error("The user account was not found.")]
     UserNotFound,
