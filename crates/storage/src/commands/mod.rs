@@ -12,13 +12,15 @@ pub mod types;
 
 use rusqlite::{Connection, OptionalExtension};
 use treasurer_core::auth::Moment;
-use treasurer_core::{Entitlements, Feature, menu_for};
+use treasurer_core::{
+    Entitlements, Feature, format_iso_date, format_long_date, menu_for, ph_date_of, widgets_for,
+};
 
 pub use guard::{Access, CommandContext, CommandSpec, Guarded, PublicAccess};
 pub use types::{
-    ChangePasswordRequest, CommandError, CommandErrorKind, FeatureSummary, LoginRequest, MenuEntry,
-    RecoveryResetRequest, RecoveryResetResponse, Secret, SessionInfo, SetFeatureEnabledRequest,
-    UserSummary,
+    ChangePasswordRequest, CommandError, CommandErrorKind, DashboardInfo, FeatureSummary,
+    LoginRequest, MenuEntry, RecoveryResetRequest, RecoveryResetResponse, Secret, SessionInfo,
+    SetFeatureEnabledRequest, UserSummary, WidgetEntry,
 };
 
 use crate::auth::{EndReason, Session};
@@ -124,6 +126,29 @@ pub fn change_password(
 /// records it as activity, postponing the auto-lock; nothing else happens.
 pub fn record_activity(context: &mut CommandContext, now: Moment) -> Result<(), CommandError> {
     context.run(&table::RECORD_ACTIVITY, now, |_| Ok(()))
+}
+
+/// `get_dashboard`: today's date in Philippine time and the widgets this
+/// user sees (`dashboard.view`). Reads and changes no data, writes no audit
+/// entry and does not postpone the auto-lock.
+pub fn get_dashboard(
+    context: &mut CommandContext,
+    now: Moment,
+) -> Result<DashboardInfo, CommandError> {
+    context.run(&table::GET_DASHBOARD, now, |guarded| {
+        let today = ph_date_of(now.utc);
+        Ok(DashboardInfo {
+            today: format_iso_date(today),
+            today_label: format_long_date(today),
+            widgets: widgets_for(guarded.user.role, &guarded.entitlements)
+                .into_iter()
+                .map(|widget| WidgetEntry {
+                    key: widget.key().to_owned(),
+                    title: widget.title().to_owned(),
+                })
+                .collect(),
+        })
+    })
 }
 
 /// `set_feature_enabled`: turns an optional feature on or off

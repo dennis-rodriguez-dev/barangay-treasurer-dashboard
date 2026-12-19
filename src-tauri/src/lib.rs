@@ -31,6 +31,7 @@ pub fn run() {
             commands::lock,
             commands::change_password,
             commands::record_activity,
+            commands::get_dashboard,
             commands::set_feature_enabled,
         ])
         .build(tauri::generate_context!())

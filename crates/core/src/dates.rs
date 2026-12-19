@@ -24,6 +24,9 @@ pub const PH_OFFSET: FixedOffset = match FixedOffset::east_opt(PH_OFFSET_SECONDS
 /// The date format used for storage and exchange: `YYYY-MM-DD`.
 const ISO_DATE_FORMAT: &str = "%Y-%m-%d";
 
+/// The date format shown to people, such as `Friday, 18 December 2026`.
+const LONG_DATE_FORMAT: &str = "%A, %-d %B %Y";
+
 /// The current moment in Philippine time.
 #[must_use]
 pub fn now_ph() -> DateTime<FixedOffset> {
@@ -74,9 +77,19 @@ pub fn format_iso_date(date: NaiveDate) -> String {
     date.format(ISO_DATE_FORMAT).to_string()
 }
 
+/// Writes a date in words for people to read, such as
+/// `Friday, 18 December 2026`. Always English and always this format,
+/// whatever the computer's language or region settings are.
+#[must_use]
+pub fn format_long_date(date: NaiveDate) -> String {
+    date.format(LONG_DATE_FORMAT).to_string()
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{format_iso_date, parse_iso_date, ph_date_of, to_ph_time, today_ph};
+    use super::{
+        format_iso_date, format_long_date, parse_iso_date, ph_date_of, to_ph_time, today_ph,
+    };
     use crate::error::CoreError;
     use chrono::{DateTime, NaiveDate, Utc};
 
@@ -175,5 +188,22 @@ mod tests {
                 "{text:?}"
             );
         }
+    }
+
+    #[test]
+    fn writes_dates_in_words() {
+        assert_eq!(
+            format_long_date(date(2026, 12, 18)),
+            "Friday, 18 December 2026"
+        );
+        assert_eq!(
+            format_long_date(date(2028, 2, 29)),
+            "Tuesday, 29 February 2028"
+        );
+        assert_eq!(format_long_date(date(2027, 1, 1)), "Friday, 1 January 2027");
+        assert_eq!(
+            format_long_date(date(2026, 12, 31)),
+            "Thursday, 31 December 2026"
+        );
     }
 }

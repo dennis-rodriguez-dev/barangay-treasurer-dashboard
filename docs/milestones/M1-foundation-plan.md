@@ -42,7 +42,7 @@ M1-00 to M1-04 were one pull request each. From M1-05, closely related tasks sha
 | M1-12 | Chart of accounts | Accounts list grouped by class; form; import of a standard account list from a bundled seed file (synthetic and provisional until a pilot accountant reviews it) | Search by code or title under 200 ms; used accounts cannot be deleted | 2 |
 | M1-13 | Users, audit log viewer, About | Users list and form, reset password, deactivate; read-only role matrix; audit log viewer with filters; About screen with edition and features | Each role sees exactly the allowed menus | 3 |
 | M1-14 | First-run setup wizard | Welcome, Barangay profile, Fiscal year, Administrator account, Recovery code (printable), Funds, Accounts, Finish; runs only when no Administrator exists | A non-technical person (a friend or family member) finishes it in under 15 minutes without help | 3 |
-| M1-15 | Dashboard shell | Widget host and registry, welcome card, refresh hook for later postings | Dashboard renders with no widgets and no errors | 1 |
+| M1-15 | **Done.** Dashboard shell ([decision 0009](../dev/decisions/0009-dashboard-widgets-and-refresh.md)) | Widget host and registry, welcome card, refresh hook for later postings | Dashboard renders with no widgets and no errors | 1 |
 | M1-16 | Milestone verification | Full test run; performance check (cold start, idle memory of all app processes in Task Manager, hashing time) recorded in `docs/dev/performance-log.md`; manual notes for setup, login and users in `docs/manual/` drafts | All exit-gate items below are ticked | 2 |
 
 Total: about 41 working days (roughly 8 weeks full-time). Part-time work stretches this proportionally.

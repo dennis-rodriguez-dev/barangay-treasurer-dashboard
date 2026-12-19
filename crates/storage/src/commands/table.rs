@@ -87,6 +87,20 @@ pub const RECORD_ACTIVITY: CommandSpec = CommandSpec {
     allowed_before_password_change: true,
 };
 
+/// The dashboard: today's date and the widgets this user sees (M1-15,
+/// decision 0009). Opening or refreshing it is not activity, so a dashboard
+/// left open still locks. It changes nothing, so it works in a read-only
+/// session.
+pub const GET_DASHBOARD: CommandSpec = CommandSpec {
+    name: "get_dashboard",
+    access: Access::Permitted {
+        feature: Feature::DashboardOverview,
+        permission: Permission::DashboardView,
+    },
+    counts_as_activity: false,
+    allowed_before_password_change: false,
+};
+
 /// Turn an optional feature on or off (system configuration).
 pub const SET_FEATURE_ENABLED: CommandSpec = CommandSpec {
     name: "set_feature_enabled",
@@ -108,5 +122,6 @@ pub const COMMANDS: &[CommandSpec] = &[
     LOCK,
     CHANGE_PASSWORD,
     RECORD_ACTIVITY,
+    GET_DASHBOARD,
     SET_FEATURE_ENABLED,
 ];

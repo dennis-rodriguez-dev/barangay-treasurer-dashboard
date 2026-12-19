@@ -11,9 +11,12 @@ import { mockIPC } from '@tauri-apps/api/mocks';
 import type {
   CommandError,
   CommandErrorKind,
+  DashboardInfo,
   MenuEntry,
   SessionInfo,
+  WidgetEntry,
 } from '../lib/api/generated/commands';
+import { notifyDataChanged } from '../lib/dashboard/refresh.svelte';
 import type { DatabaseStatus } from '../lib/database';
 
 /** A marker a CI check looks for in dist/, to prove this file never ships. */
@@ -38,6 +41,8 @@ export interface MockConfig {
   /** Adds the debug-only component gallery to the menu. */
   galleryInMenu?: boolean;
   autoLockMinutes?: number;
+  /** The widgets `get_dashboard` lists (none by default, as in release builds today). */
+  widgets?: WidgetEntry[];
 }
 
 interface MockControl {
@@ -45,6 +50,10 @@ interface MockControl {
   calls: string[];
   /** Ends the session as the auto-lock would. */
   expireSession(): void;
+  /** Makes the next `get_dashboard` calls fail with this message, or succeed again with null. */
+  failDashboard(message: string | null): void;
+  /** The dashboard refresh hook, as a posting screen would call it. */
+  notifyDataChanged(): void;
   marker: string;
 }
 
@@ -90,6 +99,7 @@ const users: MockUser[] = [
 
 let signedIn: MockUser | null = null;
 let ended = false;
+let dashboardFailure: string | null = null;
 const calls: string[] = [];
 
 function refuse(kind: CommandErrorKind, message: string): CommandError {
@@ -168,6 +178,14 @@ function guard(changesNothingBeforePasswordChange = true): MockUser {
   return signedIn;
 }
 
+function dashboardInfo(): DashboardInfo {
+  return {
+    today: '2026-12-18',
+    todayLabel: 'Friday, 18 December 2026',
+    widgets: config.widgets ?? [],
+  };
+}
+
 function normalizeCode(code: string): string {
   return code.replace(/[\s-]/g, '').toUpperCase();
 }
@@ -221,6 +239,12 @@ function handle(command: string, args: Args): unknown {
     case 'record_activity':
       guard();
       return null;
+    case 'get_dashboard':
+      guard(false);
+      if (dashboardFailure) {
+        throw refuse('failed', dashboardFailure);
+      }
+      return dashboardInfo();
     case 'lock':
     case 'logout':
       guard();
@@ -250,5 +274,9 @@ window.__btdMock = {
   expireSession() {
     if (signedIn) ended = true;
   },
+  failDashboard(message) {
+    dashboardFailure = message;
+  },
+  notifyDataChanged,
   marker: TEST_ONLY_MARKER,
 };

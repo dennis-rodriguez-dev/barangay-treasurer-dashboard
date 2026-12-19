@@ -133,6 +133,31 @@ barangayName: string | null,
  */
 menu: Array<MenuEntry>, };
 
+export type WidgetEntry = { 
+/**
+ * The widget's key, which picks its component in the UI.
+ */
+key: string, 
+/**
+ * The title shown above the widget.
+ */
+title: string, };
+
+export type DashboardInfo = { 
+/**
+ * Today's date in the Philippines, `YYYY-MM-DD`.
+ */
+today: string, 
+/**
+ * Today's date in words, for example `Friday, 18 December 2026`.
+ */
+todayLabel: string, 
+/**
+ * The widgets this user sees, in dashboard order. Empty until later
+ * milestones add widgets.
+ */
+widgets: Array<WidgetEntry>, };
+
 export type CommandErrorKind = "databaseUnavailable" | "notSignedIn" | "sessionEnded" | "passwordChangeRequired" | "featureUnavailable" | "permissionDenied" | "readOnly" | "failed";
 
 export type CommandError = { 

@@ -16,6 +16,7 @@ export interface MockConfig {
   barangayName?: string | null;
   galleryInMenu?: boolean;
   autoLockMinutes?: number;
+  widgets?: { key: string; title: string }[];
 }
 
 interface Fixtures {
@@ -81,6 +82,26 @@ export async function calls(page: Page): Promise<string[]> {
 export async function expireSession(page: Page) {
   await page.evaluate(() =>
     (window as unknown as { __btdMock: { expireSession(): void } }).__btdMock.expireSession(),
+  );
+}
+
+/** Makes the stand-in's `get_dashboard` fail with `message`, or work again with null. */
+export async function failDashboard(page: Page, message: string | null) {
+  await page.evaluate(
+    (value) =>
+      (
+        window as unknown as { __btdMock: { failDashboard(m: string | null): void } }
+      ).__btdMock.failDashboard(value),
+    message,
+  );
+}
+
+/** Calls the dashboard refresh hook, as a posting screen would after a successful post. */
+export async function notifyDataChanged(page: Page) {
+  await page.evaluate(() =>
+    (
+      window as unknown as { __btdMock: { notifyDataChanged(): void } }
+    ).__btdMock.notifyDataChanged(),
   );
 }
 
