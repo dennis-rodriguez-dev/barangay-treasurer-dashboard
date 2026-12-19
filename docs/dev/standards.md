@@ -27,6 +27,7 @@ These standards apply to every pull request. CI enforces the ones marked **(CI)*
 - Users, roles and logins follow [decision 0006](decisions/0006-authentication-sessions-and-roles.md):
   - Check permissions with `Role::allows` and the `Permission` enum; never compare role names or read `role_permissions` to decide anything. The compiled matrix is the only one used.
   - Keep system administration and financial management apart: Settings checks `settings.manage`; funds, the chart of accounts and fiscal years and periods check `funds.manage`, `accounts.manage` and `fiscal_years.manage` (Treasurer). Changing the matrix needs a new migration, a matching code change and a new decision.
+  - The feature each Settings and Fiscal years command uses is listed in [decision 0010](decisions/0010-settings-fiscal-years-and-periods.md). A new setting is a `SettingKey` with its validator; never read or write the `settings` table by key elsewhere.
   - Passwords and recovery codes are hashed only with `CredentialHasher`; never store, log, return or audit them, their hashes or session tokens.
   - Audit user changes with the safe field list in `users` (`user_audit_json`), never by serialising a whole `users` row.
 - Every data change writes its audit entry in the same database transaction, following [decision 0004](decisions/0004-audit-log-hash-chain.md):

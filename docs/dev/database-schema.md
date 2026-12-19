@@ -23,9 +23,9 @@ The tables in the encrypted database and the migration that created them. The SQ
 | Table | Purpose | Notes | Used from |
 | --- | --- | --- | --- |
 | `schema_version` | One row per applied migration: number, name, checksum, time, app version | Created by the migration runner | M1-03 |
-| `barangay_profile` | Barangay name, municipality, province, region, address, contact, signatories | Exactly one row (`id = 1`) | M1-10, M1-14 |
-| `settings` | Security, numbering and display settings as key and value | Key `audit.chain_head` is **reserved** for the audit service (newest audit entry as `<id>:<hash>`, decision 0004); never shown or edited in Settings | M1-04, M1-10 |
-| `fiscal_years` | One row per year, `open` or `closed` | A closed year must have `closed_at` | M1-10 |
+| `barangay_profile` | Barangay name, municipality, province, region, address, contact, signatories | Exactly one row (`id = 1`), created by the first save in Settings ([decision 0010](decisions/0010-settings-fiscal-years-and-periods.md)) | M1-10, M1-14 |
+| `settings` | Security, numbering and display settings as key and value | Settings reads and writes only the allow-listed keys `security.auto_lock_minutes`, `numbering.rcd_pattern`, `numbering.rcd_serial_digits`, `numbering.dv_pattern`, `numbering.dv_serial_digits` and `display.text_size` ([decision 0010](decisions/0010-settings-fiscal-years-and-periods.md)); a missing or invalid value means the default. Key `audit.chain_head` is **reserved** for the audit service (newest audit entry as `<id>:<hash>`, decision 0004); never shown or edited in Settings | M1-04, M1-10 |
+| `fiscal_years` | One row per year, `open` or `closed` | A closed year must have `closed_at`. Created with its 12 periods in one audited transaction, 1 January to 31 December, years 2000 to next year; not edited or deleted in M1 | M1-10 |
 | `accounting_periods` | Twelve monthly periods per fiscal year | Unique per year and month; month 1–12 | M1-10 |
 | `roles` | The four fixed roles | Seeded: administrator, treasurer, encoder, viewer; no other keys allowed | M1-06 |
 | `role_permissions` | Permission keys (`module.action`) per role | Filled by migration 0002 with a copy of the compiled matrix ([decision 0006](decisions/0006-authentication-sessions-and-roles.md)); for display only, compared with the compiled matrix at every start | M1-06 |
