@@ -2,12 +2,21 @@ import { invoke } from '@tauri-apps/api/core';
 import type {
   ChangePasswordRequest,
   CommandError,
+  CreateFiscalYearRequest,
   DashboardInfo,
+  FiscalYearsInfo,
   LoginRequest,
   RecoveryResetRequest,
   RecoveryResetResponse,
+  SaveBarangayProfileRequest,
+  SaveDisplayRequest,
+  SaveNumberingRequest,
+  SaveSecuritySettingsRequest,
+  SaveSignatoriesRequest,
+  SecuritySettingsInfo,
   SessionInfo,
   SetFeatureEnabledRequest,
+  SettingsInfo,
 } from './generated/commands';
 
 export type * from './generated/commands';
@@ -79,4 +88,57 @@ export function getDashboard(): Promise<DashboardInfo> {
 /** Turns an optional feature on or off (Administrator, `settings.manage`). */
 export function setFeatureEnabled(request: SetFeatureEnabledRequest): Promise<void> {
   return invoke<void>('set_feature_enabled', { request });
+}
+
+/**
+ * The Barangay profile, Signatories, Numbering and Display tabs (Administrator,
+ * `settings.manage`). Reading them does not postpone the auto-lock.
+ */
+export function getSettings(): Promise<SettingsInfo> {
+  return invoke<SettingsInfo>('get_settings');
+}
+
+/** Saves the barangay's name and location; the first save creates the profile. */
+export function saveBarangayProfile(request: SaveBarangayProfileRequest): Promise<SettingsInfo> {
+  return invoke<SettingsInfo>('save_barangay_profile', { request });
+}
+
+/** Saves the two signatories. The barangay profile must be saved first. */
+export function saveSignatories(request: SaveSignatoriesRequest): Promise<SettingsInfo> {
+  return invoke<SettingsInfo>('save_signatories', { request });
+}
+
+/** Saves the provisional RCD and DV number patterns. Rust checks them and returns the preview. */
+export function saveNumbering(request: SaveNumberingRequest): Promise<SettingsInfo> {
+  return invoke<SettingsInfo>('save_numbering', { request });
+}
+
+/** Saves the text size. */
+export function saveDisplay(request: SaveDisplayRequest): Promise<SettingsInfo> {
+  return invoke<SettingsInfo>('save_display', { request });
+}
+
+/** The Security tab: the auto-lock time and the fixed lockout rule. */
+export function getSecuritySettings(): Promise<SecuritySettingsInfo> {
+  return invoke<SecuritySettingsInfo>('get_security_settings');
+}
+
+/** Saves the auto-lock time. It applies from the next sign-in. */
+export function saveSecuritySettings(
+  request: SaveSecuritySettingsRequest,
+): Promise<SecuritySettingsInfo> {
+  return invoke<SecuritySettingsInfo>('save_security_settings', { request });
+}
+
+/**
+ * Every fiscal year with its periods, and the years that can be created (Treasurer,
+ * `fiscal_years.manage`). Reading them does not postpone the auto-lock.
+ */
+export function listFiscalYears(): Promise<FiscalYearsInfo> {
+  return invoke<FiscalYearsInfo>('list_fiscal_years');
+}
+
+/** Creates a fiscal year with its 12 open monthly periods. */
+export function createFiscalYear(request: CreateFiscalYearRequest): Promise<FiscalYearsInfo> {
+  return invoke<FiscalYearsInfo>('create_fiscal_year', { request });
 }

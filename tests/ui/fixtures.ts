@@ -17,6 +17,8 @@ export interface MockConfig {
   galleryInMenu?: boolean;
   autoLockMinutes?: number;
   widgets?: { key: string; title: string }[];
+  textSize?: 'normal' | 'larger';
+  fiscalYears?: number[];
 }
 
 interface Fixtures {

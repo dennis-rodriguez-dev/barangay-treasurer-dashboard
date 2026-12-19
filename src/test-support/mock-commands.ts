@@ -12,8 +12,13 @@ import type {
   CommandError,
   CommandErrorKind,
   DashboardInfo,
+  FiscalYearInfo,
+  FiscalYearsInfo,
   MenuEntry,
+  NumberPatternInfo,
+  SecuritySettingsInfo,
   SessionInfo,
+  SettingsInfo,
   WidgetEntry,
 } from '../lib/api/generated/commands';
 import { notifyDataChanged } from '../lib/dashboard/refresh.svelte';
@@ -31,6 +36,8 @@ interface MockUser {
   mustChangePassword: boolean;
   recoveryCode?: string;
   failures: number;
+  /** The auto-lock time of the open session, fixed at sign-in. */
+  autoLockMinutes?: number;
 }
 
 export interface MockConfig {
@@ -43,6 +50,10 @@ export interface MockConfig {
   autoLockMinutes?: number;
   /** The widgets `get_dashboard` lists (none by default, as in release builds today). */
   widgets?: WidgetEntry[];
+  /** The saved text size, `normal` (default) or `larger`. */
+  textSize?: string;
+  /** Fiscal years that already exist. */
+  fiscalYears?: number[];
 }
 
 interface MockControl {
@@ -102,6 +113,40 @@ let ended = false;
 let dashboardFailure: string | null = null;
 const calls: string[] = [];
 
+// Settings and fiscal years (M1-10). The real rules are tested in Rust
+// (crates/storage/tests/settings_commands.rs); this only mimics the replies.
+let profile: SettingsInfo['profile'] = config.barangayName
+  ? {
+      barangayName: config.barangayName,
+      municipality: 'Sample City',
+      province: 'Sample Province',
+      region: 'Sample Region',
+      address: '',
+      contact: '',
+    }
+  : null;
+let signatories = { punongBarangayName: '', treasurerName: '' };
+let rcd = { pattern: '{YYYY}-{MM}-{SERIAL}', digits: '4' };
+let dv = { pattern: '{YYYY}-{MM}-{SERIAL}', digits: '4' };
+let textSize = config.textSize ?? 'normal';
+let savedAutoLock = config.autoLockMinutes ?? 10;
+const LAST_YEAR = 2027;
+const MONTHS = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+const fiscalYears: FiscalYearInfo[] = [];
+
 function refuse(kind: CommandErrorKind, message: string): CommandError {
   return { kind, message };
 }
@@ -140,7 +185,14 @@ function databaseStatus(): DatabaseStatus {
 }
 
 function sessionInfo(user: MockUser): SessionInfo {
+  // The same order and roles as `menu_for` in Rust (crates/core/src/navigation.rs).
   const menu: MenuEntry[] = [{ key: 'dashboard', label: 'Dashboard' }];
+  if (user.role === 'treasurer') {
+    menu.push({ key: 'fiscal-years', label: 'Fiscal years' });
+  }
+  if (user.role === 'administrator') {
+    menu.push({ key: 'settings', label: 'Settings' });
+  }
   if (config.galleryInMenu) {
     menu.push({ key: 'component-gallery', label: 'Component gallery (development)' });
   }
@@ -156,10 +208,10 @@ function sessionInfo(user: MockUser): SessionInfo {
     features: [],
     readOnly: config.auditBroken ?? false,
     mustChangePassword: user.mustChangePassword,
-    autoLockMinutes: config.autoLockMinutes ?? 10,
-    barangayName: config.barangayName === undefined ? null : config.barangayName,
+    autoLockMinutes: user.autoLockMinutes ?? savedAutoLock,
+    barangayName: profile?.barangayName ?? null,
     menu,
-    textSize: 'normal',
+    textSize,
   };
 }
 
@@ -185,6 +237,103 @@ function dashboardInfo(): DashboardInfo {
     todayLabel: 'Friday, 18 December 2026',
     widgets: config.widgets ?? [],
   };
+}
+
+function preview(pattern: string, digits: string): NumberPatternInfo {
+  const serial = '45'.padStart(Number(digits), '0');
+  return {
+    pattern,
+    serialDigits: Number(digits),
+    preview: pattern.replace('{YYYY}', '2027').replace('{MM}', '03').replace('{SERIAL}', serial),
+  };
+}
+
+function settingsInfo(): SettingsInfo {
+  return {
+    profile,
+    signatories,
+    rcdNumbering: preview(rcd.pattern, rcd.digits),
+    dvNumbering: preview(dv.pattern, dv.digits),
+    textSize,
+  };
+}
+
+function securityInfo(): SecuritySettingsInfo {
+  return {
+    autoLockMinutes: savedAutoLock,
+    minAutoLockMinutes: 1,
+    maxAutoLockMinutes: 60,
+    lockoutAttempts: 5,
+    lockoutMinutes: 5,
+  };
+}
+
+function fiscalYearsInfo(): FiscalYearsInfo {
+  return {
+    years: [...fiscalYears].sort((a, b) => b.year - a.year),
+    firstYear: 2000,
+    lastYear: LAST_YEAR,
+  };
+}
+
+function addFiscalYear(year: number): void {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  fiscalYears.push({
+    year,
+    startDate: `${year}-01-01`,
+    endDate: `${year}-12-31`,
+    status: 'Open',
+    periods: MONTHS.map((name, index) => {
+      // Day 0 of the next month is the last day of this one.
+      const last = new Date(Date.UTC(year, index + 1, 0)).getUTCDate();
+      return {
+        month: index + 1,
+        label: `${name} ${year}`,
+        startDate: `${year}-${pad(index + 1)}-01`,
+        endDate: `${year}-${pad(index + 1)}-${pad(last)}`,
+        status: 'Open',
+      };
+    }),
+  });
+}
+
+for (const year of config.fiscalYears ?? []) {
+  addFiscalYear(year);
+}
+
+/** The guard for the new commands: the role that has the permission, and no saving read-only. */
+function guardFor(role: string, saves: boolean): void {
+  const user = guard(false);
+  if (user.role !== role) {
+    throw refuse('permissionDenied', 'Your role does not allow this.');
+  }
+  if (saves && config.auditBroken) {
+    throw refuse(
+      'readOnly',
+      'The change was not saved because the audit log did not pass its tamper check. The database was not changed. Ask for help.',
+    );
+  }
+}
+
+const NUMBER_PATTERN = /^(?:[A-Za-z0-9/-]|\{YYYY\}|\{MM\}|\{SERIAL\})+$/;
+
+function checkPattern(name: string, pattern: string, digits: string): void {
+  if (
+    !NUMBER_PATTERN.test(pattern) ||
+    !pattern.includes('{YYYY}') ||
+    !pattern.includes('{SERIAL}')
+  ) {
+    throw refuse(
+      'failed',
+      `The ${name} number format is not valid: it must contain {YYYY} and {SERIAL}. Nothing was changed.`,
+    );
+  }
+  if (!/^[3-6]$/.test(digits)) {
+    throw refuse(
+      'failed',
+      `The ${name} serial digits is not valid: use 3 to 6. Nothing was changed.`,
+    );
+  }
 }
 
 function normalizeCode(code: string): string {
@@ -219,6 +368,7 @@ function handle(command: string, args: Args): unknown {
         throw standard.failedLogin;
       }
       user.failures = 0;
+      user.autoLockMinutes = savedAutoLock;
       signedIn = user;
       ended = false;
       return sessionInfo(user);
@@ -262,6 +412,85 @@ function handle(command: string, args: Args): unknown {
       user.password = request.newPassword ?? '';
       user.mustChangePassword = false;
       return null;
+    }
+    case 'get_settings':
+      guardFor('administrator', false);
+      return settingsInfo();
+    case 'save_barangay_profile': {
+      guardFor('administrator', true);
+      for (const [key, label] of [
+        ['barangayName', 'barangay name'],
+        ['municipality', 'city or municipality'],
+        ['province', 'province'],
+        ['region', 'region'],
+      ]) {
+        if (!(request[key] ?? '').trim()) {
+          throw refuse('failed', `The ${label} is required. Nothing was changed.`);
+        }
+      }
+      profile = {
+        barangayName: request.barangayName.trim(),
+        municipality: request.municipality.trim(),
+        province: request.province.trim(),
+        region: request.region.trim(),
+        address: (request.address ?? '').trim(),
+        contact: (request.contact ?? '').trim(),
+      };
+      return settingsInfo();
+    }
+    case 'save_signatories':
+      guardFor('administrator', true);
+      if (!profile) {
+        throw refuse('failed', 'Save the barangay profile first. Nothing was changed.');
+      }
+      signatories = {
+        punongBarangayName: (request.punongBarangayName ?? '').trim(),
+        treasurerName: (request.treasurerName ?? '').trim(),
+      };
+      return settingsInfo();
+    case 'save_numbering':
+      guardFor('administrator', true);
+      checkPattern('RCD', request.rcdPattern ?? '', request.rcdSerialDigits ?? '');
+      checkPattern('DV', request.dvPattern ?? '', request.dvSerialDigits ?? '');
+      rcd = { pattern: request.rcdPattern, digits: request.rcdSerialDigits };
+      dv = { pattern: request.dvPattern, digits: request.dvSerialDigits };
+      return settingsInfo();
+    case 'save_display':
+      guardFor('administrator', true);
+      if (!['normal', 'larger'].includes(request.textSize ?? '')) {
+        throw refuse('failed', 'The text size is not valid. Nothing was changed.');
+      }
+      textSize = request.textSize;
+      return settingsInfo();
+    case 'get_security_settings':
+      guardFor('administrator', false);
+      return securityInfo();
+    case 'save_security_settings': {
+      guardFor('administrator', true);
+      const minutes = request.autoLockMinutes ?? '';
+      if (!/^\d+$/.test(minutes) || Number(minutes) < 1 || Number(minutes) > 60) {
+        throw refuse(
+          'failed',
+          'The auto-lock time is not valid: use 1 to 60 minutes. Nothing was changed.',
+        );
+      }
+      savedAutoLock = Number(minutes);
+      return securityInfo();
+    }
+    case 'list_fiscal_years':
+      guardFor('treasurer', false);
+      return fiscalYearsInfo();
+    case 'create_fiscal_year': {
+      guardFor('treasurer', true);
+      const year = (args?.request as { year?: number } | undefined)?.year ?? 0;
+      if (year < 2000 || year > LAST_YEAR) {
+        throw refuse('failed', `The fiscal year must be between 2000 and ${LAST_YEAR}.`);
+      }
+      if (fiscalYears.some((existing) => existing.year === year)) {
+        throw refuse('failed', `Fiscal year ${year} already exists. Nothing was changed.`);
+      }
+      addFiscalYear(year);
+      return fiscalYearsInfo();
     }
     default:
       throw refuse('failed', 'Something went wrong. Nothing was changed.');
