@@ -7,7 +7,7 @@ Measurements on the developer's own hardware, which CI cannot make ([testing.md]
 | Measure | How | Target |
 | --- | --- | --- |
 | Argon2id hashing time | `cargo run --release -p treasurer-core --example argon2_timing` (opens no database, reads no key). Record the median | About 500 ms (accepted range printed by the tool) |
-| Database open time | Shown under "Database details" on the Login screen: "Opened in … ms" | Under 200 ms ([decision 0002](decisions/0002-database-encryption-key.md)) |
+| Database open time | On the Login screen, open the "Database OK" panel: "Opened in … ms" | Under 200 ms ([decision 0002](decisions/0002-database-encryption-key.md)) |
 | Cold start | With the app already built once, from the moment the console prints `Running target\debug\…` to the Login screen being usable, with a stopwatch. This is a debug build, so it is an upper bound for the release build ([remaining M1 plan](../milestones/M1-foundation-plan.md), D6) | Under 5 s |
 | Idle memory | Task Manager, Details tab, after 1 minute idle on the Dashboard: add the Memory (private working set) of the app's process and every `msedgewebview2.exe` process it started (the app's group on the Processes tab shows the total) | Recorded; no limit set for M1 |
 
