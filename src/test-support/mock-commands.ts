@@ -14,6 +14,8 @@ import type {
   DashboardInfo,
   FiscalYearInfo,
   FiscalYearsInfo,
+  FundInfo,
+  FundsInfo,
   MenuEntry,
   NumberPatternInfo,
   SecuritySettingsInfo,
@@ -54,6 +56,10 @@ export interface MockConfig {
   textSize?: string;
   /** Fiscal years that already exist. */
   fiscalYears?: number[];
+  /** Loads the standard funds before the page opens. */
+  fundTemplateLoaded?: boolean;
+  /** Codes of funds that other records use, so their code is fixed. */
+  usedFunds?: string[];
 }
 
 interface MockControl {
@@ -189,6 +195,7 @@ function sessionInfo(user: MockUser): SessionInfo {
   const menu: MenuEntry[] = [{ key: 'dashboard', label: 'Dashboard' }];
   if (user.role === 'treasurer') {
     menu.push({ key: 'fiscal-years', label: 'Fiscal years' });
+    menu.push({ key: 'funds', label: 'Funds' });
   }
   if (user.role === 'administrator') {
     menu.push({ key: 'settings', label: 'Settings' });
@@ -299,6 +306,113 @@ function addFiscalYear(year: number): void {
 
 for (const year of config.fiscalYears ?? []) {
   addFiscalYear(year);
+}
+
+// Funds (M1-11). The real rules are tested in Rust (crates/storage/tests/funds.rs and
+// master_data_commands.rs); this only mimics the replies.
+const FUND_TEMPLATE: [string, string, number, string, string, string][] = [
+  ['GF', 'General Fund', 0, '', '', ''],
+  ['DF', '20% Development Fund', 2000, 'Annual NTA', 'Minimum ("no less than")', 'LGC s. 287'],
+  ['SK', 'Sangguniang Kabataan', 1000, 'General funds of the barangay', 'Fixed', 'LGC s. 329'],
+  [
+    'BDRRMF',
+    'Barangay DRRM Fund',
+    500,
+    'Estimated revenue from regular sources',
+    'Minimum',
+    'RA 10121',
+  ],
+  ['GAD', 'Gender and Development', 500, "LGU's total budget appropriations", 'Minimum', 'RA 7192'],
+  ['SCPWD', 'Senior Citizens and PWD', 0, 'None set', 'No percentage in the manual', 'RA 7432'],
+  [
+    'BCPC',
+    'Barangay Council for the Protection of Children',
+    100,
+    'NTA of the barangay',
+    'Required',
+    'RA 9344',
+  ],
+];
+const funds: FundInfo[] = [];
+let nextFundId = 1;
+
+function percentText(basisPoints: number): string {
+  return `${Math.floor(basisPoints / 100)}.${String(basisPoints % 100).padStart(2, '0')}`;
+}
+
+function parsePercent(text: string): number {
+  const match = /^\s*(\d{0,3})(?:\.(\d{0,2}))?\s*%?\s*$/.exec(text);
+  const basisPoints = match
+    ? Number(match[1] || 0) * 100 + Number((match[2] ?? '').padEnd(2, '0'))
+    : NaN;
+  if (!match || (!match[1] && !match[2]) || basisPoints > 10000) {
+    throw refuse(
+      'failed',
+      'The set-aside percentage is not valid: use a number from 0 to 100 with at most two decimals. Nothing was changed.',
+    );
+  }
+  return basisPoints;
+}
+
+function addFund(code: string, name: string, basisPoints: number): void {
+  const template = FUND_TEMPLATE.find(([templateCode]) => templateCode === code);
+  funds.push({
+    id: nextFundId++,
+    code,
+    name,
+    setAside: `${percentText(basisPoints)}%`,
+    setAsideInput: percentText(basisPoints),
+    calculationBase: template?.[3] ?? '',
+    kind: template?.[4] ?? '',
+    legalReference: template?.[5] ?? '',
+    active: true,
+    status: 'Active',
+    used: (config.usedFunds ?? []).includes(code),
+  });
+}
+
+function fundsInfo(): FundsInfo {
+  return {
+    funds: [...funds],
+    templateMissing: FUND_TEMPLATE.filter(([code]) => !funds.some((f) => f.code === code)).length,
+  };
+}
+
+function loadTemplate(): number {
+  let added = 0;
+  for (const [code, name, basisPoints] of FUND_TEMPLATE) {
+    if (!funds.some((fund) => fund.code === code)) {
+      addFund(code, name, basisPoints);
+      added += 1;
+    }
+  }
+  return added;
+}
+
+if (config.fundTemplateLoaded) {
+  loadTemplate();
+}
+
+function checkFund(
+  request: Request,
+  except?: number,
+): { code: string; name: string; basisPoints: number } {
+  const code = (request.code ?? '').trim().toUpperCase();
+  if (!/^[A-Z0-9-]{1,12}$/.test(code)) {
+    throw refuse(
+      'failed',
+      'The fund code is not valid: use only letters, digits and -. Nothing was changed.',
+    );
+  }
+  const name = (request.name ?? '').trim();
+  if (!name) {
+    throw refuse('failed', 'The fund name is not valid: it is required. Nothing was changed.');
+  }
+  const basisPoints = parsePercent(request.setAside ?? '');
+  if (funds.some((fund) => fund.code === code && fund.id !== except)) {
+    throw refuse('failed', `The fund code ${code} is already used. Nothing was changed.`);
+  }
+  return { code, name, basisPoints };
 }
 
 /** The guard for the new commands: the role that has the permission, and no saving read-only. */
@@ -491,6 +605,53 @@ function handle(command: string, args: Args): unknown {
       }
       addFiscalYear(year);
       return fiscalYearsInfo();
+    }
+    case 'list_funds':
+      guardFor('treasurer', false);
+      return fundsInfo();
+    case 'load_fund_template': {
+      guardFor('treasurer', true);
+      const added = loadTemplate();
+      return { added, funds: fundsInfo() };
+    }
+    case 'create_fund': {
+      guardFor('treasurer', true);
+      const { code, name, basisPoints } = checkFund(request);
+      addFund(code, name, basisPoints);
+      return fundsInfo();
+    }
+    case 'update_fund': {
+      guardFor('treasurer', true);
+      const id = (args?.request as { id?: number } | undefined)?.id;
+      const fund = funds.find((f) => f.id === id);
+      if (!fund) {
+        throw refuse('failed', 'The fund was not found. Nothing was changed.');
+      }
+      const { code, name, basisPoints } = checkFund(request, fund.id);
+      if (code !== fund.code && fund.used) {
+        throw refuse(
+          'failed',
+          'This fund is already used in other records, so its code cannot be changed. Nothing was changed.',
+        );
+      }
+      Object.assign(fund, {
+        code,
+        name,
+        setAside: `${percentText(basisPoints)}%`,
+        setAsideInput: percentText(basisPoints),
+      });
+      return fundsInfo();
+    }
+    case 'set_fund_active': {
+      guardFor('treasurer', true);
+      const toggle = args?.request as { id?: number; active?: boolean } | undefined;
+      const fund = funds.find((f) => f.id === toggle?.id);
+      if (!fund) {
+        throw refuse('failed', 'The fund was not found. Nothing was changed.');
+      }
+      fund.active = toggle?.active ?? fund.active;
+      fund.status = fund.active ? 'Active' : 'Inactive';
+      return fundsInfo();
     }
     default:
       throw refuse('failed', 'Something went wrong. Nothing was changed.');

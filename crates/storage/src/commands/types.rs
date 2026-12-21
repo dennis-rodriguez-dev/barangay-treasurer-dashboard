@@ -310,6 +310,97 @@ pub struct FiscalYearsInfo {
     pub last_year: i32,
 }
 
+/// `create_fund`: a new fund as typed (M1-11).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct CreateFundRequest {
+    /// The code, for example `DF`.
+    pub code: String,
+    /// The name.
+    pub name: String,
+    /// The set-aside percentage as typed, for example `20` or `12.5`.
+    pub set_aside: String,
+}
+
+/// `update_fund`: the fund's id and its fields as typed (M1-11).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct UpdateFundRequest {
+    /// The fund's id.
+    pub id: i64,
+    /// The code. It can change only while the fund is unused.
+    pub code: String,
+    /// The name.
+    pub name: String,
+    /// The set-aside percentage as typed.
+    pub set_aside: String,
+}
+
+/// `set_fund_active` and `set_account_active`: deactivate or reactivate
+/// a record. There is no delete.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct SetActiveRequest {
+    /// The record's id.
+    pub id: i64,
+    /// `false` to deactivate, `true` to reactivate.
+    pub active: bool,
+}
+
+/// One fund, formatted by Rust (M1-11).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct FundInfo {
+    /// The fund's id.
+    pub id: i64,
+    /// The code.
+    pub code: String,
+    /// The name.
+    pub name: String,
+    /// The set-aside percentage, for example `20.00%`. Never enforced.
+    pub set_aside: String,
+    /// The percentage as the form shows it, for example `20.00`.
+    pub set_aside_input: String,
+    /// What the percentage is taken from, for template funds (text only).
+    pub calculation_base: String,
+    /// The kind of rule in the manual, for template funds (text only).
+    pub kind: String,
+    /// The legal reference, for template funds (text only).
+    pub legal_reference: String,
+    /// `false` once deactivated.
+    pub active: bool,
+    /// `Active` or `Inactive`.
+    pub status: String,
+    /// `true` if other records refer to it, so its code is fixed.
+    pub used: bool,
+}
+
+/// The Funds page (M1-11).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct FundsInfo {
+    /// Every fund, in menu order.
+    pub funds: Vec<FundInfo>,
+    /// How many standard template funds are not there yet.
+    pub template_missing: u32,
+}
+
+/// `load_fund_template`: how many funds were added, and the updated list.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct FundTemplateResult {
+    /// Funds added (0 if every template code already exists).
+    pub added: u32,
+    /// The updated list.
+    pub funds: FundsInfo,
+}
+
 /// The signed-in user, without any password, hash or token.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -523,6 +614,12 @@ mod typescript {
             PeriodInfo::decl(&config),
             FiscalYearInfo::decl(&config),
             FiscalYearsInfo::decl(&config),
+            CreateFundRequest::decl(&config),
+            UpdateFundRequest::decl(&config),
+            SetActiveRequest::decl(&config),
+            FundInfo::decl(&config),
+            FundsInfo::decl(&config),
+            FundTemplateResult::decl(&config),
             UserSummary::decl(&config),
             FeatureSummary::decl(&config),
             MenuEntry::decl(&config),

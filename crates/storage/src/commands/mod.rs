@@ -15,27 +15,35 @@ use treasurer_core::auth::Moment;
 use treasurer_core::auth::{
     LOCKOUT_MINUTES, MAX_AUTO_LOCK_MINUTES, MAX_FAILED_ATTEMPTS, MIN_AUTO_LOCK_MINUTES,
 };
+use treasurer_core::funds::{FUND_TEMPLATE, FundDetails, template_fund};
 use treasurer_core::periods::{last_creatable_year, month_name};
 use treasurer_core::settings::number_preview;
 use treasurer_core::{
     BarangayDetails, Entitlements, FIRST_FISCAL_YEAR, Feature, SettingKey, Signatories,
-    format_iso_date, format_long_date, menu_for, ph_date_of, widgets_for,
+    format_iso_date, format_long_date, format_percent, menu_for, percent_number, ph_date_of,
+    widgets_for,
 };
 
 pub use guard::{Access, CommandContext, CommandSpec, Guarded, PublicAccess};
 pub use types::{
     BarangayProfileInfo, ChangePasswordRequest, CommandError, CommandErrorKind,
-    CreateFiscalYearRequest, DashboardInfo, FeatureSummary, FiscalYearInfo, FiscalYearsInfo,
-    LoginRequest, MenuEntry, NumberPatternInfo, PeriodInfo, RecoveryResetRequest,
-    RecoveryResetResponse, SaveBarangayProfileRequest, SaveDisplayRequest, SaveNumberingRequest,
+    CreateFiscalYearRequest, CreateFundRequest, DashboardInfo, FeatureSummary, FiscalYearInfo,
+    FiscalYearsInfo, FundInfo, FundTemplateResult, FundsInfo, LoginRequest, MenuEntry,
+    NumberPatternInfo, PeriodInfo, RecoveryResetRequest, RecoveryResetResponse,
+    SaveBarangayProfileRequest, SaveDisplayRequest, SaveNumberingRequest,
     SaveSecuritySettingsRequest, SaveSignatoriesRequest, Secret, SecuritySettingsInfo, SessionInfo,
-    SetFeatureEnabledRequest, SettingsInfo, SignatoriesInfo, UserSummary, WidgetEntry,
+    SetActiveRequest, SetFeatureEnabledRequest, SettingsInfo, SignatoriesInfo, UpdateFundRequest,
+    UserSummary, WidgetEntry,
 };
 
 use crate::auth::{EndReason, Session};
 use crate::features::load_entitlements;
 use crate::fiscal_years::{
     FiscalYear, create_fiscal_year as create_year, list_fiscal_years as list_years,
+};
+use crate::funds::{
+    Fund, create_fund as add_fund, list_funds as all_funds, load_fund_template as load_template,
+    set_fund_active as set_active_fund, update_fund as save_fund,
 };
 use crate::profile::{get_profile, save_barangay_details, save_signatories as save_names};
 use crate::settings::{save_settings, setting_value, setting_values};
@@ -335,6 +343,121 @@ pub fn create_fiscal_year(
         create_year(guarded.database, &guarded.actor, request.year, now.utc)?;
         fiscal_years_info(guarded.database.connection(), now)
     })
+}
+
+/// `list_funds`: every fund, formatted (`funds.manage`). Not activity.
+pub fn list_funds(context: &mut CommandContext, now: Moment) -> Result<FundsInfo, CommandError> {
+    context.run(&table::LIST_FUNDS, now, |guarded| {
+        funds_info(guarded.database.connection())
+    })
+}
+
+/// `create_fund`: adds a fund and returns the updated list.
+pub fn create_fund(
+    context: &mut CommandContext,
+    request: CreateFundRequest,
+    now: Moment,
+) -> Result<FundsInfo, CommandError> {
+    context.run(&table::CREATE_FUND, now, |guarded| {
+        let details = FundDetails {
+            code: request.code,
+            name: request.name,
+            set_aside: request.set_aside,
+        };
+        add_fund(guarded.database, &guarded.actor, &details, now.utc)?;
+        funds_info(guarded.database.connection())
+    })
+}
+
+/// `update_fund`: saves a fund's code (while unused), name and percentage.
+pub fn update_fund(
+    context: &mut CommandContext,
+    request: UpdateFundRequest,
+    now: Moment,
+) -> Result<FundsInfo, CommandError> {
+    context.run(&table::UPDATE_FUND, now, |guarded| {
+        let details = FundDetails {
+            code: request.code,
+            name: request.name,
+            set_aside: request.set_aside,
+        };
+        save_fund(
+            guarded.database,
+            &guarded.actor,
+            request.id,
+            &details,
+            now.utc,
+        )?;
+        funds_info(guarded.database.connection())
+    })
+}
+
+/// `set_fund_active`: deactivates or reactivates a fund.
+pub fn set_fund_active(
+    context: &mut CommandContext,
+    request: SetActiveRequest,
+    now: Moment,
+) -> Result<FundsInfo, CommandError> {
+    context.run(&table::SET_FUND_ACTIVE, now, |guarded| {
+        set_active_fund(
+            guarded.database,
+            &guarded.actor,
+            request.id,
+            request.active,
+            now.utc,
+        )?;
+        funds_info(guarded.database.connection())
+    })
+}
+
+/// `load_fund_template`: adds the missing standard funds.
+pub fn load_fund_template(
+    context: &mut CommandContext,
+    now: Moment,
+) -> Result<FundTemplateResult, CommandError> {
+    context.run(&table::LOAD_FUND_TEMPLATE, now, |guarded| {
+        let added = load_template(guarded.database, &guarded.actor, now.utc)?;
+        Ok(FundTemplateResult {
+            added: u32::try_from(added).unwrap_or(u32::MAX),
+            funds: funds_info(guarded.database.connection())?,
+        })
+    })
+}
+
+fn funds_info(connection: &Connection) -> Result<FundsInfo, CommandError> {
+    let funds = all_funds(connection)?;
+    let template_missing = FUND_TEMPLATE
+        .iter()
+        .filter(|template| !funds.iter().any(|fund| fund.code == template.code))
+        .count();
+    Ok(FundsInfo {
+        funds: funds.into_iter().map(fund_info).collect(),
+        template_missing: u32::try_from(template_missing).unwrap_or(u32::MAX),
+    })
+}
+
+fn fund_info(fund: Fund) -> FundInfo {
+    let template = template_fund(&fund.code);
+    let text = |pick: fn(&treasurer_core::funds::TemplateFund) -> &'static str| {
+        template.map(pick).unwrap_or_default().to_owned()
+    };
+    FundInfo {
+        set_aside: format_percent(fund.set_aside_bp),
+        set_aside_input: percent_number(fund.set_aside_bp),
+        calculation_base: text(|t| t.calculation_base),
+        kind: text(|t| t.kind),
+        legal_reference: text(|t| t.legal_reference),
+        status: active_label(fund.is_active),
+        active: fund.is_active,
+        used: fund.is_used,
+        id: fund.id,
+        code: fund.code,
+        name: fund.name,
+    }
+}
+
+fn active_label(active: bool) -> String {
+    if active { "Active" } else { "Inactive" }.to_owned()
 }
 
 fn settings_info(connection: &Connection) -> Result<SettingsInfo, CommandError> {

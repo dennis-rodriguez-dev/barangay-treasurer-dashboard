@@ -217,6 +217,62 @@ pub const CREATE_FISCAL_YEAR: CommandSpec = CommandSpec {
     allowed_before_password_change: false,
 };
 
+/// Funds (M1-11): financial set-up (`funds.manage`, the Treasurer) under
+/// `funds.monitoring` (decision 0013).
+pub const LIST_FUNDS: CommandSpec = CommandSpec {
+    name: "list_funds",
+    access: Access::Permitted {
+        feature: Feature::FundsMonitoring,
+        permission: Permission::FundsManage,
+    },
+    counts_as_activity: false,
+    allowed_before_password_change: false,
+};
+
+/// Add a fund.
+pub const CREATE_FUND: CommandSpec = CommandSpec {
+    name: "create_fund",
+    access: Access::Permitted {
+        feature: Feature::FundsMonitoring,
+        permission: Permission::FundsManage,
+    },
+    counts_as_activity: true,
+    allowed_before_password_change: false,
+};
+
+/// Edit a fund's code (while unused), name and percentage.
+pub const UPDATE_FUND: CommandSpec = CommandSpec {
+    name: "update_fund",
+    access: Access::Permitted {
+        feature: Feature::FundsMonitoring,
+        permission: Permission::FundsManage,
+    },
+    counts_as_activity: true,
+    allowed_before_password_change: false,
+};
+
+/// Deactivate or reactivate a fund. There is no delete.
+pub const SET_FUND_ACTIVE: CommandSpec = CommandSpec {
+    name: "set_fund_active",
+    access: Access::Permitted {
+        feature: Feature::FundsMonitoring,
+        permission: Permission::FundsManage,
+    },
+    counts_as_activity: true,
+    allowed_before_password_change: false,
+};
+
+/// Add the missing standard template funds.
+pub const LOAD_FUND_TEMPLATE: CommandSpec = CommandSpec {
+    name: "load_fund_template",
+    access: Access::Permitted {
+        feature: Feature::FundsMonitoring,
+        permission: Permission::FundsManage,
+    },
+    counts_as_activity: true,
+    allowed_before_password_change: false,
+};
+
 /// Every command, in the order the shell registers them.
 pub const COMMANDS: &[CommandSpec] = &[
     GET_DATABASE_STATUS,
@@ -238,4 +294,9 @@ pub const COMMANDS: &[CommandSpec] = &[
     SAVE_SECURITY_SETTINGS,
     LIST_FISCAL_YEARS,
     CREATE_FISCAL_YEAR,
+    LIST_FUNDS,
+    CREATE_FUND,
+    UPDATE_FUND,
+    SET_FUND_ACTIVE,
+    LOAD_FUND_TEMPLATE,
 ];

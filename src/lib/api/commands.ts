@@ -3,8 +3,11 @@ import type {
   ChangePasswordRequest,
   CommandError,
   CreateFiscalYearRequest,
+  CreateFundRequest,
   DashboardInfo,
   FiscalYearsInfo,
+  FundTemplateResult,
+  FundsInfo,
   LoginRequest,
   RecoveryResetRequest,
   RecoveryResetResponse,
@@ -15,8 +18,10 @@ import type {
   SaveSignatoriesRequest,
   SecuritySettingsInfo,
   SessionInfo,
+  SetActiveRequest,
   SetFeatureEnabledRequest,
   SettingsInfo,
+  UpdateFundRequest,
 } from './generated/commands';
 
 export type * from './generated/commands';
@@ -141,4 +146,32 @@ export function listFiscalYears(): Promise<FiscalYearsInfo> {
 /** Creates a fiscal year with its 12 open monthly periods. */
 export function createFiscalYear(request: CreateFiscalYearRequest): Promise<FiscalYearsInfo> {
   return invoke<FiscalYearsInfo>('create_fiscal_year', { request });
+}
+
+/**
+ * Every fund, formatted by Rust (Treasurer, `funds.manage`). Reading them does not postpone the
+ * auto-lock.
+ */
+export function listFunds(): Promise<FundsInfo> {
+  return invoke<FundsInfo>('list_funds');
+}
+
+/** Adds a fund. Rust checks the code, name and percentage. */
+export function createFund(request: CreateFundRequest): Promise<FundsInfo> {
+  return invoke<FundsInfo>('create_fund', { request });
+}
+
+/** Saves a fund. Its code can change only while no record uses it. */
+export function updateFund(request: UpdateFundRequest): Promise<FundsInfo> {
+  return invoke<FundsInfo>('update_fund', { request });
+}
+
+/** Deactivates or reactivates a fund. Funds are never deleted. */
+export function setFundActive(request: SetActiveRequest): Promise<FundsInfo> {
+  return invoke<FundsInfo>('set_fund_active', { request });
+}
+
+/** Adds the standard template funds that are missing; existing funds are never changed. */
+export function loadFundTemplate(): Promise<FundTemplateResult> {
+  return invoke<FundTemplateResult>('load_fund_template');
 }

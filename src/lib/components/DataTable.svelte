@@ -4,10 +4,14 @@
     label: string;
     /** `end` for amounts and other numbers, so their digits line up. */
     align?: 'start' | 'end';
+    /** Lets long text, such as names, wrap onto more lines instead of widening the table. */
+    wrap?: boolean;
   }
 </script>
 
 <script lang="ts" generics="Row extends Record<string, string>">
+  import type { Snippet } from 'svelte';
+
   /**
    * A read-only table of values that Rust has already formatted (amounts as `₱1,234.56`, dates,
    * names). It computes nothing: no totals, no sorting of amounts. The scroll area can be reached
@@ -24,9 +28,22 @@
     empty?: string;
     /** Limits the height so long tables scroll inside the page, for example `20rem`. */
     maxHeight?: string;
+    /** Buttons for one row (for example Edit), shown in a last column. */
+    actions?: Snippet<[Row]>;
+    /** The heading of the actions column. */
+    actionsLabel?: string;
   }
 
-  let { caption, columns, rows, rowKey, empty = 'Nothing to show.', maxHeight }: Props = $props();
+  let {
+    caption,
+    columns,
+    rows,
+    rowKey,
+    empty = 'Nothing to show.',
+    maxHeight,
+    actions,
+    actionsLabel = 'Actions',
+  }: Props = $props();
 
   const id = $props.id();
 </script>
@@ -46,18 +63,20 @@
         {#each columns as column (column.key)}
           <th scope="col" class:end={column.align === 'end'}>{column.label}</th>
         {/each}
+        {#if actions}<th scope="col">{actionsLabel}</th>{/if}
       </tr>
     </thead>
     <tbody>
       {#each rows as row (row[rowKey])}
         <tr>
           {#each columns as column (column.key)}
-            <td class:end={column.align === 'end'}>{row[column.key]}</td>
+            <td class:end={column.align === 'end'} class:wrap={column.wrap}>{row[column.key]}</td>
           {/each}
+          {#if actions}<td><div class="actions">{@render actions(row)}</div></td>{/if}
         </tr>
       {:else}
         <tr>
-          <td class="empty" colspan={columns.length}>{empty}</td>
+          <td class="empty" colspan={columns.length + (actions ? 1 : 0)}>{empty}</td>
         </tr>
       {/each}
     </tbody>
@@ -99,6 +118,14 @@
   }
   tbody tr:nth-child(even) {
     background: #f9fafb;
+  }
+  td.wrap {
+    min-width: 8rem;
+    white-space: normal;
+  }
+  .actions {
+    display: flex;
+    gap: 0.5rem;
   }
   .empty {
     color: var(--text-muted);
