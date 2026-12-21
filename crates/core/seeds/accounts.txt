@@ -1,0 +1,59 @@
+# Standard account list (M1-12, decision 0013).
+#
+# PROVISIONAL AND SYNTHETIC. This is a starting list of income and expense
+# codes for a barangay, written for development. It is not the official
+# chart of accounts of COA, DBM or any LGU, and makes no claim of
+# compliance. A pilot accountant reviews and replaces it before real use
+# (docs/dev/open-questions.md). Treasurers can add accounts, edit titles
+# and deactivate accounts they do not use.
+#
+# One account per line: code|class|title, where class is income or expense.
+# Blank lines and lines starting with # are ignored. Loading the list adds
+# only codes that are missing and never changes an existing account.
+
+# Income
+4-01-010|income|Share from Real Property Tax
+4-01-020|income|Share from Community Tax
+4-01-030|income|Barangay Business Taxes
+4-02-010|income|Barangay Clearance Fees
+4-02-020|income|Business Clearance Fees
+4-02-030|income|Permit Fees
+4-02-040|income|Other Fees and Charges
+4-03-010|income|Rental Income
+4-03-020|income|Interest Income
+4-03-030|income|Other Business Income
+4-04-010|income|Share from National Tax Allotment
+4-04-020|income|Subsidy from the City or Municipality
+4-04-030|income|Subsidy from the Province
+4-04-040|income|Grants and Donations
+4-05-010|income|Miscellaneous Income
+
+# Expense
+5-01-010|expense|Honoraria
+5-01-020|expense|Salaries and Wages
+5-01-030|expense|Cash Gift
+5-01-040|expense|Year-End Bonus
+5-01-050|expense|Social Security and Insurance Contributions
+5-01-060|expense|Other Personnel Benefits
+5-02-010|expense|Travelling Expenses
+5-02-020|expense|Training Expenses
+5-02-030|expense|Office Supplies Expenses
+5-02-040|expense|Fuel, Oil and Lubricants Expenses
+5-02-050|expense|Other Supplies and Materials Expenses
+5-02-060|expense|Water Expenses
+5-02-070|expense|Electricity Expenses
+5-02-080|expense|Telephone and Internet Expenses
+5-02-090|expense|Repairs and Maintenance
+5-02-100|expense|Insurance Expenses
+5-02-110|expense|Representation Expenses
+5-02-120|expense|Fidelity Bond Premiums
+5-02-130|expense|Professional Services
+5-02-140|expense|Security and Janitorial Services
+5-02-150|expense|Disaster Risk Reduction and Management Expenses
+5-02-160|expense|Gender and Development Programs
+5-02-170|expense|Programs for Senior Citizens and Persons with Disabilities
+5-02-180|expense|Programs for the Protection of Children
+5-02-190|expense|Sangguniang Kabataan Programs
+5-02-200|expense|Donations
+5-02-210|expense|Other Maintenance and Operating Expenses
+5-03-010|expense|Bank Charges

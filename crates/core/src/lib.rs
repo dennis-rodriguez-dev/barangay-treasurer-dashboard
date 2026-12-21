@@ -13,8 +13,10 @@
 //! ([`license`]). M1-09 adds the menu registry ([`navigation`]), and M1-15 the dashboard
 //! widget registry ([`dashboard`]). M1-10 adds the editable settings and profile rules
 //! ([`settings`]) and the fiscal year and period model ([`periods`]). M1-11 adds
-//! percentages and the fund template ([`funds`]).
+//! percentages and the fund template ([`funds`]), and M1-12 the flat chart of
+//! accounts with its bundled standard list ([`accounts`]).
 
+pub mod accounts;
 pub mod auth;
 pub mod dashboard;
 pub mod dates;
