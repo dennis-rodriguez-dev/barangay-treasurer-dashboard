@@ -13,6 +13,7 @@
 //! runs every command the UI can call through one guard ([`commands`]). M1-10
 //! adds the barangay profile ([`profile`]), the editable settings
 //! ([`settings`]) and fiscal years with their periods ([`fiscal_years`]).
+//! M1-11 adds funds ([`funds`]).
 //! Business rules stay in `treasurer-core`.
 //!
 //! The rules that protect existing records are recorded in
@@ -28,11 +29,13 @@ pub mod dev_profile;
 pub mod error;
 pub mod features;
 pub mod fiscal_years;
+pub mod funds;
 pub mod integrity;
 mod json;
 pub mod key;
 pub mod migrations;
 pub mod profile;
+mod references;
 pub mod roles;
 pub mod safety_copy;
 pub mod settings;
