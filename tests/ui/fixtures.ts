@@ -14,6 +14,7 @@ const SECRETS = [
   TREASURER.password,
   ENCODER.password,
   'new-synthetic-phrase-42',
+  'something-else-42',
   TEMPORARY_PASSWORD,
 ];
 
@@ -32,6 +33,7 @@ export interface MockConfig {
   accountSeedLoaded?: boolean;
   usedAccounts?: string[];
   auditEntries?: number;
+  setupNeeded?: boolean;
 }
 
 interface Fixtures {

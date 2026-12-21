@@ -5,6 +5,7 @@
   import ForgotPasswordScreen from './lib/screens/ForgotPasswordScreen.svelte';
   import LockScreen from './lib/screens/LockScreen.svelte';
   import LoginScreen from './lib/screens/LoginScreen.svelte';
+  import SetupWizard from './lib/screens/SetupWizard.svelte';
   import AppLayout from './lib/shell/AppLayout.svelte';
   import StatusBanners from './lib/shell/StatusBanners.svelte';
   import { session } from './lib/session.svelte';
@@ -27,6 +28,8 @@
   <main class="auth-page"><p role="status">Opening the database…</p></main>
 {:else if session.phase === 'databaseError'}
   <DatabaseErrorScreen />
+{:else if session.phase === 'setup'}
+  <SetupWizard />
 {:else if session.phase === 'login'}
   <LoginScreen />
 {:else if session.phase === 'forgotPassword'}

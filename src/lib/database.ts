@@ -45,6 +45,8 @@ export interface DatabaseStatus {
    * built into the app, or null. Decisions always use the built-in matrix.
    */
   roleMatrixProblem: string | null;
+  /** True while no Administrator exists, so the first-run setup wizard runs (M1-14). */
+  setupNeeded: boolean;
 }
 
 /** Asks the Rust core how opening the database went. */
