@@ -2,7 +2,7 @@
 
 An offline-first Windows desktop application for Philippine barangay treasurers. It records collections, official receipts, deposits, disbursements, budget, bank reconciliation and property, and computes cashbooks, fund balances and standard reports from that single record.
 
-> **Status:** pre-release, in active development. **Current milestone: M1 - Foundation.** Tasks M1-00 (repository hardening), M1-01 (Money type), M1-02 (encrypted database), M1-03 (migrations and baseline schema), M1-04 (audit service), M1-05 (authentication), M1-06 (roles and permissions), M1-07 (feature registry and entitlements), M1-08 (command layer), M1-09 (UI shell and component kit), M1-10 (settings, fiscal years and periods) and M1-15 (dashboard shell) are complete, and the development workflow runs the tests on Windows CI as well. Next is M1-11 (funds). Not ready for use with real barangay data.
+> **Status:** pre-release, in active development. **Current milestone: M1 - Foundation.** Tasks M1-00 (repository hardening), M1-01 (Money type), M1-02 (encrypted database), M1-03 (migrations and baseline schema), M1-04 (audit service), M1-05 (authentication), M1-06 (roles and permissions), M1-07 (feature registry and entitlements), M1-08 (command layer), M1-09 (UI shell and component kit), M1-10 (settings, fiscal years and periods) and M1-15 (dashboard shell) are complete, and the development workflow runs the tests on Windows CI as well. M1-11 (funds) and M1-12 (chart of accounts) are in review as Part 1 of the remaining M1 work; Part 2 is M1-13 and Part 3 is M1-14 with M1-16 ([decision 0012](docs/dev/decisions/0012-milestone-workflow-in-1-to-3-prs.md)). Not ready for use with real barangay data.
 
 ## Project overview
 
@@ -103,7 +103,7 @@ npx tauri build    # Windows installer (unsigned during MVP development)
 | `docs/` | Project documentation (see the index below) |
 | `public/` | Static assets served with the UI |
 | `.github/workflows/` | Continuous integration: Linux and Windows tests (`ci.yml`), Windows app smoke test (`windows-app.yml`) |
-| `tests/ui/` | Playwright UI tests (keyboard only, 1366 × 768 layout, sign-in screens, dashboard, settings, fiscal years) against a synthetic stand-in for the commands in `src/test-support/` |
+| `tests/ui/` | Playwright UI tests (keyboard only, 1366 × 768 layout, sign-in screens, dashboard, settings, fiscal years, funds, chart of accounts) against a synthetic stand-in for the commands in `src/test-support/` |
 | `scripts/` | `windows-check.ps1` for manual Windows checks; `ci/` scripts used only by CI |
 | `CLAUDE.md`, `.claude/skills/` | Project instructions and workflow skills for Claude (planning, implementing, reviewing, Windows verification, documentation) |
 | `Cargo.toml`, `rust-toolchain.toml` | Rust workspace definition and pinned toolchain |
@@ -123,6 +123,7 @@ npx tauri build    # Windows installer (unsigned during MVP development)
 - **Workspace layout.** Business logic lives in a Cargo workspace under `crates/` (`core` and `storage` now; `reports` and `licensing` later). These crates compile and test on any platform without the UI, so CI is fast. CI also runs them on Windows, together with the Credential Manager tests and a smoke test of the app ([decision 0005](docs/dev/decisions/0005-testing-workflow-and-dev-profile.md)).
 - **The UI decides nothing.** The sidebar menu comes from Rust with the session (each page names its feature and permission), the screen locks itself when Rust says the session ended, and only real keyboard or mouse input postpones the auto-lock. See [decision 0008](docs/dev/decisions/0008-ui-shell-menu-and-activity.md). Dashboard widgets are decided in Rust the same way, and the dashboard refreshes after each posting, never on a timer ([decision 0009](docs/dev/decisions/0009-dashboard-widgets-and-refresh.md)).
 - **Settings are a fixed list.** The Administrator edits the barangay profile, signatories, auto-lock time, provisional RCD and DV number formats and text size; only an allow-list of settings can be changed, and each change is audited with its value before and after. The Treasurer creates fiscal years, each with 12 open monthly periods. See [decision 0010](docs/dev/decisions/0010-settings-fiscal-years-and-periods.md).
+- **Funds and accounts are never deleted.** The Treasurer loads the standard funds and a provisional account list, and can add, edit and deactivate them. Funds are monitoring categories, not bank accounts; their set-aside percentages are shown with their legal basis but never enforced. Once another record refers to a fund or account, its code cannot change. See [decision 0013](docs/dev/decisions/0013-funds-and-chart-of-accounts.md).
 - **Locked-down web view.** A strict Content Security Policy and minimal Tauri capabilities: the UI can only reach the Rust core through the app's own commands.
 
 ## Roadmap

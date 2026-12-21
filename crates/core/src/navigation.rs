@@ -20,6 +20,10 @@ pub enum Page {
     Dashboard,
     /// Fiscal years and their 12 accounting periods (M1-10, Treasurer).
     FiscalYears,
+    /// Funds and the standard fund template (M1-11, Treasurer).
+    Funds,
+    /// The flat chart of accounts (M1-12, Treasurer).
+    ChartOfAccounts,
     /// System settings: barangay profile, signatories, security, numbering
     /// and display (M1-10, Administrator).
     Settings,
@@ -35,6 +39,8 @@ impl Page {
     pub const ALL: &'static [Page] = &[
         Page::Dashboard,
         Page::FiscalYears,
+        Page::Funds,
+        Page::ChartOfAccounts,
         Page::Settings,
         #[cfg(debug_assertions)]
         Page::ComponentGallery,
@@ -45,6 +51,8 @@ impl Page {
         match self {
             Page::Dashboard => "dashboard",
             Page::FiscalYears => "fiscal-years",
+            Page::Funds => "funds",
+            Page::ChartOfAccounts => "chart-of-accounts",
             Page::Settings => "settings",
             #[cfg(debug_assertions)]
             Page::ComponentGallery => "component-gallery",
@@ -56,6 +64,8 @@ impl Page {
         match self {
             Page::Dashboard => "Dashboard",
             Page::FiscalYears => "Fiscal years",
+            Page::Funds => "Funds",
+            Page::ChartOfAccounts => "Chart of accounts",
             Page::Settings => "Settings",
             #[cfg(debug_assertions)]
             Page::ComponentGallery => "Component gallery (development)",
@@ -69,6 +79,7 @@ impl Page {
             // Fiscal years are financial set-up, so they follow the license
             // like funds (decision 0010).
             Page::FiscalYears => Feature::FundsMonitoring,
+            Page::Funds | Page::ChartOfAccounts => Feature::FundsMonitoring,
             // Settings opens with its Security tab's platform feature, so
             // system configuration stays reachable whatever the license
             // state (decision 0010).
@@ -83,6 +94,8 @@ impl Page {
         match self {
             Page::Dashboard => Some(Permission::DashboardView),
             Page::FiscalYears => Some(Permission::FiscalYearsManage),
+            Page::Funds => Some(Permission::FundsManage),
+            Page::ChartOfAccounts => Some(Permission::AccountsManage),
             Page::Settings => Some(Permission::SettingsManage),
             #[cfg(debug_assertions)]
             Page::ComponentGallery => None,
@@ -144,7 +157,7 @@ mod tests {
             assert_eq!(Page::from_key(page.key()), Some(*page));
             assert!(!page.label().is_empty());
         }
-        assert_eq!(Page::from_key("funds"), None);
+        assert_eq!(Page::from_key("no-such-page"), None);
     }
 
     #[test]
@@ -196,6 +209,16 @@ mod tests {
             );
             assert_eq!(
                 menu.contains(&Page::FiscalYears),
+                role == Role::Treasurer,
+                "{role:?}"
+            );
+            assert_eq!(
+                menu.contains(&Page::Funds),
+                role == Role::Treasurer,
+                "{role:?}"
+            );
+            assert_eq!(
+                menu.contains(&Page::ChartOfAccounts),
                 role == Role::Treasurer,
                 "{role:?}"
             );

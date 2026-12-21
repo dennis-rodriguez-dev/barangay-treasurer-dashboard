@@ -42,6 +42,16 @@ pub fn run() {
             commands::save_security_settings,
             commands::list_fiscal_years,
             commands::create_fiscal_year,
+            commands::list_funds,
+            commands::create_fund,
+            commands::update_fund,
+            commands::set_fund_active,
+            commands::load_fund_template,
+            commands::list_accounts,
+            commands::create_account,
+            commands::update_account,
+            commands::set_account_active,
+            commands::load_account_seed,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

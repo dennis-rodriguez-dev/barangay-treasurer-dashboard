@@ -1,6 +1,6 @@
 # Version 1.0 roadmap
 
-Approved 2026-12-21 ([decision 0011](../dev/decisions/0011-two-role-standard-product-and-mvp-scope.md)). All 18 approved requirements, each at the smallest size that does the daily treasury job, with two roles: Administrator and Treasurer. Anything not listed here is outside version 1.0. Each milestone gets a one-page plan when it starts, and is delivered in 1 or 2 PRs.
+Approved 2026-12-21 ([decision 0011](../dev/decisions/0011-two-role-standard-product-and-mvp-scope.md)). All 18 approved requirements, each at the smallest size that does the daily treasury job, with two roles: Administrator and Treasurer. Anything not listed here is outside version 1.0. Each milestone gets a one-page plan when it starts, and is delivered in 1 to 3 PRs, with at most one manual Windows session ([decision 0012](../dev/decisions/0012-milestone-workflow-in-1-to-3-prs.md)).
 
 | # | Milestone | Must build | Kept simple | Manual Windows check | Est. days |
 | --- | --- | --- | --- | --- | --- |

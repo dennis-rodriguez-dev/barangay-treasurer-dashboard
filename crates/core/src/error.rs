@@ -106,6 +106,16 @@ pub enum CoreError {
         reason: &'static str,
     },
 
+    /// A fund or account field is not valid (M1-11, M1-12). Nothing was
+    /// saved.
+    #[error("The {field} is not valid: {reason}. Nothing was changed.")]
+    InvalidField {
+        /// Which field, for example "fund code".
+        field: &'static str,
+        /// Why, in plain language.
+        reason: &'static str,
+    },
+
     /// A fiscal year is outside the years the app accepts.
     #[error("The fiscal year must be between {first} and {last}.")]
     InvalidFiscalYear {

@@ -9,11 +9,15 @@
  */
 import { mockIPC } from '@tauri-apps/api/mocks';
 import type {
+  AccountInfo,
+  AccountsInfo,
   CommandError,
   CommandErrorKind,
   DashboardInfo,
   FiscalYearInfo,
   FiscalYearsInfo,
+  FundInfo,
+  FundsInfo,
   MenuEntry,
   NumberPatternInfo,
   SecuritySettingsInfo,
@@ -54,6 +58,14 @@ export interface MockConfig {
   textSize?: string;
   /** Fiscal years that already exist. */
   fiscalYears?: number[];
+  /** Loads the standard funds before the page opens. */
+  fundTemplateLoaded?: boolean;
+  /** Codes of funds that other records use, so their code is fixed. */
+  usedFunds?: string[];
+  /** Loads the standard account list before the page opens. */
+  accountSeedLoaded?: boolean;
+  /** Codes of accounts that other records use, so their code and class are fixed. */
+  usedAccounts?: string[];
 }
 
 interface MockControl {
@@ -189,6 +201,8 @@ function sessionInfo(user: MockUser): SessionInfo {
   const menu: MenuEntry[] = [{ key: 'dashboard', label: 'Dashboard' }];
   if (user.role === 'treasurer') {
     menu.push({ key: 'fiscal-years', label: 'Fiscal years' });
+    menu.push({ key: 'funds', label: 'Funds' });
+    menu.push({ key: 'chart-of-accounts', label: 'Chart of accounts' });
   }
   if (user.role === 'administrator') {
     menu.push({ key: 'settings', label: 'Settings' });
@@ -299,6 +313,198 @@ function addFiscalYear(year: number): void {
 
 for (const year of config.fiscalYears ?? []) {
   addFiscalYear(year);
+}
+
+// Funds (M1-11). The real rules are tested in Rust (crates/storage/tests/funds.rs and
+// master_data_commands.rs); this only mimics the replies.
+const FUND_TEMPLATE: [string, string, number, string, string, string][] = [
+  ['GF', 'General Fund', 0, '', '', ''],
+  ['DF', '20% Development Fund', 2000, 'Annual NTA', 'Minimum ("no less than")', 'LGC s. 287'],
+  ['SK', 'Sangguniang Kabataan', 1000, 'General funds of the barangay', 'Fixed', 'LGC s. 329'],
+  [
+    'BDRRMF',
+    'Barangay DRRM Fund',
+    500,
+    'Estimated revenue from regular sources',
+    'Minimum',
+    'RA 10121',
+  ],
+  ['GAD', 'Gender and Development', 500, "LGU's total budget appropriations", 'Minimum', 'RA 7192'],
+  ['SCPWD', 'Senior Citizens and PWD', 0, 'None set', 'No percentage in the manual', 'RA 7432'],
+  [
+    'BCPC',
+    'Barangay Council for the Protection of Children',
+    100,
+    'NTA of the barangay',
+    'Required',
+    'RA 9344',
+  ],
+];
+const funds: FundInfo[] = [];
+let nextFundId = 1;
+
+function percentText(basisPoints: number): string {
+  return `${Math.floor(basisPoints / 100)}.${String(basisPoints % 100).padStart(2, '0')}`;
+}
+
+function parsePercent(text: string): number {
+  const match = /^\s*(\d{0,3})(?:\.(\d{0,2}))?\s*%?\s*$/.exec(text);
+  const basisPoints = match
+    ? Number(match[1] || 0) * 100 + Number((match[2] ?? '').padEnd(2, '0'))
+    : NaN;
+  if (!match || (!match[1] && !match[2]) || basisPoints > 10000) {
+    throw refuse(
+      'failed',
+      'The set-aside percentage is not valid: use a number from 0 to 100 with at most two decimals. Nothing was changed.',
+    );
+  }
+  return basisPoints;
+}
+
+function addFund(code: string, name: string, basisPoints: number): void {
+  const template = FUND_TEMPLATE.find(([templateCode]) => templateCode === code);
+  funds.push({
+    id: nextFundId++,
+    code,
+    name,
+    setAside: `${percentText(basisPoints)}%`,
+    setAsideInput: percentText(basisPoints),
+    calculationBase: template?.[3] ?? '',
+    kind: template?.[4] ?? '',
+    legalReference: template?.[5] ?? '',
+    active: true,
+    status: 'Active',
+    used: (config.usedFunds ?? []).includes(code),
+  });
+}
+
+function fundsInfo(): FundsInfo {
+  return {
+    funds: [...funds],
+    templateMissing: FUND_TEMPLATE.filter(([code]) => !funds.some((f) => f.code === code)).length,
+  };
+}
+
+function loadTemplate(): number {
+  let added = 0;
+  for (const [code, name, basisPoints] of FUND_TEMPLATE) {
+    if (!funds.some((fund) => fund.code === code)) {
+      addFund(code, name, basisPoints);
+      added += 1;
+    }
+  }
+  return added;
+}
+
+if (config.fundTemplateLoaded) {
+  loadTemplate();
+}
+
+function checkFund(
+  request: Request,
+  except?: number,
+): { code: string; name: string; basisPoints: number } {
+  const code = (request.code ?? '').trim().toUpperCase();
+  if (!/^[A-Z0-9-]{1,12}$/.test(code)) {
+    throw refuse(
+      'failed',
+      'The fund code is not valid: use only letters, digits and -. Nothing was changed.',
+    );
+  }
+  const name = (request.name ?? '').trim();
+  if (!name) {
+    throw refuse('failed', 'The fund name is not valid: it is required. Nothing was changed.');
+  }
+  const basisPoints = parsePercent(request.setAside ?? '');
+  if (funds.some((fund) => fund.code === code && fund.id !== except)) {
+    throw refuse('failed', `The fund code ${code} is already used. Nothing was changed.`);
+  }
+  return { code, name, basisPoints };
+}
+
+// Chart of accounts (M1-12). The real rules are tested in Rust (crates/storage/tests/accounts.rs
+// and master_data_commands.rs); this only mimics the replies with a short synthetic list.
+const ACCOUNT_SEED: [string, string, string][] = [
+  ['4-01-010', 'income', 'Share from Real Property Tax'],
+  ['4-02-010', 'income', 'Barangay Clearance Fees'],
+  ['4-04-010', 'income', 'Share from National Tax Allotment'],
+  ['5-02-030', 'expense', 'Office Supplies Expenses'],
+  ['5-02-070', 'expense', 'Electricity Expenses'],
+  ['5-03-010', 'expense', 'Bank Charges'],
+];
+const CLASS_LABELS: Record<string, string> = { income: 'Income', expense: 'Expense' };
+const accounts: AccountInfo[] = [];
+let nextAccountId = 1;
+
+function addAccount(code: string, accountClass: string, title: string): void {
+  accounts.push({
+    id: nextAccountId++,
+    code,
+    title,
+    accountClass,
+    classLabel: CLASS_LABELS[accountClass] ?? accountClass,
+    active: true,
+    status: 'Active',
+    used: (config.usedAccounts ?? []).includes(code),
+  });
+}
+
+function loadSeed(): number {
+  let added = 0;
+  for (const [code, accountClass, title] of ACCOUNT_SEED) {
+    if (!accounts.some((account) => account.code === code)) {
+      addAccount(code, accountClass, title);
+      added += 1;
+    }
+  }
+  return added;
+}
+
+if (config.accountSeedLoaded) {
+  loadSeed();
+}
+
+function accountsInfo(query: string): AccountsInfo {
+  const needle = query.trim().toLowerCase();
+  return {
+    accounts: accounts
+      .filter((a) => `${a.code} ${a.title}`.toLowerCase().includes(needle))
+      .sort((a, b) => (a.code < b.code ? -1 : 1)),
+    total: accounts.length,
+    seedMissing: ACCOUNT_SEED.filter(([code]) => !accounts.some((a) => a.code === code)).length,
+    classes: [
+      { key: 'income', label: 'Income' },
+      { key: 'expense', label: 'Expense' },
+    ],
+  };
+}
+
+function checkAccount(
+  request: Request,
+  except?: number,
+): { code: string; title: string; accountClass: string } {
+  const code = (request.code ?? '').trim().toUpperCase();
+  if (!/^[A-Z0-9][A-Z0-9.-]{0,19}$/.test(code)) {
+    throw refuse(
+      'failed',
+      'The account code is not valid: use only letters, digits, - and .. Nothing was changed.',
+    );
+  }
+  const title = (request.title ?? '').trim();
+  if (!title) {
+    throw refuse('failed', 'The account title is not valid: it is required. Nothing was changed.');
+  }
+  const accountClass = request.accountClass ?? '';
+  if (!CLASS_LABELS[accountClass]) {
+    throw refuse(
+      'failed',
+      'The account class is not valid: choose income or expense. Nothing was changed.',
+    );
+  }
+  if (accounts.some((a) => a.code === code && a.id !== except)) {
+    throw refuse('failed', `The account code ${code} is already used. Nothing was changed.`);
+  }
+  return { code, title, accountClass };
 }
 
 /** The guard for the new commands: the role that has the permission, and no saving read-only. */
@@ -491,6 +697,98 @@ function handle(command: string, args: Args): unknown {
       }
       addFiscalYear(year);
       return fiscalYearsInfo();
+    }
+    case 'list_funds':
+      guardFor('treasurer', false);
+      return fundsInfo();
+    case 'load_fund_template': {
+      guardFor('treasurer', true);
+      const added = loadTemplate();
+      return { added, funds: fundsInfo() };
+    }
+    case 'create_fund': {
+      guardFor('treasurer', true);
+      const { code, name, basisPoints } = checkFund(request);
+      addFund(code, name, basisPoints);
+      return fundsInfo();
+    }
+    case 'update_fund': {
+      guardFor('treasurer', true);
+      const id = (args?.request as { id?: number } | undefined)?.id;
+      const fund = funds.find((f) => f.id === id);
+      if (!fund) {
+        throw refuse('failed', 'The fund was not found. Nothing was changed.');
+      }
+      const { code, name, basisPoints } = checkFund(request, fund.id);
+      if (code !== fund.code && fund.used) {
+        throw refuse(
+          'failed',
+          'This fund is already used in other records, so its code cannot be changed. Nothing was changed.',
+        );
+      }
+      Object.assign(fund, {
+        code,
+        name,
+        setAside: `${percentText(basisPoints)}%`,
+        setAsideInput: percentText(basisPoints),
+      });
+      return fundsInfo();
+    }
+    case 'set_fund_active': {
+      guardFor('treasurer', true);
+      const toggle = args?.request as { id?: number; active?: boolean } | undefined;
+      const fund = funds.find((f) => f.id === toggle?.id);
+      if (!fund) {
+        throw refuse('failed', 'The fund was not found. Nothing was changed.');
+      }
+      fund.active = toggle?.active ?? fund.active;
+      fund.status = fund.active ? 'Active' : 'Inactive';
+      return fundsInfo();
+    }
+    case 'list_accounts':
+      guardFor('treasurer', false);
+      return accountsInfo(request.query ?? '');
+    case 'load_account_seed':
+      guardFor('treasurer', true);
+      return { added: loadSeed() };
+    case 'create_account': {
+      guardFor('treasurer', true);
+      const { code, title, accountClass } = checkAccount(request);
+      addAccount(code, accountClass, title);
+      return null;
+    }
+    case 'update_account': {
+      guardFor('treasurer', true);
+      const id = (args?.request as { id?: number } | undefined)?.id;
+      const account = accounts.find((a) => a.id === id);
+      if (!account) {
+        throw refuse('failed', 'The account was not found. Nothing was changed.');
+      }
+      const { code, title, accountClass } = checkAccount(request, account.id);
+      if ((code !== account.code || accountClass !== account.accountClass) && account.used) {
+        throw refuse(
+          'failed',
+          'This account is already used in other records, so its code and class cannot be changed. Nothing was changed.',
+        );
+      }
+      Object.assign(account, {
+        code,
+        title,
+        accountClass,
+        classLabel: CLASS_LABELS[accountClass],
+      });
+      return null;
+    }
+    case 'set_account_active': {
+      guardFor('treasurer', true);
+      const toggle = args?.request as { id?: number; active?: boolean } | undefined;
+      const account = accounts.find((a) => a.id === toggle?.id);
+      if (!account) {
+        throw refuse('failed', 'The account was not found. Nothing was changed.');
+      }
+      account.active = toggle?.active ?? account.active;
+      account.status = account.active ? 'Active' : 'Inactive';
+      return null;
     }
     default:
       throw refuse('failed', 'Something went wrong. Nothing was changed.');

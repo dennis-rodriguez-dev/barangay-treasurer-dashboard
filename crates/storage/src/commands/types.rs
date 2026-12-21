@@ -310,6 +310,192 @@ pub struct FiscalYearsInfo {
     pub last_year: i32,
 }
 
+/// `create_fund`: a new fund as typed (M1-11).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct CreateFundRequest {
+    /// The code, for example `DF`.
+    pub code: String,
+    /// The name.
+    pub name: String,
+    /// The set-aside percentage as typed, for example `20` or `12.5`.
+    pub set_aside: String,
+}
+
+/// `update_fund`: the fund's id and its fields as typed (M1-11).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct UpdateFundRequest {
+    /// The fund's id.
+    pub id: i64,
+    /// The code. It can change only while the fund is unused.
+    pub code: String,
+    /// The name.
+    pub name: String,
+    /// The set-aside percentage as typed.
+    pub set_aside: String,
+}
+
+/// `set_fund_active` and `set_account_active`: deactivate or reactivate
+/// a record. There is no delete.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct SetActiveRequest {
+    /// The record's id.
+    pub id: i64,
+    /// `false` to deactivate, `true` to reactivate.
+    pub active: bool,
+}
+
+/// One fund, formatted by Rust (M1-11).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct FundInfo {
+    /// The fund's id.
+    pub id: i64,
+    /// The code.
+    pub code: String,
+    /// The name.
+    pub name: String,
+    /// The set-aside percentage, for example `20.00%`. Never enforced.
+    pub set_aside: String,
+    /// The percentage as the form shows it, for example `20.00`.
+    pub set_aside_input: String,
+    /// What the percentage is taken from, for template funds (text only).
+    pub calculation_base: String,
+    /// The kind of rule in the manual, for template funds (text only).
+    pub kind: String,
+    /// The legal reference, for template funds (text only).
+    pub legal_reference: String,
+    /// `false` once deactivated.
+    pub active: bool,
+    /// `Active` or `Inactive`.
+    pub status: String,
+    /// `true` if other records refer to it, so its code is fixed.
+    pub used: bool,
+}
+
+/// The Funds page (M1-11).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct FundsInfo {
+    /// Every fund, in menu order.
+    pub funds: Vec<FundInfo>,
+    /// How many standard template funds are not there yet.
+    pub template_missing: u32,
+}
+
+/// `load_fund_template`: how many funds were added, and the updated list.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct FundTemplateResult {
+    /// Funds added (0 if every template code already exists).
+    pub added: u32,
+    /// The updated list.
+    pub funds: FundsInfo,
+}
+
+/// `list_accounts`: what to search for (M1-12).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ListAccountsRequest {
+    /// Part of a code or title; empty lists every account.
+    pub query: String,
+}
+
+/// `create_account`: a new account as typed (M1-12).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct CreateAccountRequest {
+    /// The code, for example `5-02-030`.
+    pub code: String,
+    /// The title.
+    pub title: String,
+    /// `income` or `expense`.
+    pub account_class: String,
+}
+
+/// `update_account`: the account's id and its fields as typed (M1-12).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct UpdateAccountRequest {
+    /// The account's id.
+    pub id: i64,
+    /// The code. It can change only while the account is unused.
+    pub code: String,
+    /// The title.
+    pub title: String,
+    /// `income` or `expense`. It can change only while the account is unused.
+    pub account_class: String,
+}
+
+/// One account class the form offers (M1-12).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct AccountClassOption {
+    /// `income` or `expense`.
+    pub key: String,
+    /// `Income` or `Expense`.
+    pub label: String,
+}
+
+/// One account, formatted by Rust (M1-12).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct AccountInfo {
+    /// The account's id.
+    pub id: i64,
+    /// The code.
+    pub code: String,
+    /// The title.
+    pub title: String,
+    /// `income` or `expense`.
+    pub account_class: String,
+    /// `Income` or `Expense`.
+    pub class_label: String,
+    /// `false` once deactivated.
+    pub active: bool,
+    /// `Active` or `Inactive`.
+    pub status: String,
+    /// `true` if other records refer to it, so its code and class are fixed.
+    pub used: bool,
+}
+
+/// The Chart of accounts page (M1-12).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct AccountsInfo {
+    /// The accounts that match the search, ordered by code.
+    pub accounts: Vec<AccountInfo>,
+    /// How many accounts exist in all.
+    pub total: u32,
+    /// How many accounts of the bundled standard list are not there yet.
+    pub seed_missing: u32,
+    /// The classes the form offers.
+    pub classes: Vec<AccountClassOption>,
+}
+
+/// `load_account_seed`: how many accounts were added.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct AccountSeedResult {
+    /// Accounts added (0 if every code of the list already exists).
+    pub added: u32,
+}
+
 /// The signed-in user, without any password, hash or token.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -523,6 +709,19 @@ mod typescript {
             PeriodInfo::decl(&config),
             FiscalYearInfo::decl(&config),
             FiscalYearsInfo::decl(&config),
+            CreateFundRequest::decl(&config),
+            UpdateFundRequest::decl(&config),
+            SetActiveRequest::decl(&config),
+            FundInfo::decl(&config),
+            FundsInfo::decl(&config),
+            FundTemplateResult::decl(&config),
+            ListAccountsRequest::decl(&config),
+            CreateAccountRequest::decl(&config),
+            UpdateAccountRequest::decl(&config),
+            AccountClassOption::decl(&config),
+            AccountInfo::decl(&config),
+            AccountsInfo::decl(&config),
+            AccountSeedResult::decl(&config),
             UserSummary::decl(&config),
             FeatureSummary::decl(&config),
             MenuEntry::decl(&config),

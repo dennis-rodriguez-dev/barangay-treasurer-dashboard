@@ -19,6 +19,10 @@ export interface MockConfig {
   widgets?: { key: string; title: string }[];
   textSize?: 'normal' | 'larger';
   fiscalYears?: number[];
+  fundTemplateLoaded?: boolean;
+  usedFunds?: string[];
+  accountSeedLoaded?: boolean;
+  usedAccounts?: string[];
 }
 
 interface Fixtures {

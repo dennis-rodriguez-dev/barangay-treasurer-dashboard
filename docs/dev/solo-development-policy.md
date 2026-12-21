@@ -37,7 +37,7 @@ This project is built by one independent developer, testing locally, with no pai
 - `main` always builds and passes tests.
 - Work on `feat/<milestone>-<short-name>` or `fix/<short-name>` branches.
 - Open a pull request into `main` for every change, even when working alone, so CI runs and history stays reviewable.
-- A pull request may hold several closely related roadmap tasks when the milestone plan groups them. Each task keeps its own commits (task ID first) and its own acceptance criteria in the pull request checklist. Split a grouped pull request along task lines if it grows past about 1,500 changed lines excluding tests, or becomes hard to review.
+- A pull request may hold several closely related roadmap tasks when the milestone plan groups them. Each task keeps its own commits (task ID first) and its own acceptance criteria in the pull request checklist. Split a grouped pull request along task lines if it grows past about 2,000 changed lines excluding tests, or becomes hard to review. Each milestone is 1 to 3 pull requests ([decision 0012](decisions/0012-milestone-workflow-in-1-to-3-prs.md)).
 - Run `npm run verify` before opening a pull request, and fix every CI failure (Linux and Windows) before asking for review.
 - The repository owner reviews and merges. Nothing is merged without the owner's approval.
 - A manual Windows check is requested only when CI cannot test something; the pull request then has a **Windows check needed** section with `scripts/windows-check.ps1` and the expected results. Results go in the pull request, and into a decision record only when they change or confirm a decision.

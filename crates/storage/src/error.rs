@@ -265,6 +265,36 @@ pub enum StorageError {
         year: i32,
     },
 
+    /// A fund or account with this code already exists (M1-11, M1-12).
+    #[error("The {what} code {code} is already used. Nothing was changed.")]
+    CodeTaken {
+        /// `fund` or `account`.
+        what: &'static str,
+        /// The code.
+        code: String,
+    },
+
+    /// A record is already referred to by other records, so its code (and
+    /// an account's class) cannot change (M1-11, M1-12). Records are never
+    /// deleted.
+    #[error(
+        "This {what} is already used in other records, so its {fields} cannot be changed. \
+         Nothing was changed."
+    )]
+    CodeLocked {
+        /// `fund` or `account`.
+        what: &'static str,
+        /// `code`, or `code and class`.
+        fields: &'static str,
+    },
+
+    /// No fund or account with this id.
+    #[error("The {what} was not found. Nothing was changed.")]
+    RecordNotFound {
+        /// `fund` or `account`.
+        what: &'static str,
+    },
+
     /// No user account with this id.
     #[error("The user account was not found.")]
     UserNotFound,

@@ -13,11 +13,13 @@ use tauri::State;
 use treasurer_core::auth::Moment;
 use treasurer_storage::CommandContext;
 use treasurer_storage::commands::{
-    self as guarded, ChangePasswordRequest, CommandError, CommandErrorKind,
-    CreateFiscalYearRequest, DashboardInfo, FiscalYearsInfo, LoginRequest, RecoveryResetRequest,
-    RecoveryResetResponse, SaveBarangayProfileRequest, SaveDisplayRequest, SaveNumberingRequest,
-    SaveSecuritySettingsRequest, SaveSignatoriesRequest, SecuritySettingsInfo, SessionInfo,
-    SetFeatureEnabledRequest, SettingsInfo, table,
+    self as guarded, AccountSeedResult, AccountsInfo, ChangePasswordRequest, CommandError,
+    CommandErrorKind, CreateAccountRequest, CreateFiscalYearRequest, CreateFundRequest,
+    DashboardInfo, FiscalYearsInfo, FundTemplateResult, FundsInfo, ListAccountsRequest,
+    LoginRequest, RecoveryResetRequest, RecoveryResetResponse, SaveBarangayProfileRequest,
+    SaveDisplayRequest, SaveNumberingRequest, SaveSecuritySettingsRequest, SaveSignatoriesRequest,
+    SecuritySettingsInfo, SessionInfo, SetActiveRequest, SetFeatureEnabledRequest, SettingsInfo,
+    UpdateAccountRequest, UpdateFundRequest, table,
 };
 
 use crate::database::{DatabaseState, DatabaseStatus};
@@ -160,4 +162,79 @@ pub fn create_fiscal_year(
     request: CreateFiscalYearRequest,
 ) -> Result<FiscalYearsInfo, CommandError> {
     guarded::create_fiscal_year(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn list_funds(state: State<'_, DatabaseState>) -> Result<FundsInfo, CommandError> {
+    guarded::list_funds(&mut *context(&state)?, Moment::now())
+}
+
+#[tauri::command]
+pub fn create_fund(
+    state: State<'_, DatabaseState>,
+    request: CreateFundRequest,
+) -> Result<FundsInfo, CommandError> {
+    guarded::create_fund(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn update_fund(
+    state: State<'_, DatabaseState>,
+    request: UpdateFundRequest,
+) -> Result<FundsInfo, CommandError> {
+    guarded::update_fund(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn set_fund_active(
+    state: State<'_, DatabaseState>,
+    request: SetActiveRequest,
+) -> Result<FundsInfo, CommandError> {
+    guarded::set_fund_active(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn load_fund_template(
+    state: State<'_, DatabaseState>,
+) -> Result<FundTemplateResult, CommandError> {
+    guarded::load_fund_template(&mut *context(&state)?, Moment::now())
+}
+
+#[tauri::command]
+pub fn list_accounts(
+    state: State<'_, DatabaseState>,
+    request: ListAccountsRequest,
+) -> Result<AccountsInfo, CommandError> {
+    guarded::list_accounts(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn create_account(
+    state: State<'_, DatabaseState>,
+    request: CreateAccountRequest,
+) -> Result<(), CommandError> {
+    guarded::create_account(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn update_account(
+    state: State<'_, DatabaseState>,
+    request: UpdateAccountRequest,
+) -> Result<(), CommandError> {
+    guarded::update_account(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn set_account_active(
+    state: State<'_, DatabaseState>,
+    request: SetActiveRequest,
+) -> Result<(), CommandError> {
+    guarded::set_account_active(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn load_account_seed(
+    state: State<'_, DatabaseState>,
+) -> Result<AccountSeedResult, CommandError> {
+    guarded::load_account_seed(&mut *context(&state)?, Moment::now())
 }

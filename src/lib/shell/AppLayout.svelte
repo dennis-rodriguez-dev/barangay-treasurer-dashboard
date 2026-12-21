@@ -1,9 +1,11 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { ACCOUNT_PAGES, router } from '../router.svelte';
+  import ChartOfAccountsPage from '../screens/ChartOfAccountsPage.svelte';
   import ChangePasswordPage from '../screens/ChangePasswordPage.svelte';
   import DashboardPage from '../screens/DashboardPage.svelte';
   import FiscalYearsPage from '../screens/FiscalYearsPage.svelte';
+  import FundsPage from '../screens/FundsPage.svelte';
   import NotAvailablePage from '../screens/NotAvailablePage.svelte';
   import SettingsPage from '../screens/SettingsPage.svelte';
   import { session } from '../session.svelte';
@@ -53,6 +55,10 @@
         <SettingsPage />
       {:else if page === 'fiscal-years'}
         <FiscalYearsPage />
+      {:else if page === 'funds'}
+        <FundsPage />
+      {:else if page === 'chart-of-accounts'}
+        <ChartOfAccountsPage />
       {:else if page === 'change-password'}
         <ChangePasswordPage />
       {:else if page === 'component-gallery' && import.meta.env.DEV}
