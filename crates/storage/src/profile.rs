@@ -11,7 +11,7 @@ use chrono::{DateTime, Utc};
 use rusqlite::{Connection, OptionalExtension};
 use treasurer_core::{BarangayDetails, Permission, Signatories};
 
-use crate::audit::NewAuditEntry;
+use crate::audit::{AuditedTransaction, NewAuditEntry};
 use crate::database::Database;
 use crate::error::{StorageError, StorageResult};
 use crate::json::JsonObject;
@@ -74,32 +74,7 @@ pub fn save_barangay_details(
         let c = tx.connection();
         let now = utc_text(now);
         let Some(current) = get_profile(c)? else {
-            c.execute(
-                "INSERT INTO barangay_profile (id, barangay_name, municipality, province, region, \
-                 address, contact, created_at, updated_at) \
-                 VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)",
-                (
-                    &details.barangay_name,
-                    &details.municipality,
-                    &details.province,
-                    &details.region,
-                    &details.address,
-                    &details.contact,
-                    &now,
-                ),
-            )?;
-            let after = detail_fields(&details)
-                .into_iter()
-                .fold(JsonObject::new(), |json, (name, value)| {
-                    json.string(name, value)
-                })
-                .finish();
-            tx.record(
-                &NewAuditEntry::new("barangay_profile.create", "barangay_profile")
-                    .by_user(actor.user_id)
-                    .entity_id("1")
-                    .after(&after),
-            )?;
+            insert_profile(tx, Some(actor.user_id), &details, &now)?;
             return Ok(true);
         };
         let changes = changed(detail_fields(&current.details), detail_fields(&details));
@@ -122,6 +97,45 @@ pub fn save_barangay_details(
         record_update(tx, actor, &changes)?;
         Ok(true)
     })
+}
+
+/// Creates the profile row and records `barangay_profile.create`, inside an
+/// open write. Used by the first save and by first-run setup (M1-14).
+/// `details` must already be validated.
+pub(crate) fn insert_profile(
+    tx: &AuditedTransaction<'_>,
+    by_user: Option<i64>,
+    details: &BarangayDetails,
+    now: &str,
+) -> StorageResult<()> {
+    tx.connection().execute(
+        "INSERT INTO barangay_profile (id, barangay_name, municipality, province, region, \
+         address, contact, created_at, updated_at) \
+         VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)",
+        (
+            &details.barangay_name,
+            &details.municipality,
+            &details.province,
+            &details.region,
+            &details.address,
+            &details.contact,
+            now,
+        ),
+    )?;
+    let after = detail_fields(details)
+        .into_iter()
+        .fold(JsonObject::new(), |json, (name, value)| {
+            json.string(name, value)
+        })
+        .finish();
+    let mut entry = NewAuditEntry::new("barangay_profile.create", "barangay_profile")
+        .entity_id("1")
+        .after(&after);
+    if let Some(by_user) = by_user {
+        entry = entry.by_user(by_user);
+    }
+    tx.record(&entry)?;
+    Ok(())
 }
 
 /// Saves the two signatories. The profile must exist first. Audited as

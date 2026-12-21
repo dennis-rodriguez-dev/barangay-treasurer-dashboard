@@ -26,6 +26,7 @@ pub fn run() {
             commands::get_database_status,
             commands::login,
             commands::reset_password_with_recovery_code,
+            commands::complete_first_run_setup,
             commands::get_session,
             commands::logout,
             commands::lock,

@@ -228,6 +228,11 @@ pub enum StorageError {
     )]
     LastAdministrator,
 
+    /// First-run setup was already done: an Administrator exists or the
+    /// barangay profile was saved (M1-14, decision 0014).
+    #[error("The app is already set up. Log in instead. Nothing was changed.")]
+    SetupAlreadyDone,
+
     /// The first Administrator can be created only while none exists.
     #[error("An Administrator already exists, so first-run setup cannot create another one.")]
     AdministratorExists,

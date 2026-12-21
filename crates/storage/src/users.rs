@@ -431,7 +431,7 @@ pub(crate) fn end_open_sessions(
     Ok(open.len())
 }
 
-struct Prepared {
+pub(crate) struct Prepared {
     password_hash: String,
     recovery_code: Option<RecoveryCode>,
     recovery_code_hash: Option<String>,
@@ -439,7 +439,7 @@ struct Prepared {
 
 /// Validates the details and does the slow hashing before the write
 /// transaction starts, so the database is not locked while hashing.
-fn prepare(hasher: &CredentialHasher, details: &NewUser<'_>) -> StorageResult<Prepared> {
+pub(crate) fn prepare(hasher: &CredentialHasher, details: &NewUser<'_>) -> StorageResult<Prepared> {
     check_username(details.username)?;
     check_full_name(details.full_name)?;
     check_new_password(details.password)?;
@@ -459,7 +459,7 @@ fn prepare(hasher: &CredentialHasher, details: &NewUser<'_>) -> StorageResult<Pr
     })
 }
 
-fn insert(
+pub(crate) fn insert(
     tx: &AuditedTransaction<'_>,
     by_user: Option<i64>,
     details: &NewUser<'_>,

@@ -15,7 +15,7 @@
 //! ([`settings`]) and fiscal years with their periods ([`fiscal_years`]).
 //! M1-11 adds funds ([`funds`]) and M1-12 the chart of accounts ([`accounts`]).
 //! M1-13 adds password resets by the Administrator ([`users`]) and the audit
-//! log viewer ([`audit_viewer`]).
+//! log viewer ([`audit_viewer`]), and M1-14 first-run setup ([`setup`]).
 //! Business rules stay in `treasurer-core`.
 //!
 //! The rules that protect existing records are recorded in
@@ -43,6 +43,7 @@ mod references;
 pub mod roles;
 pub mod safety_copy;
 pub mod settings;
+pub mod setup;
 pub mod users;
 
 pub use audit::{AuditChainReport, AuditChainStatus, AuditedTransaction, NewAuditEntry};

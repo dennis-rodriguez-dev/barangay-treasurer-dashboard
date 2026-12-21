@@ -33,6 +33,17 @@ pub const RESET_PASSWORD_WITH_RECOVERY_CODE: CommandSpec = CommandSpec {
     allowed_before_password_change: true,
 };
 
+/// First-run setup (M1-14, decision 0014): saves the barangay profile and
+/// creates the first Administrator, then signs them in. Public by nature:
+/// no account exists yet. Refused inside its write once any Administrator
+/// exists.
+pub const COMPLETE_FIRST_RUN_SETUP: CommandSpec = CommandSpec {
+    name: "complete_first_run_setup",
+    access: Access::Public,
+    counts_as_activity: false,
+    allowed_before_password_change: true,
+};
+
 /// The signed-in session: user, permissions, features. Reading it is not
 /// activity.
 pub const GET_SESSION: CommandSpec = CommandSpec {
@@ -411,6 +422,7 @@ pub const COMMANDS: &[CommandSpec] = &[
     GET_DATABASE_STATUS,
     LOGIN,
     RESET_PASSWORD_WITH_RECOVERY_CODE,
+    COMPLETE_FIRST_RUN_SETUP,
     GET_SESSION,
     LOGOUT,
     LOCK,

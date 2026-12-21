@@ -1,6 +1,6 @@
 # 0007: Feature registry, development licenses, entitlements and the command guard
 
-- **Status:** Accepted
+- **Status:** Accepted. The public command list in rule 10 is extended by [0014](0014-first-run-setup.md) (first-run setup)
 - **Date:** 2026-12-18 (plan approved 2026-12-18)
 - **Tasks:** M1-07, M1-08
 - **Code:** `crates/core/src/features.rs`, `crates/core/src/license.rs`, `crates/core/dev-license/`, `crates/core/examples/dev_license.rs`, `crates/storage/src/features.rs`, `crates/storage/src/commands/`, `src-tauri/src/commands.rs`, `src/lib/api/`

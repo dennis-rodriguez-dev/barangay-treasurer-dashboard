@@ -15,12 +15,12 @@ use treasurer_storage::CommandContext;
 use treasurer_storage::commands::{
     self as guarded, AboutInfo, AccountSeedResult, AccountsInfo, AuditLogInfo,
     ChangePasswordRequest, ChangeUserRoleRequest, CommandError, CommandErrorKind,
-    CreateAccountRequest, CreateFiscalYearRequest, CreateFundRequest, CreateUserRequest,
-    DashboardInfo, FiscalYearsInfo, FundTemplateResult, FundsInfo, ListAccountsRequest,
-    ListAuditLogRequest, LoginRequest, RecoveryResetRequest, RecoveryResetResponse,
-    SaveBarangayProfileRequest, SaveDisplayRequest, SaveNumberingRequest,
+    CompleteSetupRequest, CreateAccountRequest, CreateFiscalYearRequest, CreateFundRequest,
+    CreateUserRequest, DashboardInfo, FiscalYearsInfo, FundTemplateResult, FundsInfo,
+    ListAccountsRequest, ListAuditLogRequest, LoginRequest, RecoveryResetRequest,
+    RecoveryResetResponse, SaveBarangayProfileRequest, SaveDisplayRequest, SaveNumberingRequest,
     SaveSecuritySettingsRequest, SaveSignatoriesRequest, SecuritySettingsInfo, SessionInfo,
-    SetActiveRequest, SetFeatureEnabledRequest, SettingsInfo, UpdateAccountRequest,
+    SetActiveRequest, SetFeatureEnabledRequest, SettingsInfo, SetupResponse, UpdateAccountRequest,
     UpdateFundRequest, UserChangeResult, UserIdRequest, UsersInfo, table,
 };
 
@@ -41,7 +41,15 @@ fn context<'a>(
 pub fn get_database_status(
     state: State<'_, DatabaseState>,
 ) -> Result<DatabaseStatus, CommandError> {
-    context(&state)?.run_public(&table::GET_DATABASE_STATUS, |_| Ok(state.status.clone()))
+    context(&state)?.run_public(&table::GET_DATABASE_STATUS, |access| {
+        let mut status = state.status.clone();
+        // If the check cannot run (for example a damaged database), setup
+        // is not offered.
+        status.setup_needed = access.database.is_some_and(|database| {
+            treasurer_storage::setup::setup_needed(database.connection()).unwrap_or(false)
+        });
+        Ok(status)
+    })
 }
 
 #[tauri::command(async)]
@@ -58,6 +66,14 @@ pub fn reset_password_with_recovery_code(
     request: RecoveryResetRequest,
 ) -> Result<RecoveryResetResponse, CommandError> {
     guarded::reset_password_with_recovery_code(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command(async)]
+pub fn complete_first_run_setup(
+    state: State<'_, DatabaseState>,
+    request: CompleteSetupRequest,
+) -> Result<SetupResponse, CommandError> {
+    guarded::complete_first_run_setup(&mut *context(&state)?, request, Moment::now())
 }
 
 #[tauri::command]

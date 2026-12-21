@@ -30,15 +30,16 @@ pub use guard::{Access, CommandContext, CommandSpec, Guarded, PublicAccess};
 pub use types::{
     AboutInfo, AccountClassOption, AccountInfo, AccountSeedResult, AccountsInfo, AuditEntryInfo,
     AuditFieldInfo, AuditLogInfo, BarangayProfileInfo, ChangePasswordRequest,
-    ChangeUserRoleRequest, CommandError, CommandErrorKind, CreateAccountRequest,
-    CreateFiscalYearRequest, CreateFundRequest, CreateUserRequest, DashboardInfo, FeatureSummary,
-    FiscalYearInfo, FiscalYearsInfo, FundInfo, FundTemplateResult, FundsInfo, ListAccountsRequest,
-    ListAuditLogRequest, LoginRequest, MenuEntry, NumberPatternInfo, PeriodInfo,
-    RecoveryResetRequest, RecoveryResetResponse, RoleOption, SaveBarangayProfileRequest,
-    SaveDisplayRequest, SaveNumberingRequest, SaveSecuritySettingsRequest, SaveSignatoriesRequest,
-    Secret, SecuritySettingsInfo, SessionInfo, SetActiveRequest, SetFeatureEnabledRequest,
-    SettingsInfo, SignatoriesInfo, UpdateAccountRequest, UpdateFundRequest, UserChangeResult,
-    UserIdRequest, UserInfo, UserSummary, UsersInfo, WidgetEntry,
+    ChangeUserRoleRequest, CommandError, CommandErrorKind, CompleteSetupRequest,
+    CreateAccountRequest, CreateFiscalYearRequest, CreateFundRequest, CreateUserRequest,
+    DashboardInfo, FeatureSummary, FiscalYearInfo, FiscalYearsInfo, FundInfo, FundTemplateResult,
+    FundsInfo, ListAccountsRequest, ListAuditLogRequest, LoginRequest, MenuEntry,
+    NumberPatternInfo, PeriodInfo, RecoveryResetRequest, RecoveryResetResponse, RoleOption,
+    SaveBarangayProfileRequest, SaveDisplayRequest, SaveNumberingRequest,
+    SaveSecuritySettingsRequest, SaveSignatoriesRequest, Secret, SecuritySettingsInfo, SessionInfo,
+    SetActiveRequest, SetFeatureEnabledRequest, SettingsInfo, SetupResponse, SignatoriesInfo,
+    UpdateAccountRequest, UpdateFundRequest, UserChangeResult, UserIdRequest, UserInfo,
+    UserSummary, UsersInfo, WidgetEntry,
 };
 
 use crate::accounts::{
@@ -59,6 +60,7 @@ use crate::funds::{
 };
 use crate::profile::{get_profile, save_barangay_details, save_signatories as save_names};
 use crate::settings::{save_settings, setting_value, setting_values};
+use crate::setup::{FirstRunSetup, complete_first_run_setup as setup_first_run};
 use crate::users::{
     Actor, NewUser, User, change_role, create_user as add_user, deactivate,
     list_users as all_users, reset_password,
@@ -113,6 +115,63 @@ pub fn reset_password_with_recovery_code(
         )?;
         Ok(RecoveryResetResponse {
             new_recovery_code: code.for_printing().to_string(),
+        })
+    })
+}
+
+/// `complete_first_run_setup`: saves the barangay profile and creates the
+/// first Administrator in one audited write (refused once any Administrator
+/// exists), then signs them in and returns the recovery code to print.
+pub fn complete_first_run_setup(
+    context: &mut CommandContext,
+    request: CompleteSetupRequest,
+    now: Moment,
+) -> Result<SetupResponse, CommandError> {
+    context.run_public(&table::COMPLETE_FIRST_RUN_SETUP, |access| {
+        let database = access
+            .database
+            .ok_or_else(|| CommandError::new(CommandErrorKind::DatabaseUnavailable))?;
+        let barangay = BarangayDetails {
+            barangay_name: request.barangay_name,
+            municipality: request.municipality,
+            province: request.province,
+            region: request.region,
+            address: request.address,
+            contact: request.contact,
+        };
+        let created = setup_first_run(
+            database,
+            access.authenticator.hasher(),
+            &FirstRunSetup {
+                barangay: &barangay,
+                username: &request.username,
+                full_name: &request.full_name,
+                password: request.password.expose(),
+            },
+            now.utc,
+        )?;
+        let recovery_code = created
+            .recovery_code
+            .ok_or_else(|| CommandError::new(CommandErrorKind::Failed))?
+            .for_printing()
+            .to_string();
+        let session = access.authenticator.login(
+            database,
+            &request.username,
+            request.password.expose(),
+            now,
+        )?;
+        let entitlements = load_entitlements(database.connection(), access.licensed)?;
+        let info = session_info(
+            database.connection(),
+            &session,
+            session.user(),
+            &entitlements,
+        )?;
+        *access.session = Some(session);
+        Ok(SetupResponse {
+            session: info,
+            recovery_code,
         })
     })
 }

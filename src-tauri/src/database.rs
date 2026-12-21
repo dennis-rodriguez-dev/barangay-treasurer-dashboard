@@ -75,6 +75,9 @@ pub struct DatabaseStatus {
     /// differs from the compiled matrix. Decisions always use the compiled
     /// matrix, so this is a warning only (decision 0006).
     pub role_matrix_problem: Option<String>,
+    /// `true` while no Administrator exists, so the first-run setup wizard
+    /// must run (M1-14). Read again at every `get_database_status` call.
+    pub setup_needed: bool,
 }
 
 /// State of the audit log's hash chain at startup.
@@ -164,6 +167,7 @@ impl DatabaseStatus {
             audit: AuditSummary::not_checked(),
             dev_profile: None,
             role_matrix_problem: None,
+            setup_needed: false,
         }
     }
 }
@@ -339,6 +343,7 @@ fn open_at(location: Location) -> (Option<Database>, DatabaseStatus) {
         audit: AuditSummary::not_checked(),
         dev_profile: None,
         role_matrix_problem: None,
+        setup_needed: false,
     };
     let report = match report {
         Ok(report) => report,
