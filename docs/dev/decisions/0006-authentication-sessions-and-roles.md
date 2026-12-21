@@ -1,6 +1,6 @@
 # 0006: Authentication, sessions, recovery codes and the role permission matrix
 
-- **Status:** Accepted
+- **Status:** Accepted. Which roles can be assigned is narrowed by [0011](0011-two-role-standard-product-and-mvp-scope.md); the matrix is unchanged
 - **Date:** 2026-12-18 (plan approved 2026-12-12, revision 2)
 - **Tasks:** M1-05, M1-06
 - **Code:** `crates/core/src/auth/`, `crates/core/src/permissions.rs`, `crates/storage/src/auth.rs`, `crates/storage/src/users.rs`, `crates/storage/src/roles.rs`, `crates/storage/migrations/0002_role_permissions.sql`, `src-tauri/src/database.rs`
