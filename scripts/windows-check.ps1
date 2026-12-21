@@ -25,7 +25,7 @@
 #   -Keep                Keep the throwaway database and key for another run.
 #   -NoApp               Skip starting the app (only fingerprints and cleanup).
 #   -WithAccounts        Before starting the app, create synthetic accounts
-#                        (admin, treasurer, encoder, viewer) in the profile and
+#                        (admin and treasurer) in the profile and
 #                        print their random passwords and the Administrator's
 #                        recovery code. Disposable profile only.
 

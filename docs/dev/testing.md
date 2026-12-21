@@ -71,7 +71,7 @@ The script:
 
 It never reads, changes or deletes the real database or key. A pull request that needs extra steps lists them with their expected results.
 
-Add `-WithAccounts` to log in before the setup wizard exists: before starting the app, the script creates one synthetic account per role (`admin`, `treasurer`, `encoder`, `viewer`) in the disposable profile and prints their random passwords and the Administrator's recovery code. The treasurer, encoder and viewer must change their password at first login. The tool is `cargo run -p treasurer-storage --example dev_profile_accounts -- <profile>`; it accepts only a profile name and refuses a profile that already has an Administrator ([decision 0008](decisions/0008-ui-shell-menu-and-activity.md)).
+Add `-WithAccounts` to log in before the setup wizard exists: before starting the app, the script creates the two standard synthetic accounts (`admin` and `treasurer`, [decision 0011](decisions/0011-two-role-standard-product-and-mvp-scope.md)) in the disposable profile and prints their random passwords and the Administrator's recovery code. The treasurer must change the password at first login. The tool is `cargo run -p treasurer-storage --example dev_profile_accounts -- <profile>`; it accepts only a profile name and refuses a profile that already has an Administrator ([decision 0008](decisions/0008-ui-shell-menu-and-activity.md)).
 
 ## Disposable development profile
 

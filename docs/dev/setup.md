@@ -56,7 +56,7 @@ npx playwright install chromium
 | Rust format | `cargo fmt --all` |
 | Rust lint | `cargo clippy -p treasurer-core -p treasurer-storage --all-targets -- -D warnings` |
 | Manual Windows check in a disposable profile (fingerprints your real database and key, then confirms they are unchanged) | `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\windows-check.ps1` |
-| The same, with synthetic accounts (one per role) to log in with | `... windows-check.ps1 -WithAccounts` |
+| The same, with synthetic Administrator and Treasurer accounts to log in with | `... windows-check.ps1 -WithAccounts` |
 | Run the app with a throwaway database and key (debug builds only) | `$env:BTD_DEV_PROFILE = "check"; npx tauri dev` |
 
 The installer produced by `npx tauri build` is unsigned during MVP development. Windows SmartScreen may warn on first run; choose "More info" then "Run anyway" on your own PC only. See [../deferred-commercial-release/code-signing.md](../deferred-commercial-release/code-signing.md).
