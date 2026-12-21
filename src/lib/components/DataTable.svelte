@@ -61,7 +61,9 @@
     <thead>
       <tr>
         {#each columns as column (column.key)}
-          <th scope="col" class:end={column.align === 'end'}>{column.label}</th>
+          <th scope="col" class:end={column.align === 'end'} class:wrap={column.wrap}>
+            {column.label}
+          </th>
         {/each}
         {#if actions}<th scope="col">{actionsLabel}</th>{/if}
       </tr>
@@ -119,13 +121,14 @@
   tbody tr:nth-child(even) {
     background: #f9fafb;
   }
-  td.wrap {
-    min-width: 8rem;
+  .wrap {
+    min-width: 5rem;
     white-space: normal;
   }
   .actions {
     display: flex;
-    gap: 0.5rem;
+    flex-direction: column;
+    align-items: flex-start;
   }
   .empty {
     color: var(--text-muted);
