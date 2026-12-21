@@ -47,6 +47,8 @@ test('logging in opens the shell with the header and the menu from Rust', async 
     'Fiscal years',
     'Funds',
     'Chart of accounts',
+    'Audit log',
+    'About',
   ]);
   await expect(menu.getByRole('link', { name: 'Dashboard' })).toHaveAttribute(
     'aria-current',
@@ -65,7 +67,10 @@ test('the sidebar shows exactly the menu entries Rust returned', async ({ page, 
   await logIn(page, ADMIN);
   await expect(page.getByRole('navigation', { name: 'Main menu' }).getByRole('link')).toHaveText([
     'Dashboard',
+    'Users',
+    'Audit log',
     'Settings',
+    'About',
     'Component gallery (development)',
   ]);
 });
@@ -74,7 +79,7 @@ test('a page outside the menu is not shown', async ({ page, openApp }) => {
   await openApp();
   await logIn(page, ADMIN);
   await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
-  await page.evaluate(() => (window.location.hash = '#/users'));
+  await page.evaluate(() => (window.location.hash = '#/funds'));
   await expect(page.getByRole('heading', { name: "This page isn't available" })).toBeVisible();
   await page.getByRole('button', { name: 'Go to the first page' }).click();
   await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();

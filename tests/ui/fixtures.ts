@@ -5,9 +5,17 @@ export const ADMIN = { username: 'admin', password: 'synthetic-admin-pass' };
 export const TREASURER = { username: 'treasurer', password: 'synthetic-treasurer-pass' };
 export const ENCODER = { username: 'encoder', password: 'synthetic-encoder-pass' };
 export const RECOVERY_CODE = 'abcde fghjk-mnpqr stvwx';
+/** The temporary password the stand-in hands out after creating an account or a reset. */
+export const TEMPORARY_PASSWORD = 'TEMP7K2M9QX4';
 
 /** Every password the tests type, which must never reach the console or the address. */
-const SECRETS = [ADMIN.password, TREASURER.password, ENCODER.password, 'new-synthetic-phrase-42'];
+const SECRETS = [
+  ADMIN.password,
+  TREASURER.password,
+  ENCODER.password,
+  'new-synthetic-phrase-42',
+  TEMPORARY_PASSWORD,
+];
 
 export interface MockConfig {
   databaseHealth?: 'ready' | 'error';
@@ -23,6 +31,7 @@ export interface MockConfig {
   usedFunds?: string[];
   accountSeedLoaded?: boolean;
   usedAccounts?: string[];
+  auditEntries?: number;
 }
 
 interface Fixtures {
