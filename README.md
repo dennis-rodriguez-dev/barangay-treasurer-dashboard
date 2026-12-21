@@ -12,18 +12,20 @@ Barangay treasurers keep handwritten registries and separate Excel files, then r
 
 ### Intended users
 
-| User | Use |
+The standard product has two roles ([decision 0011](docs/dev/decisions/0011-two-role-standard-product-and-mvp-scope.md)):
+
+| Role | Use |
 | --- | --- |
-| Barangay Treasurer | Primary user: collections, deposits, disbursements, reconciliation, reports |
-| Encoder or bookkeeper | Data entry for receipts, vouchers, property and suppliers |
-| Punong Barangay and council members | Read-only dashboard and reports |
-| Administrator | Users, settings, backup and restore |
+| Treasurer | All treasury work with one account: collections, deposits, disbursements, budget, bank reconciliation, funds, chart of accounts, property, suppliers, reports and Excel export |
+| Administrator | Settings, the Treasurer account, password reset and account recovery, backup and restore. Posts no transactions |
+
+More roles (such as an encoder or a read-only viewer) are reserved for Future Paid Customization.
 
 ### Version 1.0 scope
 
 Version 1.0 contains only these 18 approved requirements: Real-Time Dashboard Overview; Collections and Official Receipt Recording; Automatic Cashbook Computation; Disbursement Monitoring; Bank Records and Reconciliation; Budget Monitoring; Financial Reports; Dynamic Fund Monitoring; Inventory and Property Management; Suppliers Directory; 100% Offline App Support; Backup and Restore; Excel Export (.xlsx); Guided User Tour; Built-in User Manual; License Key Activation; Local Password Security; Smart Update System.
 
-Anything else is a **Future Paid Customization** and is not built in 1.0.
+Each is built at the smallest size that does the daily treasury job, as listed in the [version 1.0 roadmap](docs/milestones/roadmap.md). Anything else is a **Future Paid Customization** and is not built in 1.0.
 
 ## Technology stack
 
@@ -113,7 +115,7 @@ npx tauri build    # Windows installer (unsigned during MVP development)
 - **Encrypted at rest.** The database is one SQLCipher-encrypted file in the per-user local app data folder, with a random 256-bit key kept in Windows Credential Manager. The app never deletes, overwrites or recreates an existing database it cannot open; it shows a clear error instead. An integrity check runs at every start and its result is shown in the UI. See [decision 0002](docs/dev/decisions/0002-database-encryption-key.md), including the limitations and the planned recovery process.
 - **Safe schema upgrades.** The database structure changes only through numbered, forward-only migrations that run in one transaction: an upgrade either completes or changes nothing. Before upgrading a database that holds anything, the app saves a verified safety copy; no verified copy, no upgrade. The app refuses databases that are damaged, made by a newer version, or whose migrations were edited. See [decision 0003](docs/dev/decisions/0003-migrations-and-safety-copies.md) and the [schema reference](docs/dev/database-schema.md).
 - **Tamper-evident audit log.** Every data change is saved together with its audit entry (who, what, when, before and after values) in one transaction, or neither is saved. The database refuses to change or delete audit entries, and each entry is linked to the one before it with a SHA-256 hash chain. The chain is checked at every start: if an entry was changed, deleted or added outside the app, a clear warning is shown, the app stays usable for viewing records, and no new change can be saved until it is resolved. Passwords, keys, recovery codes and session tokens are never written to the audit log. The chain detects partial tampering, not a full rewrite by someone who has the database key; see [decision 0004](docs/dev/decisions/0004-audit-log-hash-chain.md) for the limitations.
-- **Local accounts and fixed roles.** Each person logs in with their own account. Passwords and the Administrator's printed recovery code are stored only as Argon2id hashes; 5 failed attempts lock an account for 5 minutes, and the app locks itself after 10 minutes idle by default. Four fixed roles keep system administration (Administrator: users, settings, license, restore) apart from financial management (Treasurer: funds, chart of accounts, fiscal years and periods, and every financial operation). Every login event is audited. See [decision 0006](docs/dev/decisions/0006-authentication-sessions-and-roles.md).
+- **Local accounts and fixed roles.** Each person logs in with their own account. Passwords and the Administrator's printed recovery code are stored only as Argon2id hashes; 5 failed attempts lock an account for 5 minutes, and the app locks itself after 10 minutes idle by default. Roles keep system administration (Administrator: users, settings, license, restore) apart from financial management (Treasurer: funds, chart of accounts, fiscal years and periods, and every financial operation). The standard product assigns only these two roles. Every login event is audited. See decisions [0006](docs/dev/decisions/0006-authentication-sessions-and-roles.md) and [0011](docs/dev/decisions/0011-two-role-standard-product-and-mvp-scope.md).
 - **One guard for every command.** The UI reaches the Rust core only through commands, and each one checks the session, then the feature, then the permission before anything runs, so a modified or bypassed UI gains nothing. Features come from a fixed registry of the 18 requirements and the license; before commercial licensing (Milestone 9) the app carries a development license that is never treated as a commercial one. See [decision 0007](docs/dev/decisions/0007-feature-registry-entitlements-and-command-guard.md).
 - **Money is stored in whole centavos**, never as floating-point numbers. Percentages are integer basis points, and rounding happens in one documented place. See [decision 0001](docs/dev/decisions/0001-money-in-whole-centavos.md).
 - **Posted records are immutable.** Corrections are made by cancellation or reversal, so the audit trail stays complete.
@@ -129,16 +131,17 @@ npx tauri build    # Windows installer (unsigned during MVP development)
 | --- | --- | --- |
 | M1 | Foundation: encrypted database, users, roles, audit log, funds, chart of accounts, setup wizard | **In progress** |
 | M2 | Collections and official receipts | Planned |
-| M3 | Cashbook and deposits | Planned |
-| M4 | Disbursements and suppliers | Planned |
+| M3 | Cashbook, deposits and month close | Planned |
+| M4 | Backup and restore | Planned |
 | M5 | Budget monitoring | Planned |
-| M6 | Bank reconciliation | Planned |
-| M7 | Inventory and property management | Planned |
-| M8 | Reports and Excel export | Planned |
-| M9 | Licensing, backup and update system | Planned |
-| M10 | User manual, guided tour and deployment | Planned |
+| M6 | Disbursements, checks and suppliers | Planned |
+| M7 | Bank reconciliation | Planned |
+| M8 | Reports, dashboard and Excel export | Planned |
+| M9 | Inventory and property | Planned |
+| M10 | Licensing and update | Planned |
+| M11 | User manual, first-login checklist and release | Planned |
 
-Task plans: [docs/milestones/](docs/milestones/). The current plan is [M1 - Foundation](docs/milestones/M1-foundation-plan.md).
+What each milestone builds and keeps simple: [version 1.0 roadmap](docs/milestones/roadmap.md) (revised 2026-12-21). The current plan is [M1 - Foundation](docs/milestones/M1-foundation-plan.md).
 
 ## Deferred commercial release items
 
@@ -185,8 +188,8 @@ This README is the first document a new developer reads. Update it in the same b
 | Folder | Contents |
 | --- | --- |
 | [docs/dev/](docs/dev/) | Setup guide, testing and verification, development standards, solo development policy, project identity, open business-rule questions |
-| [docs/dev/decisions/](docs/dev/decisions/) | Decision records for rules that must not change silently: money in whole centavos ([0001](docs/dev/decisions/0001-money-in-whole-centavos.md)), database encryption and key storage ([0002](docs/dev/decisions/0002-database-encryption-key.md)), migrations and safety copies ([0003](docs/dev/decisions/0003-migrations-and-safety-copies.md)), audit log hash chain ([0004](docs/dev/decisions/0004-audit-log-hash-chain.md)), testing workflow and disposable development profile ([0005](docs/dev/decisions/0005-testing-workflow-and-dev-profile.md)), authentication, sessions and roles ([0006](docs/dev/decisions/0006-authentication-sessions-and-roles.md)), feature registry, development licenses and the command guard ([0007](docs/dev/decisions/0007-feature-registry-entitlements-and-command-guard.md)), app shell menu, session screens and activity ([0008](docs/dev/decisions/0008-ui-shell-menu-and-activity.md)), dashboard widgets and refresh ([0009](docs/dev/decisions/0009-dashboard-widgets-and-refresh.md)), settings, fiscal years and periods ([0010](docs/dev/decisions/0010-settings-fiscal-years-and-periods.md)) |
-| [docs/milestones/](docs/milestones/) | Task plans per milestone |
+| [docs/dev/decisions/](docs/dev/decisions/) | Decision records for rules that must not change silently: money in whole centavos ([0001](docs/dev/decisions/0001-money-in-whole-centavos.md)), database encryption and key storage ([0002](docs/dev/decisions/0002-database-encryption-key.md)), migrations and safety copies ([0003](docs/dev/decisions/0003-migrations-and-safety-copies.md)), audit log hash chain ([0004](docs/dev/decisions/0004-audit-log-hash-chain.md)), testing workflow and disposable development profile ([0005](docs/dev/decisions/0005-testing-workflow-and-dev-profile.md)), authentication, sessions and roles ([0006](docs/dev/decisions/0006-authentication-sessions-and-roles.md)), feature registry, development licenses and the command guard ([0007](docs/dev/decisions/0007-feature-registry-entitlements-and-command-guard.md)), app shell menu, session screens and activity ([0008](docs/dev/decisions/0008-ui-shell-menu-and-activity.md)), dashboard widgets and refresh ([0009](docs/dev/decisions/0009-dashboard-widgets-and-refresh.md)), settings, fiscal years and periods ([0010](docs/dev/decisions/0010-settings-fiscal-years-and-periods.md)), two-role standard product and version 1.0 scope ([0011](docs/dev/decisions/0011-two-role-standard-product-and-mvp-scope.md)) |
+| [docs/milestones/](docs/milestones/) | Version 1.0 roadmap and task plans per milestone |
 | [docs/deferred-commercial-release/](docs/deferred-commercial-release/) | Commercial procedures deferred until release |
 
 ## License

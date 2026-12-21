@@ -41,7 +41,7 @@ Tauri 2, Rust (pinned in `rust-toolchain.toml`), Svelte 5 + TypeScript, Vite, SQ
 
 The details are in [docs/dev/standards.md](docs/dev/standards.md) and the [decision records](docs/dev/decisions/). Don't restate them in other files; link to them.
 
-- **Scope.** Only the 18 approved version 1.0 requirements and the tasks in the current milestone plan. No unrequested features, no extras "while we're here". Client-specific work is a Future Paid Customization and stays out of the base product. Use one codebase with no per-client branches.
+- **Scope.** Only the 18 approved version 1.0 requirements, at the size set in [docs/milestones/roadmap.md](docs/milestones/roadmap.md), and the tasks in the current milestone plan. The standard product has two roles, Administrator and Treasurer ([0011](docs/dev/decisions/0011-two-role-standard-product-and-mvp-scope.md)). No unrequested features, no extras "while we're here". Client-specific work is a Future Paid Customization and stays out of the base product. Use one codebase with no per-client branches.
 - **Offline.** No network calls, CDNs, telemetry, remote fonts or images.
 - **Money** is `treasurer_core::Money` in whole centavos, and percentages are basis points. No floats ([0001](docs/dev/decisions/0001-money-in-whole-centavos.md)).
 - **Commands** check session, then feature, then permission, before calling a service. Permissions come only from the compiled matrix (`Role::allows`). Don't change the role matrix without a new migration, a code change and a new decision ([0006](docs/dev/decisions/0006-authentication-sessions-and-roles.md)).
