@@ -29,9 +29,9 @@ Use only the sections the diff touches. Each item points to the rule it comes fr
 - `docs/dev/database-schema.md` and `tests/expected_schema.sql` are updated. Tables are `STRICT`, money is in `_centavos`, and timestamps are UTC.
 - The `audit_log_no_update` and `audit_log_no_delete` triggers are kept. The migration is tested on an empty database and on a copy of the previous version.
 
-## Backup and recovery (M9; until then, only the safety copy)
+## Backup and recovery (M4; until then, only the safety copy)
 - The safety copy is verified before any upgrade. No verified copy means no upgrade.
-- When backups arrive, they are encrypted with a separate backup password, and restore never overwrites the live database without a verified copy. Check this against the decision written for M9.
+- When backups arrive, they are encrypted with a separate backup password, and restore never overwrites the live database without a verified copy. Check this against [decision 0011](../../../docs/dev/decisions/0011-two-role-standard-product-and-mvp-scope.md) and the decision written for M4.
 
 ## Web view and offline
 - No new network access, remote source, CSP relaxation or extra Tauri capability. Errors returned to the UI hold no secrets.

@@ -27,7 +27,7 @@ The tables in the encrypted database and the migration that created them. The SQ
 | `settings` | Security, numbering and display settings as key and value | Settings reads and writes only the allow-listed keys `security.auto_lock_minutes`, `numbering.rcd_pattern`, `numbering.rcd_serial_digits`, `numbering.dv_pattern`, `numbering.dv_serial_digits` and `display.text_size` ([decision 0010](decisions/0010-settings-fiscal-years-and-periods.md)); a missing or invalid value means the default. Key `audit.chain_head` is **reserved** for the audit service (newest audit entry as `<id>:<hash>`, decision 0004); never shown or edited in Settings | M1-04, M1-10 |
 | `fiscal_years` | One row per year, `open` or `closed` | A closed year must have `closed_at`. Created with its 12 periods in one audited transaction, 1 January to 31 December, years 2000 to next year; not edited or deleted in M1 | M1-10 |
 | `accounting_periods` | Twelve monthly periods per fiscal year | Unique per year and month; month 1–12 | M1-10 |
-| `roles` | The four fixed roles | Seeded: administrator, treasurer, encoder, viewer; no other keys allowed | M1-06 |
+| `roles` | The four fixed roles (the standard product assigns only administrator and treasurer, [decision 0011](decisions/0011-two-role-standard-product-and-mvp-scope.md)) | Seeded: administrator, treasurer, encoder, viewer; no other keys allowed | M1-06 |
 | `role_permissions` | Permission keys (`module.action`) per role | Filled by migration 0002 with a copy of the compiled matrix ([decision 0006](decisions/0006-authentication-sessions-and-roles.md)); for display only, compared with the compiled matrix at every start | M1-06 |
 | `users` | App users: username (unique, ignoring case), name, role, password hash, recovery code hash, lockout fields | Argon2id PHC strings only; recovery code hash on Administrators only; never deleted, only deactivated (decision 0006) | M1-05, M1-13 |
 | `sessions` | Login sessions, by SHA-256 of the session token | `end_reason`: logout, timeout, locked, replaced; `last_activity_at` written when the session ends | M1-05 |
@@ -35,7 +35,7 @@ The tables in the encrypted database and the migration that created them. The SQ
 | `funds` | Funds with set-aside percentage | Unique code; deactivate, never delete (M1-11) | M1-11 |
 | `accounts` | Chart of accounts | Class: asset, liability, equity, income, expense; normal balance: debit or credit | M1-12 |
 | `feature_config` | Local on/off for optional features (`module.feature`) | Cannot grant what the license lacks; rows for core, platform or unknown features are ignored; written only by the audited switch ([decision 0007](decisions/0007-feature-registry-entitlements-and-command-guard.md)) | M1-07 |
-| `license` | The installed license | Exactly one row (`id = 1`); empty until Milestone 9 installs a license (in M1 the development license is built into the app, [decision 0007](decisions/0007-feature-registry-entitlements-and-command-guard.md)) | M9 |
+| `license` | The installed license | Exactly one row (`id = 1`); empty until Milestone 10 installs a license (in M1 the development license is built into the app, [decision 0007](decisions/0007-feature-registry-entitlements-and-command-guard.md)) | M10 |
 
 ## Change history
 
