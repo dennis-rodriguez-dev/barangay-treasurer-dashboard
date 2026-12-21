@@ -24,9 +24,15 @@ pub enum Page {
     Funds,
     /// The flat chart of accounts (M1-12, Treasurer).
     ChartOfAccounts,
+    /// User accounts and password resets (M1-13, Administrator).
+    Users,
+    /// The read-only audit log viewer (M1-13, Administrator and Treasurer).
+    AuditLog,
     /// System settings: barangay profile, signatories, security, numbering
     /// and display (M1-10, Administrator).
     Settings,
+    /// The app version and license note (M1-13, every signed-in user).
+    About,
     /// A page that shows every UI component. Compiled into debug builds
     /// only, behind the debug-only test feature, so a release build never
     /// contains it.
@@ -41,7 +47,10 @@ impl Page {
         Page::FiscalYears,
         Page::Funds,
         Page::ChartOfAccounts,
+        Page::Users,
+        Page::AuditLog,
         Page::Settings,
+        Page::About,
         #[cfg(debug_assertions)]
         Page::ComponentGallery,
     ];
@@ -53,7 +62,10 @@ impl Page {
             Page::FiscalYears => "fiscal-years",
             Page::Funds => "funds",
             Page::ChartOfAccounts => "chart-of-accounts",
+            Page::Users => "users",
+            Page::AuditLog => "audit-log",
             Page::Settings => "settings",
+            Page::About => "about",
             #[cfg(debug_assertions)]
             Page::ComponentGallery => "component-gallery",
         }
@@ -66,7 +78,10 @@ impl Page {
             Page::FiscalYears => "Fiscal years",
             Page::Funds => "Funds",
             Page::ChartOfAccounts => "Chart of accounts",
+            Page::Users => "Users",
+            Page::AuditLog => "Audit log",
             Page::Settings => "Settings",
+            Page::About => "About",
             #[cfg(debug_assertions)]
             Page::ComponentGallery => "Component gallery (development)",
         }
@@ -83,7 +98,13 @@ impl Page {
             // Settings opens with its Security tab's platform feature, so
             // system configuration stays reachable whatever the license
             // state (decision 0010).
-            Page::Settings => Feature::LocalPasswordSecurity,
+            // Users and the audit log are part of the security platform
+            // feature, so accounts and the record of changes stay reachable
+            // whatever the license state (decision 0010).
+            Page::Settings | Page::Users | Page::AuditLog => Feature::LocalPasswordSecurity,
+            // About shows the license note, so it follows the license
+            // platform feature, which is always on.
+            Page::About => Feature::LicenseActivation,
             #[cfg(debug_assertions)]
             Page::ComponentGallery => Feature::TestSampleFeature,
         }
@@ -96,7 +117,10 @@ impl Page {
             Page::FiscalYears => Some(Permission::FiscalYearsManage),
             Page::Funds => Some(Permission::FundsManage),
             Page::ChartOfAccounts => Some(Permission::AccountsManage),
+            Page::Users => Some(Permission::UsersManage),
+            Page::AuditLog => Some(Permission::AuditView),
             Page::Settings => Some(Permission::SettingsManage),
+            Page::About => None,
             #[cfg(debug_assertions)]
             Page::ComponentGallery => None,
         }
@@ -184,21 +208,23 @@ mod tests {
 
     #[test]
     fn a_page_is_hidden_when_its_feature_is_off() {
-        // Without a license only platform features are on, so only Settings
-        // (system configuration) remains, and only for the Administrator.
+        // Without a license only platform features are on, so only system
+        // configuration, the audit log and About remain.
         let platform_only = Entitlements::platform_only();
         for role in Role::ALL {
-            let expected: Vec<Page> = if role == Role::Administrator {
-                vec![Page::Settings]
-            } else {
-                Vec::new()
+            let expected: Vec<Page> = match role {
+                Role::Administrator => {
+                    vec![Page::Users, Page::AuditLog, Page::Settings, Page::About]
+                }
+                Role::Treasurer => vec![Page::AuditLog, Page::About],
+                Role::Encoder | Role::Viewer => vec![Page::About],
             };
             assert_eq!(menu_for(role, &platform_only), expected, "{role:?}");
         }
     }
 
     #[test]
-    fn settings_are_for_the_administrator_and_fiscal_years_for_the_treasurer() {
+    fn each_page_is_for_the_roles_its_permission_names() {
         let standard = Entitlements::for_edition(Edition::Standard);
         for role in Role::ALL {
             let menu = menu_for(role, &standard);
@@ -222,6 +248,17 @@ mod tests {
                 role == Role::Treasurer,
                 "{role:?}"
             );
+            assert_eq!(
+                menu.contains(&Page::Users),
+                role == Role::Administrator,
+                "{role:?}"
+            );
+            assert_eq!(
+                menu.contains(&Page::AuditLog),
+                matches!(role, Role::Administrator | Role::Treasurer),
+                "{role:?}"
+            );
+            assert!(menu.contains(&Page::About), "{role:?}");
         }
     }
 

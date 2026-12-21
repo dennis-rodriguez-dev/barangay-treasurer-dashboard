@@ -1,12 +1,13 @@
 //! Synthetic accounts for a disposable development profile (M1-09,
 //! decision 0008). For manual checks only, before the setup wizard (M1-14)
-//! and the users screen (M1-13) exist.
+//! exists.
 //!
 //! ```powershell
 //! cargo run -p treasurer-storage --example dev_profile_accounts -- check
 //! ```
 //!
-//! It creates four accounts, one per role, in the profile's throwaway
+//! It creates the two standard accounts (decision 0011), an Administrator and
+//! a Treasurer, in the profile's throwaway
 //! database (`%TEMP%\btd-dev-profiles\<name>\treasurer.db`, key
 //! `ph.dennisrodriguez.barangaytreasurer/dev-profile-<name>`), and prints
 //! their random passwords and the Administrator's recovery code. The data is
@@ -97,32 +98,29 @@ fn run(name: &str) -> Result<(), String> {
         "  {:<10} {:<15} {}",
         "admin", "Administrator", *admin_password
     );
-    for (username, full_name, role) in [
-        ("treasurer", "Synthetic Treasurer", Role::Treasurer),
-        ("encoder", "Synthetic Encoder", Role::Encoder),
-        ("viewer", "Synthetic Viewer", Role::Viewer),
-    ] {
-        let typed = password()?;
-        create_user(
-            &mut database,
-            &hasher,
-            &admin,
-            &NewUser {
-                username,
-                full_name,
-                role,
-                password: &typed,
-            },
-        )
-        .map_err(|error| error.to_string())?;
-        println!("  {:<10} {:<15} {}", username, role.name(), *typed);
-    }
+    let treasurer_password = password()?;
+    create_user(
+        &mut database,
+        &hasher,
+        &admin,
+        &NewUser {
+            username: "treasurer",
+            full_name: "Synthetic Treasurer",
+            role: Role::Treasurer,
+            password: &treasurer_password,
+        },
+    )
+    .map_err(|error| error.to_string())?;
+    println!(
+        "  {:<10} {:<15} {}",
+        "treasurer", "Treasurer", *treasurer_password
+    );
     println!();
     if let Some(code) = created.recovery_code {
         println!("  Administrator recovery code: {}", *code.for_printing());
     }
     println!();
-    println!("  The treasurer, encoder and viewer must change their password at first login.");
+    println!("  The treasurer must change the password at first login.");
     Ok(())
 }
 

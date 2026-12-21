@@ -10,39 +10,45 @@ pub mod guard;
 pub mod table;
 pub mod types;
 
+use chrono::{DateTime, NaiveDate, Utc};
 use rusqlite::{Connection, OptionalExtension};
 use treasurer_core::accounts::{AccountClass, AccountDetails, seed_accounts};
-use treasurer_core::auth::Moment;
 use treasurer_core::auth::{
     LOCKOUT_MINUTES, MAX_AUTO_LOCK_MINUTES, MAX_FAILED_ATTEMPTS, MIN_AUTO_LOCK_MINUTES,
 };
+use treasurer_core::auth::{Moment, TemporaryPassword};
 use treasurer_core::funds::{FUND_TEMPLATE, FundDetails, template_fund};
 use treasurer_core::periods::{last_creatable_year, month_name};
 use treasurer_core::settings::number_preview;
 use treasurer_core::{
-    BarangayDetails, Entitlements, FIRST_FISCAL_YEAR, Feature, SettingKey, Signatories,
-    format_iso_date, format_long_date, format_percent, menu_for, percent_number, ph_date_of,
-    widgets_for,
+    BarangayDetails, Entitlements, FIRST_FISCAL_YEAR, Feature, Role, SettingKey, Signatories,
+    format_iso_date, format_long_date, format_percent, menu_for, parse_iso_date, percent_number,
+    ph_date_of, to_ph_time, widgets_for,
 };
 
 pub use guard::{Access, CommandContext, CommandSpec, Guarded, PublicAccess};
 pub use types::{
-    AccountClassOption, AccountInfo, AccountSeedResult, AccountsInfo, BarangayProfileInfo,
-    ChangePasswordRequest, CommandError, CommandErrorKind, CreateAccountRequest,
-    CreateFiscalYearRequest, CreateFundRequest, DashboardInfo, FeatureSummary, FiscalYearInfo,
-    FiscalYearsInfo, FundInfo, FundTemplateResult, FundsInfo, ListAccountsRequest, LoginRequest,
-    MenuEntry, NumberPatternInfo, PeriodInfo, RecoveryResetRequest, RecoveryResetResponse,
-    SaveBarangayProfileRequest, SaveDisplayRequest, SaveNumberingRequest,
-    SaveSecuritySettingsRequest, SaveSignatoriesRequest, Secret, SecuritySettingsInfo, SessionInfo,
-    SetActiveRequest, SetFeatureEnabledRequest, SettingsInfo, SignatoriesInfo,
-    UpdateAccountRequest, UpdateFundRequest, UserSummary, WidgetEntry,
+    AboutInfo, AccountClassOption, AccountInfo, AccountSeedResult, AccountsInfo, AuditEntryInfo,
+    AuditFieldInfo, AuditLogInfo, BarangayProfileInfo, ChangePasswordRequest,
+    ChangeUserRoleRequest, CommandError, CommandErrorKind, CreateAccountRequest,
+    CreateFiscalYearRequest, CreateFundRequest, CreateUserRequest, DashboardInfo, FeatureSummary,
+    FiscalYearInfo, FiscalYearsInfo, FundInfo, FundTemplateResult, FundsInfo, ListAccountsRequest,
+    ListAuditLogRequest, LoginRequest, MenuEntry, NumberPatternInfo, PeriodInfo,
+    RecoveryResetRequest, RecoveryResetResponse, RoleOption, SaveBarangayProfileRequest,
+    SaveDisplayRequest, SaveNumberingRequest, SaveSecuritySettingsRequest, SaveSignatoriesRequest,
+    Secret, SecuritySettingsInfo, SessionInfo, SetActiveRequest, SetFeatureEnabledRequest,
+    SettingsInfo, SignatoriesInfo, UpdateAccountRequest, UpdateFundRequest, UserChangeResult,
+    UserIdRequest, UserInfo, UserSummary, UsersInfo, WidgetEntry,
 };
 
 use crate::accounts::{
     Account, account_count, create_account as add_account, load_account_seed as load_seed,
     search_accounts, set_account_active as set_active_account, update_account as save_account,
 };
+use crate::audit::AuditChainStatus;
+use crate::audit_viewer::{AuditDateRange, AuditListEntry, audit_page};
 use crate::auth::{EndReason, Session};
+use crate::error::StorageError;
 use crate::features::load_entitlements;
 use crate::fiscal_years::{
     FiscalYear, create_fiscal_year as create_year, list_fiscal_years as list_years,
@@ -53,7 +59,10 @@ use crate::funds::{
 };
 use crate::profile::{get_profile, save_barangay_details, save_signatories as save_names};
 use crate::settings::{save_settings, setting_value, setting_values};
-use crate::users::User;
+use crate::users::{
+    Actor, NewUser, User, change_role, create_user as add_user, deactivate,
+    list_users as all_users, reset_password,
+};
 
 /// `login`: logs in and returns the session. Any open session is replaced.
 pub fn login(
@@ -587,6 +596,262 @@ fn account_info(account: Account) -> AccountInfo {
         id: account.id,
         code: account.code,
         title: account.title,
+    }
+}
+
+/// `list_users`: every account, with what the Administrator may do to each
+/// (`users.manage`). Not activity.
+pub fn list_users(context: &mut CommandContext, now: Moment) -> Result<UsersInfo, CommandError> {
+    context.run(&table::LIST_USERS, now, |guarded| {
+        users_info(guarded.database.connection(), &guarded.actor)
+    })
+}
+
+/// `create_user`: adds an Administrator or Treasurer account. The app makes
+/// its temporary password, which must be changed at the first login, and
+/// an Administrator also gets a recovery code to print.
+pub fn create_user(
+    context: &mut CommandContext,
+    request: CreateUserRequest,
+    now: Moment,
+) -> Result<UserChangeResult, CommandError> {
+    context.run(&table::CREATE_USER, now, |guarded| {
+        let role = role_from_key(&request.role)?;
+        let temporary = TemporaryPassword::generate().map_err(StorageError::from)?;
+        let details = NewUser {
+            username: &request.username,
+            full_name: &request.full_name,
+            role,
+            password: temporary.as_str(),
+        };
+        let created = add_user(
+            guarded.database,
+            guarded.authenticator.hasher(),
+            &guarded.actor,
+            &details,
+        )?;
+        Ok(UserChangeResult {
+            users: users_info(guarded.database.connection(), &guarded.actor)?,
+            username: created.user.username,
+            temporary_password: Some(temporary.as_str().to_owned()),
+            recovery_code: created
+                .recovery_code
+                .map(|code| code.for_printing().to_string()),
+        })
+    })
+}
+
+/// `change_user_role`: gives an account the Administrator or Treasurer
+/// role. A new Administrator gets a recovery code to print.
+pub fn change_user_role(
+    context: &mut CommandContext,
+    request: ChangeUserRoleRequest,
+    now: Moment,
+) -> Result<UserChangeResult, CommandError> {
+    context.run(&table::CHANGE_USER_ROLE, now, |guarded| {
+        let role = role_from_key(&request.role)?;
+        let code = change_role(
+            guarded.database,
+            guarded.authenticator.hasher(),
+            &guarded.actor,
+            request.id,
+            role,
+        )?;
+        let connection = guarded.database.connection();
+        Ok(UserChangeResult {
+            users: users_info(connection, &guarded.actor)?,
+            username: crate::users::get_user(connection, request.id)?.username,
+            temporary_password: None,
+            recovery_code: code.map(|code| code.for_printing().to_string()),
+        })
+    })
+}
+
+/// `reset_user_password`: gives a non-Administrator account a new
+/// temporary password, shown once. Changes only the account and its
+/// sessions.
+pub fn reset_user_password(
+    context: &mut CommandContext,
+    request: UserIdRequest,
+    now: Moment,
+) -> Result<UserChangeResult, CommandError> {
+    context.run(&table::RESET_USER_PASSWORD, now, |guarded| {
+        let temporary = reset_password(
+            guarded.database,
+            guarded.authenticator.hasher(),
+            &guarded.actor,
+            request.id,
+            now.utc,
+        )?;
+        let connection = guarded.database.connection();
+        Ok(UserChangeResult {
+            users: users_info(connection, &guarded.actor)?,
+            username: crate::users::get_user(connection, request.id)?.username,
+            temporary_password: Some(temporary.as_str().to_owned()),
+            recovery_code: None,
+        })
+    })
+}
+
+/// `deactivate_user`: deactivates an account and ends its session.
+pub fn deactivate_user(
+    context: &mut CommandContext,
+    request: UserIdRequest,
+    now: Moment,
+) -> Result<UsersInfo, CommandError> {
+    context.run(&table::DEACTIVATE_USER, now, |guarded| {
+        deactivate(guarded.database, &guarded.actor, request.id)?;
+        users_info(guarded.database.connection(), &guarded.actor)
+    })
+}
+
+/// `list_audit_log`: one page of the audit log, newest first
+/// (`audit.view`). Read-only, so it also works while the database is
+/// read-only. Not activity.
+pub fn list_audit_log(
+    context: &mut CommandContext,
+    request: ListAuditLogRequest,
+    now: Moment,
+) -> Result<AuditLogInfo, CommandError> {
+    context.run(&table::LIST_AUDIT_LOG, now, |guarded| {
+        let date = |text: &str| -> Result<Option<NaiveDate>, CommandError> {
+            let text = text.trim();
+            if text.is_empty() {
+                Ok(None)
+            } else {
+                Ok(Some(parse_iso_date(text).map_err(StorageError::from)?))
+            }
+        };
+        let range = AuditDateRange {
+            from: date(&request.from)?,
+            to: date(&request.to)?,
+        };
+        let page = audit_page(
+            guarded.database.connection(),
+            &guarded.actor,
+            range,
+            request.page,
+        )?;
+        let (chain_intact, chain_status) = match guarded.database.audit_status() {
+            AuditChainStatus::Intact { .. } => (
+                true,
+                "The audit log passed its tamper check when the app started.".to_owned(),
+            ),
+            AuditChainStatus::Broken(problem) => (
+                false,
+                format!(
+                    "The audit log failed its tamper check: {}. Nothing can be changed until \
+                     this is resolved.",
+                    problem.description()
+                ),
+            ),
+            AuditChainStatus::NotChecked => (
+                false,
+                "The audit log has not passed its tamper check yet.".to_owned(),
+            ),
+        };
+        Ok(AuditLogInfo {
+            entries: page.entries.into_iter().map(audit_entry_info).collect(),
+            page: page.page,
+            pages: page.pages,
+            total: u32::try_from(page.total).unwrap_or(u32::MAX),
+            chain_intact,
+            chain_status,
+        })
+    })
+}
+
+/// `get_about`: the app version and license note. Not activity.
+pub fn get_about(context: &mut CommandContext, now: Moment) -> Result<AboutInfo, CommandError> {
+    context.run(&table::GET_ABOUT, now, |_| {
+        Ok(AboutInfo {
+            app_name: "Barangay Treasurer Dashboard".to_owned(),
+            version: env!("CARGO_PKG_VERSION").to_owned(),
+            license: "Development license, not for sale.".to_owned(),
+            offline: "Works fully offline. Your records stay encrypted on this computer, and \
+                      nothing is sent over the internet."
+                .to_owned(),
+        })
+    })
+}
+
+fn role_from_key(key: &str) -> Result<Role, CommandError> {
+    Role::from_key(key).ok_or_else(|| {
+        StorageError::InvalidUserDetails {
+            field: "role",
+            reason: "choose Administrator or Treasurer",
+        }
+        .into()
+    })
+}
+
+fn users_info(connection: &Connection, actor: &Actor) -> Result<UsersInfo, CommandError> {
+    let users = all_users(connection)?
+        .into_iter()
+        .map(|user| {
+            let is_you = user.id == actor.user_id;
+            let open = user.is_active && !is_you;
+            UserInfo {
+                status: if !user.is_active {
+                    "Deactivated"
+                } else if user.must_change_password {
+                    "Must change password"
+                } else {
+                    "Active"
+                }
+                .to_owned(),
+                is_you,
+                can_reset_password: open && user.role != Role::Administrator,
+                can_change_role: open,
+                can_deactivate: open,
+                id: user.id,
+                role: user.role.key().to_owned(),
+                role_name: user.role.name().to_owned(),
+                username: user.username,
+                full_name: user.full_name,
+            }
+        })
+        .collect();
+    Ok(UsersInfo {
+        users,
+        roles: Role::ASSIGNABLE
+            .into_iter()
+            .map(|role| RoleOption {
+                key: role.key().to_owned(),
+                name: role.name().to_owned(),
+            })
+            .collect(),
+    })
+}
+
+fn audit_entry_info(entry: AuditListEntry) -> AuditEntryInfo {
+    let when = DateTime::parse_from_rfc3339(&entry.occurred_at).map_or_else(
+        |_| entry.occurred_at.clone(),
+        |time| {
+            to_ph_time(time.with_timezone(&Utc))
+                .format("%Y-%m-%d %H:%M:%S")
+                .to_string()
+        },
+    );
+    let record = match &entry.entity_id {
+        Some(id) => format!("{} {id}", entry.entity_type),
+        None => entry.entity_type.clone(),
+    };
+    AuditEntryInfo {
+        id: entry.id,
+        when,
+        user: entry.username.unwrap_or_else(|| "System".to_owned()),
+        action: entry.action,
+        record,
+        fields: entry
+            .fields
+            .into_iter()
+            .map(|field| AuditFieldInfo {
+                name: field.name,
+                before: field.before.unwrap_or_default(),
+                after: field.after.unwrap_or_default(),
+            })
+            .collect(),
     }
 }
 

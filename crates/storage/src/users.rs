@@ -11,15 +11,19 @@
 //!   exists (first-run setup, M1-14).
 //! - There is always at least one active Administrator: deactivating, or
 //!   giving another role to, the last one is refused.
-//! - Administrator accounts have a recovery code; other accounts do not
-//!   (their password is reset by an Administrator, M1-13).
+//! - Only the Administrator and Treasurer roles can be given to an account
+//!   ([`Role::ASSIGNABLE`], decision 0011). Existing Encoder and Viewer
+//!   accounts keep working and can be moved to an assignable role.
+//! - Administrator accounts have a recovery code; other accounts do not.
+//!   Their password is reset by an Administrator ([`reset_password`],
+//!   M1-13), which changes only the account and its sessions.
 //! - Every other change needs the acting user's role to hold
 //!   [`Permission::UsersManage`], checked here as well as by the command
 //!   guard (M1-08).
 
 use chrono::{DateTime, Utc};
 use rusqlite::{Connection, OptionalExtension};
-use treasurer_core::auth::{CredentialHasher, RecoveryCode, check_new_password};
+use treasurer_core::auth::{CredentialHasher, RecoveryCode, TemporaryPassword, check_new_password};
 use treasurer_core::{Permission, Role};
 
 use crate::audit::{AuditedTransaction, NewAuditEntry};
@@ -134,6 +138,7 @@ pub fn create_user(
     details: &NewUser<'_>,
 ) -> StorageResult<CreatedUser> {
     actor.require(Permission::UsersManage)?;
+    require_assignable(details.role)?;
     let prepared = prepare(hasher, details)?;
     database.write(|tx| insert(tx, Some(actor.user_id), details, &prepared, true))
 }
@@ -151,6 +156,7 @@ pub fn change_role(
     role: Role,
 ) -> StorageResult<Option<RecoveryCode>> {
     actor.require(Permission::UsersManage)?;
+    require_assignable(role)?;
     let new_code = match role {
         Role::Administrator => Some(RecoveryCode::generate()?),
         _ => None,
@@ -235,6 +241,83 @@ pub fn deactivate(database: &mut Database, actor: &Actor, user_id: i64) -> Stora
         )?;
         Ok(())
     })
+}
+
+/// Resets the password of an account that is not an Administrator, for a
+/// user who forgot it (M1-13). The acting user needs
+/// [`Permission::UsersManage`]. Returns a new random temporary password to
+/// hand over once; only its hash is stored, and it is never audited or
+/// logged. The account must choose its own password at the next login, its
+/// lockout is cleared and its open session ends. Nothing but the account,
+/// its sessions and their `users.*` and `auth.*` audit entries changes.
+///
+/// Administrators reset their own password with their recovery code, so an
+/// Administrator account, the acting user's own account and a deactivated
+/// account are refused.
+pub fn reset_password(
+    database: &mut Database,
+    hasher: &CredentialHasher,
+    actor: &Actor,
+    user_id: i64,
+    now: DateTime<Utc>,
+) -> StorageResult<TemporaryPassword> {
+    actor.require(Permission::UsersManage)?;
+    let refused = |reason| Err(StorageError::PasswordResetNotAllowed { reason });
+    let user = get_user(database.connection(), user_id)?;
+    if user.id == actor.user_id {
+        return refused("change your own password under Change password instead");
+    }
+    if user.role == Role::Administrator {
+        return refused("an Administrator resets their password with their recovery code");
+    }
+    if !user.is_active {
+        return refused("the account is deactivated");
+    }
+    // The slow hashing happens before the write transaction starts.
+    let temporary = TemporaryPassword::generate()?;
+    let password_hash = hasher.hash(temporary.as_str())?;
+    database.write(|tx| {
+        let c = tx.connection();
+        let before = user_audit_json(c, user_id)?;
+        c.execute(
+            "UPDATE users SET password_hash = ?1, must_change_password = 1, \
+             failed_attempts = 0, locked_until = NULL, updated_at = ?2 WHERE id = ?3",
+            (&password_hash, utc_text(now), user_id),
+        )?;
+        let after = user_audit_json(c, user_id)?;
+        let id = user_id.to_string();
+        tx.record(
+            &NewAuditEntry::new("users.password_reset", "user")
+                .by_user(actor.user_id)
+                .entity_id(&id)
+                .before(&before)
+                .after(&after),
+        )?;
+        // Whoever was using the old password is signed out now.
+        end_open_sessions(
+            tx,
+            Some(user_id),
+            "locked",
+            "password_reset",
+            now,
+            Some(actor.user_id),
+        )?;
+        Ok(())
+    })?;
+    Ok(temporary)
+}
+
+/// Every account, active ones first, then by role and username.
+pub fn list_users(connection: &Connection) -> StorageResult<Vec<User>> {
+    let mut statement = connection.prepare(
+        "SELECT users.id, username, full_name, roles.key, is_active, must_change_password \
+         FROM users JOIN roles ON roles.id = users.role_id \
+         ORDER BY is_active DESC, roles.id, username",
+    )?;
+    let users = statement
+        .query_map([], user_from_row)?
+        .collect::<Result<_, _>>()?;
+    Ok(users)
 }
 
 /// The account with this id.
@@ -427,6 +510,14 @@ fn insert(
         user: get_user(c, user_id)?,
         recovery_code: prepared.recovery_code.clone(),
     })
+}
+
+fn require_assignable(role: Role) -> StorageResult<()> {
+    if role.is_assignable() {
+        Ok(())
+    } else {
+        Err(StorageError::RoleNotAssignable { role: role.name() })
+    }
 }
 
 fn refuse_if_last_administrator(connection: &Connection) -> StorageResult<()> {

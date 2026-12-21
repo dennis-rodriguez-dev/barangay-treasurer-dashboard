@@ -13,13 +13,15 @@ use tauri::State;
 use treasurer_core::auth::Moment;
 use treasurer_storage::CommandContext;
 use treasurer_storage::commands::{
-    self as guarded, AccountSeedResult, AccountsInfo, ChangePasswordRequest, CommandError,
-    CommandErrorKind, CreateAccountRequest, CreateFiscalYearRequest, CreateFundRequest,
+    self as guarded, AboutInfo, AccountSeedResult, AccountsInfo, AuditLogInfo,
+    ChangePasswordRequest, ChangeUserRoleRequest, CommandError, CommandErrorKind,
+    CreateAccountRequest, CreateFiscalYearRequest, CreateFundRequest, CreateUserRequest,
     DashboardInfo, FiscalYearsInfo, FundTemplateResult, FundsInfo, ListAccountsRequest,
-    LoginRequest, RecoveryResetRequest, RecoveryResetResponse, SaveBarangayProfileRequest,
-    SaveDisplayRequest, SaveNumberingRequest, SaveSecuritySettingsRequest, SaveSignatoriesRequest,
-    SecuritySettingsInfo, SessionInfo, SetActiveRequest, SetFeatureEnabledRequest, SettingsInfo,
-    UpdateAccountRequest, UpdateFundRequest, table,
+    ListAuditLogRequest, LoginRequest, RecoveryResetRequest, RecoveryResetResponse,
+    SaveBarangayProfileRequest, SaveDisplayRequest, SaveNumberingRequest,
+    SaveSecuritySettingsRequest, SaveSignatoriesRequest, SecuritySettingsInfo, SessionInfo,
+    SetActiveRequest, SetFeatureEnabledRequest, SettingsInfo, UpdateAccountRequest,
+    UpdateFundRequest, UserChangeResult, UserIdRequest, UsersInfo, table,
 };
 
 use crate::database::{DatabaseState, DatabaseStatus};
@@ -237,4 +239,54 @@ pub fn load_account_seed(
     state: State<'_, DatabaseState>,
 ) -> Result<AccountSeedResult, CommandError> {
     guarded::load_account_seed(&mut *context(&state)?, Moment::now())
+}
+
+#[tauri::command]
+pub fn list_users(state: State<'_, DatabaseState>) -> Result<UsersInfo, CommandError> {
+    guarded::list_users(&mut *context(&state)?, Moment::now())
+}
+
+#[tauri::command(async)]
+pub fn create_user(
+    state: State<'_, DatabaseState>,
+    request: CreateUserRequest,
+) -> Result<UserChangeResult, CommandError> {
+    guarded::create_user(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command(async)]
+pub fn change_user_role(
+    state: State<'_, DatabaseState>,
+    request: ChangeUserRoleRequest,
+) -> Result<UserChangeResult, CommandError> {
+    guarded::change_user_role(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command(async)]
+pub fn reset_user_password(
+    state: State<'_, DatabaseState>,
+    request: UserIdRequest,
+) -> Result<UserChangeResult, CommandError> {
+    guarded::reset_user_password(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn deactivate_user(
+    state: State<'_, DatabaseState>,
+    request: UserIdRequest,
+) -> Result<UsersInfo, CommandError> {
+    guarded::deactivate_user(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn list_audit_log(
+    state: State<'_, DatabaseState>,
+    request: ListAuditLogRequest,
+) -> Result<AuditLogInfo, CommandError> {
+    guarded::list_audit_log(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn get_about(state: State<'_, DatabaseState>) -> Result<AboutInfo, CommandError> {
+    guarded::get_about(&mut *context(&state)?, Moment::now())
 }

@@ -77,13 +77,14 @@ fn setup(licensed: Entitlements) -> Setup {
             &NewUser {
                 username: name,
                 full_name: "Synthetic Person",
-                role,
+                role: Role::Treasurer,
                 password: PASSWORD,
             },
         )
         .unwrap()
         .user
         .id;
+        give_legacy_role(&db, id, role);
         clear_change_flag(&db, id);
         *slot = (role, id);
     }
@@ -102,6 +103,18 @@ fn clear_change_flag(db: &Database, user_id: i64) {
         .execute(
             "UPDATE users SET must_change_password = 0 WHERE id = ?1",
             [user_id],
+        )
+        .unwrap();
+}
+
+/// Test data set-up only: an Encoder or Viewer account can no longer be
+/// created (decision 0011), so one is made as a Treasurer and given the old
+/// role directly, like an account made before that decision.
+fn give_legacy_role(db: &Database, user_id: i64, role: Role) {
+    db.connection()
+        .execute(
+            "UPDATE users SET role_id = (SELECT id FROM roles WHERE key = ?1) WHERE id = ?2",
+            (role.key(), user_id),
         )
         .unwrap();
 }
@@ -332,8 +345,14 @@ fn a_role_change_applies_at_the_next_command() {
         });
         assert_eq!(try_run(&mut s, &post, now), None, "{name}");
         let (admin, treasurer) = (s.admin, s.ids[1].1);
-        treasurer_storage::users::change_role(db(&mut s), &HASHER, &admin, treasurer, Role::Viewer)
-            .unwrap();
+        treasurer_storage::users::change_role(
+            db(&mut s),
+            &HASHER,
+            &admin,
+            treasurer,
+            Role::Administrator,
+        )
+        .unwrap();
         // The guard re-reads the user, so the new role applies at once.
         assert_eq!(
             try_run(&mut s, &post, now),
@@ -929,7 +948,7 @@ fn record_activity_is_allowed_before_a_password_change_and_changes_nothing() {
             &NewUser {
                 username: "newcomer",
                 full_name: "New Synthetic Person",
-                role: Role::Viewer,
+                role: Role::Treasurer,
                 password: PASSWORD,
             },
         )
@@ -1025,7 +1044,7 @@ fn get_dashboard_is_refused_before_a_password_change() {
             &NewUser {
                 username: "newcomer",
                 full_name: "New Synthetic Person",
-                role: Role::Viewer,
+                role: Role::Treasurer,
                 password: PASSWORD,
             },
         )

@@ -1,6 +1,8 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { ACCOUNT_PAGES, router } from '../router.svelte';
+  import AboutPage from '../screens/AboutPage.svelte';
+  import AuditLogPage from '../screens/AuditLogPage.svelte';
   import ChartOfAccountsPage from '../screens/ChartOfAccountsPage.svelte';
   import ChangePasswordPage from '../screens/ChangePasswordPage.svelte';
   import DashboardPage from '../screens/DashboardPage.svelte';
@@ -8,6 +10,7 @@
   import FundsPage from '../screens/FundsPage.svelte';
   import NotAvailablePage from '../screens/NotAvailablePage.svelte';
   import SettingsPage from '../screens/SettingsPage.svelte';
+  import UsersPage from '../screens/UsersPage.svelte';
   import { session } from '../session.svelte';
   import Header from './Header.svelte';
   import Sidebar from './Sidebar.svelte';
@@ -59,6 +62,12 @@
         <FundsPage />
       {:else if page === 'chart-of-accounts'}
         <ChartOfAccountsPage />
+      {:else if page === 'users'}
+        <UsersPage />
+      {:else if page === 'audit-log'}
+        <AuditLogPage />
+      {:else if page === 'about'}
+        <AboutPage />
       {:else if page === 'change-password'}
         <ChangePasswordPage />
       {:else if page === 'component-gallery' && import.meta.env.DEV}

@@ -1,17 +1,22 @@
 import { invoke } from '@tauri-apps/api/core';
 import type {
+  AboutInfo,
   AccountSeedResult,
   AccountsInfo,
+  AuditLogInfo,
   ChangePasswordRequest,
+  ChangeUserRoleRequest,
   CreateAccountRequest,
   CommandError,
   CreateFiscalYearRequest,
   CreateFundRequest,
+  CreateUserRequest,
   DashboardInfo,
   FiscalYearsInfo,
   FundTemplateResult,
   FundsInfo,
   ListAccountsRequest,
+  ListAuditLogRequest,
   LoginRequest,
   RecoveryResetRequest,
   RecoveryResetResponse,
@@ -27,6 +32,9 @@ import type {
   SettingsInfo,
   UpdateAccountRequest,
   UpdateFundRequest,
+  UserChangeResult,
+  UserIdRequest,
+  UsersInfo,
 } from './generated/commands';
 
 export type * from './generated/commands';
@@ -207,4 +215,48 @@ export function setAccountActive(request: SetActiveRequest): Promise<void> {
 /** Adds the accounts of the provisional standard list that are missing. */
 export function loadAccountSeed(): Promise<AccountSeedResult> {
   return invoke<AccountSeedResult>('load_account_seed');
+}
+
+/**
+ * Every account, with what the Administrator may do to each (Administrator, `users.manage`).
+ * Reading them does not postpone the auto-lock.
+ */
+export function listUsers(): Promise<UsersInfo> {
+  return invoke<UsersInfo>('list_users');
+}
+
+/**
+ * Adds an Administrator or Treasurer account. Rust makes the temporary password, returned once
+ * to hand over, and a recovery code for a new Administrator.
+ */
+export function createUser(request: CreateUserRequest): Promise<UserChangeResult> {
+  return invoke<UserChangeResult>('create_user', { request });
+}
+
+/** Gives an account the Administrator or Treasurer role. */
+export function changeUserRole(request: ChangeUserRoleRequest): Promise<UserChangeResult> {
+  return invoke<UserChangeResult>('change_user_role', { request });
+}
+
+/** Resets a forgotten password to a temporary one, returned once. Changes no financial record. */
+export function resetUserPassword(request: UserIdRequest): Promise<UserChangeResult> {
+  return invoke<UserChangeResult>('reset_user_password', { request });
+}
+
+/** Deactivates an account and ends its session. Accounts are never deleted. */
+export function deactivateUser(request: UserIdRequest): Promise<UsersInfo> {
+  return invoke<UsersInfo>('deactivate_user', { request });
+}
+
+/**
+ * One page of the audit log, newest first (Administrator and Treasurer, `audit.view`). Read-only;
+ * reading it does not postpone the auto-lock.
+ */
+export function listAuditLog(request: ListAuditLogRequest): Promise<AuditLogInfo> {
+  return invoke<AuditLogInfo>('list_audit_log', { request });
+}
+
+/** The app version and license note, for every signed-in user. */
+export function getAbout(): Promise<AboutInfo> {
+  return invoke<AboutInfo>('get_about');
 }

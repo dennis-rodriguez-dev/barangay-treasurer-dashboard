@@ -299,6 +299,28 @@ pub enum StorageError {
     #[error("The user account was not found.")]
     UserNotFound,
 
+    /// Only the Administrator and Treasurer roles can be given to an
+    /// account (M1-13, decision 0011).
+    #[error(
+        "The {role} role cannot be given to an account. Choose Administrator or Treasurer. \
+         Nothing was changed."
+    )]
+    RoleNotAssignable {
+        /// The role's name.
+        role: &'static str,
+    },
+
+    /// The audit log viewer's "from" date is after its "to" date (M1-13).
+    #[error("The \"from\" date is after the \"to\" date.")]
+    InvalidAuditDateRange,
+
+    /// An Administrator's password reset was refused (M1-13).
+    #[error("This password cannot be reset here: {reason}. Nothing was changed.")]
+    PasswordResetNotAllowed {
+        /// Why, in plain language.
+        reason: &'static str,
+    },
+
     /// A business rule refused the request (for example a password that is
     /// too short).
     #[error(transparent)]

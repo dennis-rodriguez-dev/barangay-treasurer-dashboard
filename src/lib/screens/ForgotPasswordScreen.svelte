@@ -73,7 +73,7 @@
         Punong Barangay keeps sealed.
       </p>
       <p class="message info">
-        Treasurer, Encoder or Viewer? Ask your Administrator to reset your password.
+        Not an Administrator? Ask your Administrator to reset your password.
       </p>
       {#if error}<p class="message error" role="alert">{error}</p>{/if}
       <form onsubmit={submit} novalidate>

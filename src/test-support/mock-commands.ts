@@ -11,6 +11,8 @@ import { mockIPC } from '@tauri-apps/api/mocks';
 import type {
   AccountInfo,
   AccountsInfo,
+  AuditEntryInfo,
+  AuditLogInfo,
   CommandError,
   CommandErrorKind,
   DashboardInfo,
@@ -23,6 +25,8 @@ import type {
   SecuritySettingsInfo,
   SessionInfo,
   SettingsInfo,
+  UserChangeResult,
+  UsersInfo,
   WidgetEntry,
 } from '../lib/api/generated/commands';
 import { notifyDataChanged } from '../lib/dashboard/refresh.svelte';
@@ -42,6 +46,8 @@ interface MockUser {
   failures: number;
   /** The auto-lock time of the open session, fixed at sign-in. */
   autoLockMinutes?: number;
+  /** `false` once deactivated. */
+  active?: boolean;
 }
 
 export interface MockConfig {
@@ -66,6 +72,8 @@ export interface MockConfig {
   accountSeedLoaded?: boolean;
   /** Codes of accounts that other records use, so their code and class are fixed. */
   usedAccounts?: string[];
+  /** Synthetic audit entries (60 by default), one per minute on 18 December 2026. */
+  auditEntries?: number;
 }
 
 interface MockControl {
@@ -205,8 +213,15 @@ function sessionInfo(user: MockUser): SessionInfo {
     menu.push({ key: 'chart-of-accounts', label: 'Chart of accounts' });
   }
   if (user.role === 'administrator') {
+    menu.push({ key: 'users', label: 'Users' });
+  }
+  if (user.role === 'administrator' || user.role === 'treasurer') {
+    menu.push({ key: 'audit-log', label: 'Audit log' });
+  }
+  if (user.role === 'administrator') {
     menu.push({ key: 'settings', label: 'Settings' });
   }
+  menu.push({ key: 'about', label: 'About' });
   if (config.galleryInMenu) {
     menu.push({ key: 'component-gallery', label: 'Component gallery (development)' });
   }
@@ -521,6 +536,110 @@ function guardFor(role: string, saves: boolean): void {
   }
 }
 
+// Users, audit log and About (M1-13). The real rules are tested in Rust
+// (crates/storage/tests/user_commands.rs); this only mimics the replies.
+/** The synthetic temporary password every create or reset hands out. */
+export const MOCK_TEMPORARY_PASSWORD = 'TEMP7K2M9QX4';
+const MOCK_NEW_RECOVERY_CODE = 'NEWCD-EFGHJ-KMNPQ-RSTVW';
+
+function usersInfo(me: MockUser): UsersInfo {
+  const listed = [...users].sort((a, b) => Number(b.active !== false) - Number(a.active !== false));
+  return {
+    users: listed.map((user) => {
+      const active = user.active !== false;
+      const isYou = user === me;
+      const open = active && !isYou;
+      return {
+        id: users.indexOf(user) + 1,
+        username: user.username,
+        fullName: user.fullName,
+        role: user.role,
+        roleName: user.roleName,
+        status: !active
+          ? 'Deactivated'
+          : user.mustChangePassword
+            ? 'Must change password'
+            : 'Active',
+        isYou,
+        canResetPassword: open && user.role !== 'administrator',
+        canChangeRole: open,
+        canDeactivate: open,
+      };
+    }),
+    roles: [
+      { key: 'administrator', name: 'Administrator' },
+      { key: 'treasurer', name: 'Treasurer' },
+    ],
+  };
+}
+
+function userById(id: unknown): MockUser {
+  const user = typeof id === 'number' ? users[id - 1] : undefined;
+  if (!user) throw refuse('failed', 'The user account was not found.');
+  return user;
+}
+
+function roleName(key: string): string {
+  if (key === 'administrator') return 'Administrator';
+  if (key === 'treasurer') return 'Treasurer';
+  throw refuse(
+    'failed',
+    `The ${key || 'chosen'} role cannot be given to an account. Choose Administrator or Treasurer. Nothing was changed.`,
+  );
+}
+
+function changeResult(
+  me: MockUser,
+  user: MockUser,
+  temporary: boolean,
+  code: boolean,
+): UserChangeResult {
+  return {
+    users: usersInfo(me),
+    username: user.username,
+    temporaryPassword: temporary ? MOCK_TEMPORARY_PASSWORD : null,
+    recoveryCode: code ? MOCK_NEW_RECOVERY_CODE : null,
+  };
+}
+
+const auditEntries: AuditEntryInfo[] = Array.from({ length: config.auditEntries ?? 60 }, (_, i) => {
+  const minute = String(i % 60).padStart(2, '0');
+  const hour = String(8 + Math.floor(i / 60)).padStart(2, '0');
+  return {
+    id: i + 1,
+    when: `2026-12-18 ${hour}:${minute}:00`,
+    user: i === 0 ? 'System' : 'admin',
+    action: i % 2 === 0 ? 'settings.update' : 'funds.update',
+    record: i % 2 === 0 ? 'settings' : `fund ${i}`,
+    fields:
+      i % 2 === 0
+        ? [{ name: 'value', before: '10', after: '15' }]
+        : [{ name: 'name', before: 'Old Synthetic Fund', after: 'New Synthetic Fund' }],
+  };
+}).reverse();
+
+function auditLogInfo(from: string, to: string, page: number): AuditLogInfo {
+  if (from && to && from > to) {
+    throw refuse('failed', 'The "from" date is after the "to" date.');
+  }
+  const matching = auditEntries.filter((entry) => {
+    const day = entry.when.slice(0, 10);
+    return (!from || day >= from) && (!to || day <= to);
+  });
+  const pages = Math.max(1, Math.ceil(matching.length / 50));
+  const shown = Math.min(Math.max(page, 1), pages);
+  return {
+    entries: matching.slice((shown - 1) * 50, shown * 50),
+    page: shown,
+    pages,
+    total: matching.length,
+    chainIntact: !config.auditBroken,
+    chainStatus: config.auditBroken
+      ? 'The audit log failed its tamper check: an entry was changed at entry 3. Nothing can be changed until this is resolved.'
+      : 'The audit log passed its tamper check when the app started.',
+  };
+}
+
 const NUMBER_PATTERN = /^(?:[A-Za-z0-9/-]|\{YYYY\}|\{MM\}|\{SERIAL\})+$/;
 
 function checkPattern(name: string, pattern: string, digits: string): void {
@@ -569,7 +688,7 @@ function handle(command: string, args: Args): unknown {
           'This account is locked after 5 failed attempts. Try again in 5 minute(s).',
         );
       }
-      if (!user || user.password !== request.password) {
+      if (!user || user.active === false || user.password !== request.password) {
         if (user) user.failures += 1;
         throw standard.failedLogin;
       }
@@ -790,6 +909,75 @@ function handle(command: string, args: Args): unknown {
       account.status = account.active ? 'Active' : 'Inactive';
       return null;
     }
+    case 'list_users':
+      guardFor('administrator', false);
+      return usersInfo(signedIn!);
+    case 'create_user': {
+      guardFor('administrator', true);
+      const name = roleName(request.role ?? '');
+      const username = (request.username ?? '').trim();
+      if (!username || !(request.fullName ?? '').trim()) {
+        throw refuse('failed', 'The username is not valid: it is empty.');
+      }
+      if (users.some((user) => user.username.toLowerCase() === username.toLowerCase())) {
+        throw refuse('failed', 'This username is already used. Choose another one.');
+      }
+      const user: MockUser = {
+        username,
+        fullName: request.fullName.trim(),
+        role: request.role,
+        roleName: name,
+        password: MOCK_TEMPORARY_PASSWORD,
+        mustChangePassword: true,
+        failures: 0,
+      };
+      users.push(user);
+      return changeResult(signedIn!, user, true, request.role === 'administrator');
+    }
+    case 'change_user_role': {
+      guardFor('administrator', true);
+      const change = args?.request as { id?: number; role?: string } | undefined;
+      const name = roleName(change?.role ?? '');
+      const user = userById(change?.id);
+      const becomesAdmin = change?.role === 'administrator' && user.role !== 'administrator';
+      user.role = change?.role ?? user.role;
+      user.roleName = name;
+      return changeResult(signedIn!, user, false, becomesAdmin);
+    }
+    case 'reset_user_password': {
+      guardFor('administrator', true);
+      const user = userById((args?.request as { id?: number } | undefined)?.id);
+      if (user.role === 'administrator' || user === signedIn || user.active === false) {
+        throw refuse('failed', 'This password cannot be reset here. Nothing was changed.');
+      }
+      user.password = MOCK_TEMPORARY_PASSWORD;
+      user.mustChangePassword = true;
+      user.failures = 0;
+      return changeResult(signedIn!, user, true, false);
+    }
+    case 'deactivate_user': {
+      guardFor('administrator', true);
+      const user = userById((args?.request as { id?: number } | undefined)?.id);
+      user.active = false;
+      return usersInfo(signedIn!);
+    }
+    case 'list_audit_log': {
+      const user = guard(false);
+      if (user.role !== 'administrator' && user.role !== 'treasurer') {
+        throw refuse('permissionDenied', 'Your role does not allow this.');
+      }
+      const list = args?.request as { from?: string; to?: string; page?: number } | undefined;
+      return auditLogInfo(list?.from ?? '', list?.to ?? '', list?.page ?? 1);
+    }
+    case 'get_about':
+      guard(false);
+      return {
+        appName: 'Barangay Treasurer Dashboard',
+        version: '0.1.0',
+        license: 'Development license, not for sale.',
+        offline:
+          'Works fully offline. Your records stay encrypted on this computer, and nothing is sent over the internet.',
+      };
     default:
       throw refuse('failed', 'Something went wrong. Nothing was changed.');
   }

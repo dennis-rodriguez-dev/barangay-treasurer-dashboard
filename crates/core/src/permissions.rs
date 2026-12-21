@@ -44,6 +44,16 @@ impl Role {
         Role::Viewer,
     ];
 
+    /// The roles an account can be given in the standard product
+    /// (decision 0011). The Encoder and Viewer stay in the matrix so an
+    /// existing account keeps working, but no account can be given them.
+    pub const ASSIGNABLE: [Role; 2] = [Role::Administrator, Role::Treasurer];
+
+    /// `true` if an account can be given this role (decision 0011).
+    pub fn is_assignable(self) -> bool {
+        Role::ASSIGNABLE.contains(&self)
+    }
+
     /// The key stored in the `roles` table.
     pub const fn key(self) -> &'static str {
         match self {
@@ -319,6 +329,17 @@ const MATRIX: [(Permission, &[Role]); 25] = [
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_administrator_and_treasurer_are_assignable() {
+        for role in Role::ALL {
+            assert_eq!(
+                role.is_assignable(),
+                matches!(role, Role::Administrator | Role::Treasurer),
+                "{role:?}"
+            );
+        }
+    }
 
     #[test]
     fn every_permission_is_in_the_matrix_exactly_once() {

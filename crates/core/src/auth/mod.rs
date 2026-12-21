@@ -12,6 +12,7 @@ pub mod lockout;
 pub mod password;
 pub mod recovery_code;
 pub mod session;
+pub mod temporary_password;
 
 pub use lockout::{
     FailureOutcome, LOCKOUT_DURATION, LOCKOUT_MINUTES, LockState, MAX_FAILED_ATTEMPTS, lock_state,
@@ -25,3 +26,4 @@ pub use session::{
     AUTO_LOCK_SETTING, DEFAULT_AUTO_LOCK_MINUTES, IdleTimer, MAX_AUTO_LOCK_MINUTES,
     MIN_AUTO_LOCK_MINUTES, Moment, SessionToken, auto_lock_minutes,
 };
+pub use temporary_password::{TEMPORARY_PASSWORD_CHARS, TemporaryPassword};

@@ -52,6 +52,13 @@ pub fn run() {
             commands::update_account,
             commands::set_account_active,
             commands::load_account_seed,
+            commands::list_users,
+            commands::create_user,
+            commands::change_user_role,
+            commands::reset_user_password,
+            commands::deactivate_user,
+            commands::list_audit_log,
+            commands::get_about,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

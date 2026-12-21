@@ -330,6 +330,82 @@ pub const LOAD_ACCOUNT_SEED: CommandSpec = CommandSpec {
     allowed_before_password_change: false,
 };
 
+/// Every account, for the Users page (M1-13). Reading is not activity.
+pub const LIST_USERS: CommandSpec = CommandSpec {
+    name: "list_users",
+    access: Access::Permitted {
+        feature: Feature::LocalPasswordSecurity,
+        permission: Permission::UsersManage,
+    },
+    counts_as_activity: false,
+    allowed_before_password_change: false,
+};
+
+/// Create an Administrator or Treasurer account with a temporary password.
+pub const CREATE_USER: CommandSpec = CommandSpec {
+    name: "create_user",
+    access: Access::Permitted {
+        feature: Feature::LocalPasswordSecurity,
+        permission: Permission::UsersManage,
+    },
+    counts_as_activity: true,
+    allowed_before_password_change: false,
+};
+
+/// Give an account the Administrator or Treasurer role.
+pub const CHANGE_USER_ROLE: CommandSpec = CommandSpec {
+    name: "change_user_role",
+    access: Access::Permitted {
+        feature: Feature::LocalPasswordSecurity,
+        permission: Permission::UsersManage,
+    },
+    counts_as_activity: true,
+    allowed_before_password_change: false,
+};
+
+/// Reset a non-Administrator's forgotten password to a temporary one.
+pub const RESET_USER_PASSWORD: CommandSpec = CommandSpec {
+    name: "reset_user_password",
+    access: Access::Permitted {
+        feature: Feature::LocalPasswordSecurity,
+        permission: Permission::UsersManage,
+    },
+    counts_as_activity: true,
+    allowed_before_password_change: false,
+};
+
+/// Deactivate an account. There is no delete.
+pub const DEACTIVATE_USER: CommandSpec = CommandSpec {
+    name: "deactivate_user",
+    access: Access::Permitted {
+        feature: Feature::LocalPasswordSecurity,
+        permission: Permission::UsersManage,
+    },
+    counts_as_activity: true,
+    allowed_before_password_change: false,
+};
+
+/// One page of the audit log, read-only (M1-13). Reading is not activity.
+pub const LIST_AUDIT_LOG: CommandSpec = CommandSpec {
+    name: "list_audit_log",
+    access: Access::Permitted {
+        feature: Feature::LocalPasswordSecurity,
+        permission: Permission::AuditView,
+    },
+    counts_as_activity: false,
+    allowed_before_password_change: false,
+};
+
+/// The app version and license note, for every signed-in user (M1-13).
+pub const GET_ABOUT: CommandSpec = CommandSpec {
+    name: "get_about",
+    access: Access::SignedIn {
+        feature: Feature::LicenseActivation,
+    },
+    counts_as_activity: false,
+    allowed_before_password_change: false,
+};
+
 /// Every command, in the order the shell registers them.
 pub const COMMANDS: &[CommandSpec] = &[
     GET_DATABASE_STATUS,
@@ -361,4 +437,11 @@ pub const COMMANDS: &[CommandSpec] = &[
     UPDATE_ACCOUNT,
     SET_ACCOUNT_ACTIVE,
     LOAD_ACCOUNT_SEED,
+    LIST_USERS,
+    CREATE_USER,
+    CHANGE_USER_ROLE,
+    RESET_USER_PASSWORD,
+    DEACTIVATE_USER,
+    LIST_AUDIT_LOG,
+    GET_ABOUT,
 ];
