@@ -3,9 +3,11 @@
 //! `src/lib/api/generated/commands.ts` are generated from them by a test,
 //! so the two cannot drift apart.
 //!
-//! No response holds a password, a hash, a session token or a key. The one
-//! secret ever returned is a new recovery code after a reset, which the
-//! Administrator must print (decision 0006, rule 5).
+//! No response holds a password hash, a session token or a key. The only
+//! secrets ever returned are a new recovery code, which the Administrator
+//! must print (decision 0006, rule 5), and a new temporary password after
+//! the Administrator creates an account or resets its password (M1-13),
+//! shown once to hand over.
 
 use std::fmt;
 
@@ -496,6 +498,200 @@ pub struct AccountSeedResult {
     pub added: u32,
 }
 
+/// `create_user`: a new account (M1-13). The app makes its temporary
+/// password, so the Administrator never types one.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct CreateUserRequest {
+    /// The login name.
+    pub username: String,
+    /// The person's full name.
+    pub full_name: String,
+    /// The role key: `administrator` or `treasurer`.
+    pub role: String,
+}
+
+/// `change_user_role`: give an account another role (M1-13).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ChangeUserRoleRequest {
+    /// The account's id.
+    pub id: i64,
+    /// The role key: `administrator` or `treasurer`.
+    pub role: String,
+}
+
+/// `reset_user_password` and `deactivate_user`: the account (M1-13).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct UserIdRequest {
+    /// The account's id.
+    pub id: i64,
+}
+
+/// A role an account can be given.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct RoleOption {
+    /// The key, for example `treasurer`.
+    pub key: String,
+    /// The name, for example `Treasurer`.
+    pub name: String,
+}
+
+/// One account on the Users page (M1-13), with what the Administrator may
+/// do to it, decided by Rust.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct UserInfo {
+    /// The id.
+    pub id: i64,
+    /// The username.
+    pub username: String,
+    /// The full name.
+    pub full_name: String,
+    /// The role key.
+    pub role: String,
+    /// The role's name.
+    pub role_name: String,
+    /// `Active`, `Must change password` or `Deactivated`.
+    pub status: String,
+    /// `true` for the signed-in Administrator's own account.
+    pub is_you: bool,
+    /// `true` if the Administrator may reset this account's password.
+    pub can_reset_password: bool,
+    /// `true` if the Administrator may change this account's role.
+    pub can_change_role: bool,
+    /// `true` if the Administrator may deactivate this account.
+    pub can_deactivate: bool,
+}
+
+/// The Users page (M1-13).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct UsersInfo {
+    /// Every account, active ones first.
+    pub users: Vec<UserInfo>,
+    /// The roles an account can be given: Administrator and Treasurer.
+    pub roles: Vec<RoleOption>,
+}
+
+/// The result of `create_user`, `change_user_role` or
+/// `reset_user_password`: the updated list and the one-time secrets to hand
+/// over. The temporary password and recovery code are shown once and never
+/// stored in readable form.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct UserChangeResult {
+    /// The updated list.
+    pub users: UsersInfo,
+    /// The account's username.
+    pub username: String,
+    /// A new temporary password, after creating an account or resetting
+    /// its password.
+    pub temporary_password: Option<String>,
+    /// A new recovery code to print, `XXXXX-XXXXX-XXXXX-XXXXX`, when the
+    /// account is or becomes an Administrator.
+    pub recovery_code: Option<String>,
+}
+
+impl fmt::Debug for UserChangeResult {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("UserChangeResult")
+            .field("users", &self.users)
+            .field("username", &self.username)
+            .field("temporary_password", &"[redacted]")
+            .field("recovery_code", &"[redacted]")
+            .finish()
+    }
+}
+
+/// `list_audit_log`: a range of Philippine dates and a page (M1-13).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ListAuditLogRequest {
+    /// The first date, `YYYY-MM-DD`, or empty for no limit.
+    pub from: String,
+    /// The last date, `YYYY-MM-DD`, or empty for no limit.
+    pub to: String,
+    /// The page, from 1.
+    pub page: u32,
+}
+
+/// One field of an audit entry's before and after values.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct AuditFieldInfo {
+    /// The field name.
+    pub name: String,
+    /// The value before, empty if the field was not there.
+    pub before: String,
+    /// The value after, empty if the field was not there.
+    pub after: String,
+}
+
+/// One audit entry, formatted by Rust (M1-13).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct AuditEntryInfo {
+    /// Position in the chain.
+    pub id: i64,
+    /// Philippine date and time, `YYYY-MM-DD HH:MM:SS`.
+    pub when: String,
+    /// The username, or `System` for events with no signed-in user.
+    pub user: String,
+    /// What was done, `module.verb`.
+    pub action: String,
+    /// The record affected, for example `fund 3`.
+    pub record: String,
+    /// Each field before and after.
+    pub fields: Vec<AuditFieldInfo>,
+}
+
+/// The audit log viewer (M1-13). Read-only.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct AuditLogInfo {
+    /// The entries, newest first.
+    pub entries: Vec<AuditEntryInfo>,
+    /// The page shown, from 1.
+    pub page: u32,
+    /// Pages in the filtered list.
+    pub pages: u32,
+    /// Entries in the filtered list.
+    pub total: u32,
+    /// `true` if the audit chain passed its tamper check at startup.
+    pub chain_intact: bool,
+    /// The tamper check's result in plain language.
+    pub chain_status: String,
+}
+
+/// The About page (M1-13).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct AboutInfo {
+    /// The product name.
+    pub app_name: String,
+    /// The app version.
+    pub version: String,
+    /// The license note.
+    pub license: String,
+    /// How the app works offline.
+    pub offline: String,
+}
+
 /// The signed-in user, without any password, hash or token.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -722,6 +918,18 @@ mod typescript {
             AccountInfo::decl(&config),
             AccountsInfo::decl(&config),
             AccountSeedResult::decl(&config),
+            CreateUserRequest::decl(&config),
+            ChangeUserRoleRequest::decl(&config),
+            UserIdRequest::decl(&config),
+            RoleOption::decl(&config),
+            UserInfo::decl(&config),
+            UsersInfo::decl(&config),
+            UserChangeResult::decl(&config),
+            ListAuditLogRequest::decl(&config),
+            AuditFieldInfo::decl(&config),
+            AuditEntryInfo::decl(&config),
+            AuditLogInfo::decl(&config),
+            AboutInfo::decl(&config),
             UserSummary::decl(&config),
             FeatureSummary::decl(&config),
             MenuEntry::decl(&config),

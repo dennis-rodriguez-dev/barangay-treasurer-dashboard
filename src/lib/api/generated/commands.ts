@@ -489,6 +489,216 @@ export type AccountSeedResult = {
  */
 added: number, };
 
+export type CreateUserRequest = { 
+/**
+ * The login name.
+ */
+username: string, 
+/**
+ * The person's full name.
+ */
+fullName: string, 
+/**
+ * The role key: `administrator` or `treasurer`.
+ */
+role: string, };
+
+export type ChangeUserRoleRequest = { 
+/**
+ * The account's id.
+ */
+id: number, 
+/**
+ * The role key: `administrator` or `treasurer`.
+ */
+role: string, };
+
+export type UserIdRequest = { 
+/**
+ * The account's id.
+ */
+id: number, };
+
+export type RoleOption = { 
+/**
+ * The key, for example `treasurer`.
+ */
+key: string, 
+/**
+ * The name, for example `Treasurer`.
+ */
+name: string, };
+
+export type UserInfo = { 
+/**
+ * The id.
+ */
+id: number, 
+/**
+ * The username.
+ */
+username: string, 
+/**
+ * The full name.
+ */
+fullName: string, 
+/**
+ * The role key.
+ */
+role: string, 
+/**
+ * The role's name.
+ */
+roleName: string, 
+/**
+ * `Active`, `Must change password` or `Deactivated`.
+ */
+status: string, 
+/**
+ * `true` for the signed-in Administrator's own account.
+ */
+isYou: boolean, 
+/**
+ * `true` if the Administrator may reset this account's password.
+ */
+canResetPassword: boolean, 
+/**
+ * `true` if the Administrator may change this account's role.
+ */
+canChangeRole: boolean, 
+/**
+ * `true` if the Administrator may deactivate this account.
+ */
+canDeactivate: boolean, };
+
+export type UsersInfo = { 
+/**
+ * Every account, active ones first.
+ */
+users: Array<UserInfo>, 
+/**
+ * The roles an account can be given: Administrator and Treasurer.
+ */
+roles: Array<RoleOption>, };
+
+export type UserChangeResult = { 
+/**
+ * The updated list.
+ */
+users: UsersInfo, 
+/**
+ * The account's username.
+ */
+username: string, 
+/**
+ * A new temporary password, after creating an account or resetting
+ * its password.
+ */
+temporaryPassword: string | null, 
+/**
+ * A new recovery code to print, `XXXXX-XXXXX-XXXXX-XXXXX`, when the
+ * account is or becomes an Administrator.
+ */
+recoveryCode: string | null, };
+
+export type ListAuditLogRequest = { 
+/**
+ * The first date, `YYYY-MM-DD`, or empty for no limit.
+ */
+from: string, 
+/**
+ * The last date, `YYYY-MM-DD`, or empty for no limit.
+ */
+to: string, 
+/**
+ * The page, from 1.
+ */
+page: number, };
+
+export type AuditFieldInfo = { 
+/**
+ * The field name.
+ */
+name: string, 
+/**
+ * The value before, empty if the field was not there.
+ */
+before: string, 
+/**
+ * The value after, empty if the field was not there.
+ */
+after: string, };
+
+export type AuditEntryInfo = { 
+/**
+ * Position in the chain.
+ */
+id: number, 
+/**
+ * Philippine date and time, `YYYY-MM-DD HH:MM:SS`.
+ */
+when: string, 
+/**
+ * The username, or `System` for events with no signed-in user.
+ */
+user: string, 
+/**
+ * What was done, `module.verb`.
+ */
+action: string, 
+/**
+ * The record affected, for example `fund 3`.
+ */
+record: string, 
+/**
+ * Each field before and after.
+ */
+fields: Array<AuditFieldInfo>, };
+
+export type AuditLogInfo = { 
+/**
+ * The entries, newest first.
+ */
+entries: Array<AuditEntryInfo>, 
+/**
+ * The page shown, from 1.
+ */
+page: number, 
+/**
+ * Pages in the filtered list.
+ */
+pages: number, 
+/**
+ * Entries in the filtered list.
+ */
+total: number, 
+/**
+ * `true` if the audit chain passed its tamper check at startup.
+ */
+chainIntact: boolean, 
+/**
+ * The tamper check's result in plain language.
+ */
+chainStatus: string, };
+
+export type AboutInfo = { 
+/**
+ * The product name.
+ */
+appName: string, 
+/**
+ * The app version.
+ */
+version: string, 
+/**
+ * The license note.
+ */
+license: string, 
+/**
+ * How the app works offline.
+ */
+offline: string, };
+
 export type UserSummary = { 
 /**
  * The user's id.
