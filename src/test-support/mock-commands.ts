@@ -9,6 +9,8 @@
  */
 import { mockIPC } from '@tauri-apps/api/mocks';
 import type {
+  AccountInfo,
+  AccountsInfo,
   CommandError,
   CommandErrorKind,
   DashboardInfo,
@@ -60,6 +62,10 @@ export interface MockConfig {
   fundTemplateLoaded?: boolean;
   /** Codes of funds that other records use, so their code is fixed. */
   usedFunds?: string[];
+  /** Loads the standard account list before the page opens. */
+  accountSeedLoaded?: boolean;
+  /** Codes of accounts that other records use, so their code and class are fixed. */
+  usedAccounts?: string[];
 }
 
 interface MockControl {
@@ -196,6 +202,7 @@ function sessionInfo(user: MockUser): SessionInfo {
   if (user.role === 'treasurer') {
     menu.push({ key: 'fiscal-years', label: 'Fiscal years' });
     menu.push({ key: 'funds', label: 'Funds' });
+    menu.push({ key: 'chart-of-accounts', label: 'Chart of accounts' });
   }
   if (user.role === 'administrator') {
     menu.push({ key: 'settings', label: 'Settings' });
@@ -413,6 +420,91 @@ function checkFund(
     throw refuse('failed', `The fund code ${code} is already used. Nothing was changed.`);
   }
   return { code, name, basisPoints };
+}
+
+// Chart of accounts (M1-12). The real rules are tested in Rust (crates/storage/tests/accounts.rs
+// and master_data_commands.rs); this only mimics the replies with a short synthetic list.
+const ACCOUNT_SEED: [string, string, string][] = [
+  ['4-01-010', 'income', 'Share from Real Property Tax'],
+  ['4-02-010', 'income', 'Barangay Clearance Fees'],
+  ['4-04-010', 'income', 'Share from National Tax Allotment'],
+  ['5-02-030', 'expense', 'Office Supplies Expenses'],
+  ['5-02-070', 'expense', 'Electricity Expenses'],
+  ['5-03-010', 'expense', 'Bank Charges'],
+];
+const CLASS_LABELS: Record<string, string> = { income: 'Income', expense: 'Expense' };
+const accounts: AccountInfo[] = [];
+let nextAccountId = 1;
+
+function addAccount(code: string, accountClass: string, title: string): void {
+  accounts.push({
+    id: nextAccountId++,
+    code,
+    title,
+    accountClass,
+    classLabel: CLASS_LABELS[accountClass] ?? accountClass,
+    active: true,
+    status: 'Active',
+    used: (config.usedAccounts ?? []).includes(code),
+  });
+}
+
+function loadSeed(): number {
+  let added = 0;
+  for (const [code, accountClass, title] of ACCOUNT_SEED) {
+    if (!accounts.some((account) => account.code === code)) {
+      addAccount(code, accountClass, title);
+      added += 1;
+    }
+  }
+  return added;
+}
+
+if (config.accountSeedLoaded) {
+  loadSeed();
+}
+
+function accountsInfo(query: string): AccountsInfo {
+  const needle = query.trim().toLowerCase();
+  return {
+    accounts: accounts
+      .filter((a) => `${a.code} ${a.title}`.toLowerCase().includes(needle))
+      .sort((a, b) => (a.code < b.code ? -1 : 1)),
+    total: accounts.length,
+    seedMissing: ACCOUNT_SEED.filter(([code]) => !accounts.some((a) => a.code === code)).length,
+    classes: [
+      { key: 'income', label: 'Income' },
+      { key: 'expense', label: 'Expense' },
+    ],
+  };
+}
+
+function checkAccount(
+  request: Request,
+  except?: number,
+): { code: string; title: string; accountClass: string } {
+  const code = (request.code ?? '').trim().toUpperCase();
+  if (!/^[A-Z0-9][A-Z0-9.-]{0,19}$/.test(code)) {
+    throw refuse(
+      'failed',
+      'The account code is not valid: use only letters, digits, - and .. Nothing was changed.',
+    );
+  }
+  const title = (request.title ?? '').trim();
+  if (!title) {
+    throw refuse('failed', 'The account title is not valid: it is required. Nothing was changed.');
+  }
+  const accountClass = request.accountClass ?? '';
+  if (!CLASS_LABELS[accountClass]) {
+    throw refuse(
+      'failed',
+      'The account class is not valid: choose income or expense. Nothing was changed.',
+    );
+  }
+  if (accounts.some((a) => a.code === code && a.id !== except)) {
+    throw refuse('failed', `The account code ${code} is already used. Nothing was changed.`);
+  }
+  return { code, title, accountClass };
 }
 
 /** The guard for the new commands: the role that has the permission, and no saving read-only. */
@@ -652,6 +744,51 @@ function handle(command: string, args: Args): unknown {
       fund.active = toggle?.active ?? fund.active;
       fund.status = fund.active ? 'Active' : 'Inactive';
       return fundsInfo();
+    }
+    case 'list_accounts':
+      guardFor('treasurer', false);
+      return accountsInfo(request.query ?? '');
+    case 'load_account_seed':
+      guardFor('treasurer', true);
+      return { added: loadSeed() };
+    case 'create_account': {
+      guardFor('treasurer', true);
+      const { code, title, accountClass } = checkAccount(request);
+      addAccount(code, accountClass, title);
+      return null;
+    }
+    case 'update_account': {
+      guardFor('treasurer', true);
+      const id = (args?.request as { id?: number } | undefined)?.id;
+      const account = accounts.find((a) => a.id === id);
+      if (!account) {
+        throw refuse('failed', 'The account was not found. Nothing was changed.');
+      }
+      const { code, title, accountClass } = checkAccount(request, account.id);
+      if ((code !== account.code || accountClass !== account.accountClass) && account.used) {
+        throw refuse(
+          'failed',
+          'This account is already used in other records, so its code and class cannot be changed. Nothing was changed.',
+        );
+      }
+      Object.assign(account, {
+        code,
+        title,
+        accountClass,
+        classLabel: CLASS_LABELS[accountClass],
+      });
+      return null;
+    }
+    case 'set_account_active': {
+      guardFor('treasurer', true);
+      const toggle = args?.request as { id?: number; active?: boolean } | undefined;
+      const account = accounts.find((a) => a.id === toggle?.id);
+      if (!account) {
+        throw refuse('failed', 'The account was not found. Nothing was changed.');
+      }
+      account.active = toggle?.active ?? account.active;
+      account.status = account.active ? 'Active' : 'Inactive';
+      return null;
     }
     default:
       throw refuse('failed', 'Something went wrong. Nothing was changed.');

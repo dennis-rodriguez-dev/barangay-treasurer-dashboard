@@ -21,6 +21,8 @@ export interface MockConfig {
   fiscalYears?: number[];
   fundTemplateLoaded?: boolean;
   usedFunds?: string[];
+  accountSeedLoaded?: boolean;
+  usedAccounts?: string[];
 }
 
 interface Fixtures {

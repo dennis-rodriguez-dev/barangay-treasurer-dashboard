@@ -1,6 +1,9 @@
 import { invoke } from '@tauri-apps/api/core';
 import type {
+  AccountSeedResult,
+  AccountsInfo,
   ChangePasswordRequest,
+  CreateAccountRequest,
   CommandError,
   CreateFiscalYearRequest,
   CreateFundRequest,
@@ -8,6 +11,7 @@ import type {
   FiscalYearsInfo,
   FundTemplateResult,
   FundsInfo,
+  ListAccountsRequest,
   LoginRequest,
   RecoveryResetRequest,
   RecoveryResetResponse,
@@ -21,6 +25,7 @@ import type {
   SetActiveRequest,
   SetFeatureEnabledRequest,
   SettingsInfo,
+  UpdateAccountRequest,
   UpdateFundRequest,
 } from './generated/commands';
 
@@ -174,4 +179,32 @@ export function setFundActive(request: SetActiveRequest): Promise<FundsInfo> {
 /** Adds the standard template funds that are missing; existing funds are never changed. */
 export function loadFundTemplate(): Promise<FundTemplateResult> {
   return invoke<FundTemplateResult>('load_fund_template');
+}
+
+/**
+ * The accounts whose code or title contains the query, and how many exist (Treasurer,
+ * `accounts.manage`). Reading them does not postpone the auto-lock.
+ */
+export function listAccounts(request: ListAccountsRequest): Promise<AccountsInfo> {
+  return invoke<AccountsInfo>('list_accounts', { request });
+}
+
+/** Adds an account. Rust checks the code, title and class. */
+export function createAccount(request: CreateAccountRequest): Promise<void> {
+  return invoke<void>('create_account', { request });
+}
+
+/** Saves an account. Its code and class can change only while no record uses it. */
+export function updateAccount(request: UpdateAccountRequest): Promise<void> {
+  return invoke<void>('update_account', { request });
+}
+
+/** Deactivates or reactivates an account. Accounts are never deleted. */
+export function setAccountActive(request: SetActiveRequest): Promise<void> {
+  return invoke<void>('set_account_active', { request });
+}
+
+/** Adds the accounts of the provisional standard list that are missing. */
+export function loadAccountSeed(): Promise<AccountSeedResult> {
+  return invoke<AccountSeedResult>('load_account_seed');
 }

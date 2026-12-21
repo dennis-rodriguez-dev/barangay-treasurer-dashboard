@@ -11,6 +11,7 @@ pub mod table;
 pub mod types;
 
 use rusqlite::{Connection, OptionalExtension};
+use treasurer_core::accounts::{AccountClass, AccountDetails, seed_accounts};
 use treasurer_core::auth::Moment;
 use treasurer_core::auth::{
     LOCKOUT_MINUTES, MAX_AUTO_LOCK_MINUTES, MAX_FAILED_ATTEMPTS, MIN_AUTO_LOCK_MINUTES,
@@ -26,16 +27,21 @@ use treasurer_core::{
 
 pub use guard::{Access, CommandContext, CommandSpec, Guarded, PublicAccess};
 pub use types::{
-    BarangayProfileInfo, ChangePasswordRequest, CommandError, CommandErrorKind,
+    AccountClassOption, AccountInfo, AccountSeedResult, AccountsInfo, BarangayProfileInfo,
+    ChangePasswordRequest, CommandError, CommandErrorKind, CreateAccountRequest,
     CreateFiscalYearRequest, CreateFundRequest, DashboardInfo, FeatureSummary, FiscalYearInfo,
-    FiscalYearsInfo, FundInfo, FundTemplateResult, FundsInfo, LoginRequest, MenuEntry,
-    NumberPatternInfo, PeriodInfo, RecoveryResetRequest, RecoveryResetResponse,
+    FiscalYearsInfo, FundInfo, FundTemplateResult, FundsInfo, ListAccountsRequest, LoginRequest,
+    MenuEntry, NumberPatternInfo, PeriodInfo, RecoveryResetRequest, RecoveryResetResponse,
     SaveBarangayProfileRequest, SaveDisplayRequest, SaveNumberingRequest,
     SaveSecuritySettingsRequest, SaveSignatoriesRequest, Secret, SecuritySettingsInfo, SessionInfo,
-    SetActiveRequest, SetFeatureEnabledRequest, SettingsInfo, SignatoriesInfo, UpdateFundRequest,
-    UserSummary, WidgetEntry,
+    SetActiveRequest, SetFeatureEnabledRequest, SettingsInfo, SignatoriesInfo,
+    UpdateAccountRequest, UpdateFundRequest, UserSummary, WidgetEntry,
 };
 
+use crate::accounts::{
+    Account, account_count, create_account as add_account, load_account_seed as load_seed,
+    search_accounts, set_account_active as set_active_account, update_account as save_account,
+};
 use crate::auth::{EndReason, Session};
 use crate::features::load_entitlements;
 use crate::fiscal_years::{
@@ -458,6 +464,130 @@ fn fund_info(fund: Fund) -> FundInfo {
 
 fn active_label(active: bool) -> String {
     if active { "Active" } else { "Inactive" }.to_owned()
+}
+
+/// `list_accounts`: the accounts whose code or title contains the query
+/// (`accounts.manage`). Not activity.
+pub fn list_accounts(
+    context: &mut CommandContext,
+    request: ListAccountsRequest,
+    now: Moment,
+) -> Result<AccountsInfo, CommandError> {
+    context.run(&table::LIST_ACCOUNTS, now, |guarded| {
+        let connection = guarded.database.connection();
+        let accounts = search_accounts(connection, &request.query)?;
+        let existing: std::collections::HashSet<String> = {
+            let mut statement = connection
+                .prepare("SELECT code FROM accounts")
+                .map_err(crate::error::StorageError::from)?;
+            statement
+                .query_map([], |row| row.get(0))
+                .and_then(|rows| rows.collect())
+                .map_err(crate::error::StorageError::from)?
+        };
+        let missing = seed_accounts()
+            .map_err(crate::error::StorageError::from)?
+            .iter()
+            .filter(|seed| !existing.contains(&seed.code))
+            .count();
+        Ok(AccountsInfo {
+            accounts: accounts.into_iter().map(account_info).collect(),
+            total: u32::try_from(account_count(connection)?).unwrap_or(u32::MAX),
+            seed_missing: u32::try_from(missing).unwrap_or(u32::MAX),
+            classes: AccountClass::ALL
+                .into_iter()
+                .map(|class| AccountClassOption {
+                    key: class.key().to_owned(),
+                    label: class.label().to_owned(),
+                })
+                .collect(),
+        })
+    })
+}
+
+/// `create_account`: adds an account.
+pub fn create_account(
+    context: &mut CommandContext,
+    request: CreateAccountRequest,
+    now: Moment,
+) -> Result<(), CommandError> {
+    context.run(&table::CREATE_ACCOUNT, now, |guarded| {
+        let details = AccountDetails {
+            code: request.code,
+            title: request.title,
+            account_class: request.account_class,
+        };
+        add_account(guarded.database, &guarded.actor, &details, now.utc)?;
+        Ok(())
+    })
+}
+
+/// `update_account`: saves an account's title, and its code and class
+/// while it is unused.
+pub fn update_account(
+    context: &mut CommandContext,
+    request: UpdateAccountRequest,
+    now: Moment,
+) -> Result<(), CommandError> {
+    context.run(&table::UPDATE_ACCOUNT, now, |guarded| {
+        let details = AccountDetails {
+            code: request.code,
+            title: request.title,
+            account_class: request.account_class,
+        };
+        save_account(
+            guarded.database,
+            &guarded.actor,
+            request.id,
+            &details,
+            now.utc,
+        )?;
+        Ok(())
+    })
+}
+
+/// `set_account_active`: deactivates or reactivates an account.
+pub fn set_account_active(
+    context: &mut CommandContext,
+    request: SetActiveRequest,
+    now: Moment,
+) -> Result<(), CommandError> {
+    context.run(&table::SET_ACCOUNT_ACTIVE, now, |guarded| {
+        set_active_account(
+            guarded.database,
+            &guarded.actor,
+            request.id,
+            request.active,
+            now.utc,
+        )?;
+        Ok(())
+    })
+}
+
+/// `load_account_seed`: adds the missing accounts of the standard list.
+pub fn load_account_seed(
+    context: &mut CommandContext,
+    now: Moment,
+) -> Result<AccountSeedResult, CommandError> {
+    context.run(&table::LOAD_ACCOUNT_SEED, now, |guarded| {
+        let added = load_seed(guarded.database, &guarded.actor, now.utc)?;
+        Ok(AccountSeedResult {
+            added: u32::try_from(added).unwrap_or(u32::MAX),
+        })
+    })
+}
+
+fn account_info(account: Account) -> AccountInfo {
+    AccountInfo {
+        account_class: account.class.key().to_owned(),
+        class_label: account.class.label().to_owned(),
+        status: active_label(account.is_active),
+        active: account.is_active,
+        used: account.is_used,
+        id: account.id,
+        code: account.code,
+        title: account.title,
+    }
 }
 
 fn settings_info(connection: &Connection) -> Result<SettingsInfo, CommandError> {

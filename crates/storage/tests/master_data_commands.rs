@@ -10,8 +10,9 @@ use tempfile::TempDir;
 use treasurer_core::auth::{CredentialHasher, HashCost, Moment};
 use treasurer_core::{Edition, Entitlements, Feature, Role};
 use treasurer_storage::commands::{
-    self, CommandContext, CommandError, CommandErrorKind, CreateFundRequest, LoginRequest, Secret,
-    SetActiveRequest, UpdateFundRequest, table,
+    self, CommandContext, CommandError, CommandErrorKind, CreateAccountRequest, CreateFundRequest,
+    ListAccountsRequest, LoginRequest, Secret, SetActiveRequest, UpdateAccountRequest,
+    UpdateFundRequest, table,
 };
 use treasurer_storage::users::{create_first_administrator, create_user};
 use treasurer_storage::{
@@ -115,6 +116,20 @@ fn new_fund(code: &str) -> CreateFundRequest {
     }
 }
 
+fn new_account(code: &str) -> CreateAccountRequest {
+    CreateAccountRequest {
+        code: code.into(),
+        title: "Synthetic Fees".into(),
+        account_class: "income".into(),
+    }
+}
+
+fn search(query: &str) -> ListAccountsRequest {
+    ListAccountsRequest {
+        query: query.into(),
+    }
+}
+
 /// Calls every new command once and returns each one's error kind, or
 /// `None` where it succeeded. Ids refer to rows that may not exist; a
 /// refusal by the guard comes before the service looks.
@@ -157,6 +172,42 @@ fn every_command(s: &mut Setup, now: Moment) -> Vec<(&'static str, Option<Comman
                 now,
             )),
         ),
+        (
+            "list_accounts",
+            outcome(commands::list_accounts(c, search(""), now)),
+        ),
+        (
+            "load_account_seed",
+            outcome(commands::load_account_seed(c, now)),
+        ),
+        (
+            "create_account",
+            outcome(commands::create_account(c, new_account("9-01"), now)),
+        ),
+        (
+            "update_account",
+            outcome(commands::update_account(
+                c,
+                UpdateAccountRequest {
+                    id: 1,
+                    code: "4-01-010".into(),
+                    title: "Share from Real Property Tax".into(),
+                    account_class: "income".into(),
+                },
+                now,
+            )),
+        ),
+        (
+            "set_account_active",
+            outcome(commands::set_account_active(
+                c,
+                SetActiveRequest {
+                    id: 1,
+                    active: true,
+                },
+                now,
+            )),
+        ),
     ]
 }
 
@@ -168,11 +219,25 @@ fn every_new_command_is_in_the_table_under_funds_monitoring_for_the_treasurer() 
         &table::UPDATE_FUND,
         &table::SET_FUND_ACTIVE,
         &table::LOAD_FUND_TEMPLATE,
+        &table::LIST_ACCOUNTS,
+        &table::CREATE_ACCOUNT,
+        &table::UPDATE_ACCOUNT,
+        &table::SET_ACCOUNT_ACTIVE,
+        &table::LOAD_ACCOUNT_SEED,
     ] {
         assert!(table::COMMANDS.contains(spec), "{}", spec.name);
         match spec.access {
-            commands::Access::Permitted { feature, .. } => {
+            commands::Access::Permitted {
+                feature,
+                permission,
+            } => {
                 assert_eq!(feature, Feature::FundsMonitoring, "{}", spec.name);
+                let expected = if spec.name.contains("account") {
+                    treasurer_core::Permission::AccountsManage
+                } else {
+                    treasurer_core::Permission::FundsManage
+                };
+                assert_eq!(permission, expected, "{}", spec.name);
             }
             other => panic!("{} is {other:?}", spec.name),
         }
@@ -207,11 +272,12 @@ fn without_a_session_every_new_command_is_refused_and_nothing_is_written() {
         }
         assert_eq!(audit_count(&mut s), before, "{name}");
         assert_eq!(count(&mut s, "SELECT count(*) FROM funds"), 0, "{name}");
+        assert_eq!(count(&mut s, "SELECT count(*) FROM accounts"), 0, "{name}");
     }
 }
 
 #[test]
-fn only_the_treasurer_manages_funds_even_with_the_ui_bypassed() {
+fn only_the_treasurer_manages_funds_and_accounts_even_with_the_ui_bypassed() {
     for (name, entitlements) in configurations() {
         let mut s = setup(entitlements);
         for (username, role) in [
@@ -222,19 +288,30 @@ fn only_the_treasurer_manages_funds_even_with_the_ui_bypassed() {
         ] {
             let now = Moment::now();
             login(&mut s, username, now);
-            let before = count(&mut s, "SELECT count(*) FROM funds");
+            let before = count(&mut s, "SELECT count(*) FROM funds")
+                + count(&mut s, "SELECT count(*) FROM accounts");
             for (command, outcome) in every_command(&mut s, now) {
                 let expected =
                     (role != Role::Treasurer).then_some(CommandErrorKind::PermissionDenied);
                 assert_eq!(outcome, expected, "{name} {role:?} {command}");
             }
             if role != Role::Treasurer {
-                assert_eq!(count(&mut s, "SELECT count(*) FROM funds"), before);
+                let after = count(&mut s, "SELECT count(*) FROM funds")
+                    + count(&mut s, "SELECT count(*) FROM accounts");
+                assert_eq!(after, before);
             }
             commands::logout(&mut s.context, now).unwrap();
         }
-        // The Treasurer loaded the template and added TF.
+        // The Treasurer loaded the template and the list, and added one of
+        // each.
         assert_eq!(count(&mut s, "SELECT count(*) FROM funds"), 8, "{name}");
+        let seeded =
+            i64::try_from(treasurer_core::accounts::seed_accounts().unwrap().len()).unwrap();
+        assert_eq!(
+            count(&mut s, "SELECT count(*) FROM accounts"),
+            seeded + 1,
+            "{name}"
+        );
         db(&mut s).verify_audit_chain().unwrap();
     }
 }
@@ -261,6 +338,7 @@ fn a_license_without_funds_monitoring_blocks_every_new_command() {
             commands::logout(&mut s.context, now).unwrap();
         }
         assert_eq!(count(&mut s, "SELECT count(*) FROM funds"), 0);
+        assert_eq!(count(&mut s, "SELECT count(*) FROM accounts"), 0);
     }
 }
 
@@ -287,7 +365,7 @@ fn a_read_only_session_refuses_every_change_and_still_reads() {
         for (command, outcome) in every_command(&mut s, now) {
             if command.starts_with("list_") {
                 assert_eq!(outcome, None, "{name} {command}");
-            } else if command == "update_fund" || command == "set_fund_active" {
+            } else if command.starts_with("update_") || command.starts_with("set_") {
                 // No fund exists, so these stop at "not found" or the
                 // read-only refusal; either way nothing is written.
                 assert!(
@@ -306,6 +384,7 @@ fn a_read_only_session_refuses_every_change_and_still_reads() {
             }
         }
         assert_eq!(count(&mut s, "SELECT count(*) FROM funds"), 0, "{name}");
+        assert_eq!(count(&mut s, "SELECT count(*) FROM accounts"), 0, "{name}");
     }
 }
 
@@ -371,7 +450,79 @@ fn the_treasurer_loads_the_template_and_sees_formatted_funds() {
 }
 
 #[test]
-fn the_menu_shows_funds_to_the_treasurer_only() {
+fn the_treasurer_loads_the_account_list_and_searches_it() {
+    let mut s = setup(Entitlements::for_edition(Edition::Standard));
+    let now = Moment::now();
+    login(&mut s, "treasurer", now);
+    let empty = commands::list_accounts(&mut s.context, search(""), now).unwrap();
+    let seeded = u32::try_from(treasurer_core::accounts::seed_accounts().unwrap().len()).unwrap();
+    assert_eq!((empty.total, empty.seed_missing), (0, seeded));
+    let classes: Vec<&str> = empty.classes.iter().map(|c| c.key.as_str()).collect();
+    assert_eq!(classes, ["income", "expense"]);
+
+    let loaded = commands::load_account_seed(&mut s.context, now).unwrap();
+    assert_eq!(loaded.added, seeded);
+    let found = commands::list_accounts(&mut s.context, search("ELECTRICITY"), now).unwrap();
+    assert_eq!(found.total, seeded);
+    assert_eq!(found.seed_missing, 0);
+    assert_eq!(found.accounts.len(), 1);
+    let electricity = &found.accounts[0];
+    assert_eq!(electricity.code, "5-02-070");
+    assert_eq!(
+        (
+            electricity.class_label.as_str(),
+            electricity.status.as_str()
+        ),
+        ("Expense", "Active")
+    );
+    assert!(!electricity.used);
+
+    commands::update_account(
+        &mut s.context,
+        UpdateAccountRequest {
+            id: electricity.id,
+            code: electricity.code.clone(),
+            title: "Electricity".into(),
+            account_class: "expense".into(),
+        },
+        now,
+    )
+    .unwrap();
+    commands::set_account_active(
+        &mut s.context,
+        SetActiveRequest {
+            id: electricity.id,
+            active: false,
+        },
+        now,
+    )
+    .unwrap();
+    let after = commands::list_accounts(&mut s.context, search("5-02-070"), now).unwrap();
+    assert_eq!(after.accounts[0].title, "Electricity");
+    assert_eq!(after.accounts[0].status, "Inactive");
+
+    let error = commands::create_account(&mut s.context, new_account("5-02-070"), now).unwrap_err();
+    assert_eq!(
+        error.message,
+        "The account code 5-02-070 is already used. Nothing was changed."
+    );
+    let error = commands::create_account(
+        &mut s.context,
+        CreateAccountRequest {
+            code: "1-01".into(),
+            title: "Cash".into(),
+            account_class: "asset".into(),
+        },
+        now,
+    )
+    .unwrap_err();
+    assert_eq!(error.kind, CommandErrorKind::Failed);
+    assert!(error.message.starts_with("The account class is not valid"));
+    db(&mut s).verify_audit_chain().unwrap();
+}
+
+#[test]
+fn the_menu_shows_funds_and_accounts_to_the_treasurer_only() {
     let mut s = setup(Entitlements::for_edition(Edition::Standard));
     let now = Moment::now();
     for (username, expected) in [
@@ -388,18 +539,24 @@ fn the_menu_shows_funds_to_the_treasurer_only() {
             .map(|entry| entry.key)
             .collect();
         assert_eq!(menu.contains(&"funds".to_owned()), expected, "{username}");
+        assert_eq!(
+            menu.contains(&"chart-of-accounts".to_owned()),
+            expected,
+            "{username}"
+        );
         commands::logout(&mut s.context, now).unwrap();
     }
 }
 
 #[test]
-fn reading_funds_does_not_postpone_the_auto_lock() {
+fn reading_funds_or_accounts_does_not_postpone_the_auto_lock() {
     let mut s = setup(Entitlements::for_edition(Edition::Standard));
     let start = Moment::now();
     login(&mut s, "treasurer", start);
     let at = |minutes: u64| start.later(std::time::Duration::from_secs(minutes * 60));
     for minute in [3, 6, 9] {
         commands::list_funds(&mut s.context, at(minute)).unwrap();
+        commands::list_accounts(&mut s.context, search("fees"), at(minute)).unwrap();
     }
     assert_eq!(
         commands::list_funds(&mut s.context, at(11))

@@ -383,6 +383,112 @@ added: number,
  */
 funds: FundsInfo, };
 
+export type ListAccountsRequest = { 
+/**
+ * Part of a code or title; empty lists every account.
+ */
+query: string, };
+
+export type CreateAccountRequest = { 
+/**
+ * The code, for example `5-02-030`.
+ */
+code: string, 
+/**
+ * The title.
+ */
+title: string, 
+/**
+ * `income` or `expense`.
+ */
+accountClass: string, };
+
+export type UpdateAccountRequest = { 
+/**
+ * The account's id.
+ */
+id: number, 
+/**
+ * The code. It can change only while the account is unused.
+ */
+code: string, 
+/**
+ * The title.
+ */
+title: string, 
+/**
+ * `income` or `expense`. It can change only while the account is unused.
+ */
+accountClass: string, };
+
+export type AccountClassOption = { 
+/**
+ * `income` or `expense`.
+ */
+key: string, 
+/**
+ * `Income` or `Expense`.
+ */
+label: string, };
+
+export type AccountInfo = { 
+/**
+ * The account's id.
+ */
+id: number, 
+/**
+ * The code.
+ */
+code: string, 
+/**
+ * The title.
+ */
+title: string, 
+/**
+ * `income` or `expense`.
+ */
+accountClass: string, 
+/**
+ * `Income` or `Expense`.
+ */
+classLabel: string, 
+/**
+ * `false` once deactivated.
+ */
+active: boolean, 
+/**
+ * `Active` or `Inactive`.
+ */
+status: string, 
+/**
+ * `true` if other records refer to it, so its code and class are fixed.
+ */
+used: boolean, };
+
+export type AccountsInfo = { 
+/**
+ * The accounts that match the search, ordered by code.
+ */
+accounts: Array<AccountInfo>, 
+/**
+ * How many accounts exist in all.
+ */
+total: number, 
+/**
+ * How many accounts of the bundled standard list are not there yet.
+ */
+seedMissing: number, 
+/**
+ * The classes the form offers.
+ */
+classes: Array<AccountClassOption>, };
+
+export type AccountSeedResult = { 
+/**
+ * Accounts added (0 if every code of the list already exists).
+ */
+added: number, };
+
 export type UserSummary = { 
 /**
  * The user's id.
