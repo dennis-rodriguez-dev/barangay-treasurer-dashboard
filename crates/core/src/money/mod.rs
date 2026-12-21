@@ -18,6 +18,9 @@ use crate::error::{CoreError, CoreResult};
 
 mod format;
 mod parse;
+mod percent;
+
+pub use percent::{format_percent, parse_percent, percent_number};
 
 /// One hundred percent, in basis points. 1 basis point is 0.01%, so 20% is
 /// `2_000` and 12.5% is `1_250`.
