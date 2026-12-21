@@ -1,6 +1,8 @@
 # Milestone 1: Foundation, task plan (solo developer)
 
-**Goal:** a barangay can install the app, run the setup wizard, configure its profile, funds and chart of accounts, create users, and log in securely. Every action is audited, and every command passes the feature and permission checks. No money is recorded yet.
+> **Revised 2026-12-21** ([decision 0011](../dev/decisions/0011-two-role-standard-product-and-mvp-scope.md)): two roles in the standard product, and M1-12, M1-13, M1-14 and M1-16 simplified. The rest of version 1.0 is in [roadmap.md](roadmap.md).
+
+**Goal:** a barangay can install the app, run the setup wizard, configure its profile, funds and chart of accounts, create the Administrator and Treasurer accounts, and log in securely. Every action is audited, and every command passes the feature and permission checks. No money is recorded yet.
 
 **Estimate:** about 41 working days, roughly 8 weeks full-time for one developer. The roadmap's 4 weeks assumed two developers. Re-estimated after M1-03: the remaining tasks (M1-04 to M1-16) total 31 working days in the table below, about 6 weeks full-time. No scope changed: migration 0001 already holds every table M1-04 to M1-14 needs, so no extra migration task is expected in M1. Record actual days per task to refine this at M1-16.
 
@@ -19,7 +21,7 @@ barangay-treasurer-dashboard/
   tests/fixtures/       Synthetic golden month and sample databases
 ```
 
-`crates/reports` and `crates/licensing` are added in M8 and M9. Rule: `core` must compile and test on Linux without Tauri, so CI stays fast and free.
+Extra crates (for example for reports or licensing) are added only if a later milestone clearly needs one. Rule: `core` must compile and test on Linux without Tauri, so CI stays fast and free.
 
 ## Tasks in order
 
@@ -39,11 +41,11 @@ M1-00 to M1-04 were one pull request each. From M1-05, closely related tasks sha
 | M1-09 | **Done.** UI shell and component kit ([decision 0008](../dev/decisions/0008-ui-shell-menu-and-activity.md)) | App layout (sidebar built from the registry, header with barangay name, user and lock button); routing; minimal components (button, text field, peso field, date field, table, dialog, confirm-post pattern); Login, Lock and Forgot password screens | Keyboard-only navigation works; layout fits 1366 × 768 | 4 |
 | M1-10 | **Done.** Settings, fiscal years and periods ([decision 0010](../dev/decisions/0010-settings-fiscal-years-and-periods.md)) | Settings tabs (Barangay profile, Signatories, Security, Numbering, Display); fiscal years list; 12 open periods per year | Settings changes are audited with before and after values | 3 |
 | M1-11 | Funds | Funds list and form; standard fund template (General Fund, 20% Development Fund, SK, LDRRMF, GAD, Senior Citizens and PWD, BCPC) with configurable set-aside percentages; deactivate-only rule | Template loads; a used fund cannot be deleted or recoded | 2 |
-| M1-12 | Chart of accounts | Accounts list grouped by class; form; import of a standard account list from a bundled seed file (synthetic and provisional until a pilot accountant reviews it) | Search by code or title under 200 ms; used accounts cannot be deleted | 2 |
-| M1-13 | Users, audit log viewer, About | Users list and form, reset password, deactivate; read-only role matrix; audit log viewer with filters; About screen with edition and features | Each role sees exactly the allowed menus | 3 |
-| M1-14 | First-run setup wizard | Welcome, Barangay profile, Fiscal year, Administrator account, Recovery code (printable), Funds, Accounts, Finish; runs only when no Administrator exists | A non-technical person (a friend or family member) finishes it in under 15 minutes without help | 3 |
+| M1-12 | Chart of accounts (simplified, [0011](../dev/decisions/0011-two-role-standard-product-and-mvp-scope.md)) | Flat list of income and expense codes; form (add, edit title, deactivate); import of a standard account list from a bundled seed file (synthetic and provisional until a pilot accountant reviews it). No ledger posting, no hierarchy editor | Search by code or title under 200 ms; used accounts cannot be deleted | 2 |
+| M1-13 | Users, audit log viewer, About (simplified, [0011](../dev/decisions/0011-two-role-standard-product-and-mvp-scope.md)) | Users list and form for the Administrator and Treasurer accounts, reset password, deactivate; only Administrator and Treasurer can be assigned, refused in the service otherwise; audit log viewer (newest first, date filter, paging); short About screen with version and license | Each role sees exactly the allowed menus; assigning Encoder or Viewer is refused even if the UI is bypassed; a password reset changes no financial record | 3 |
+| M1-14 | First-run setup wizard (simplified, [0011](../dev/decisions/0011-two-role-standard-product-and-mvp-scope.md)) | Welcome, Barangay profile, Administrator account, Recovery code (printable), Treasurer account, Finish; runs only when no Administrator exists. Fiscal year, fund template and account list are the Treasurer's first-login steps | The owner finishes it in the manual session without help; the non-technical tester moves to the pilot | 3 |
 | M1-15 | **Done.** Dashboard shell ([decision 0009](../dev/decisions/0009-dashboard-widgets-and-refresh.md)) | Widget host and registry, welcome card, refresh hook for later postings | Dashboard renders with no widgets and no errors | 1 |
-| M1-16 | Milestone verification | Full test run; performance check (cold start, idle memory of all app processes in Task Manager, hashing time) recorded in `docs/dev/performance-log.md`; manual notes for setup, login and users in `docs/manual/` drafts | All exit-gate items below are ticked | 2 |
+| M1-16 | Milestone verification | Full test run; performance check (cold start, idle memory of all app processes in Task Manager, hashing time) recorded in `docs/dev/performance-log.md`. Manual drafts move to M11 | All exit-gate items below are ticked | 2 |
 
 Total: about 41 working days (roughly 8 weeks full-time). Part-time work stretches this proportionally.
 
@@ -61,8 +63,8 @@ The remaining 12 tasks are delivered in 11 pull requests (PR 3 split into 3a to 
 | 4 | M1-10 Settings, fiscal years and periods ([decision 0010](../dev/decisions/0010-settings-fiscal-years-and-periods.md)) | Kept alone: the period model is frozen at the exit gate and deserves a focused review | In session 2 |
 | 5a | M1-11 Funds | Revised 2026-12-19 (owner's approval of the M1-10 and M1-11 plan, D1): PR 5 is split so funds, with their template and legal references, get their own review. Master-data list and form, audited writes, deactivate-only. No security mechanism changes | In session 2 |
 | 5b | M1-12 Chart of accounts | Same pattern as 5a, with a bundled seed file | In session 2 |
-| 6 | M1-13 Users, audit log viewer, About | Kept alone: password reset and role-based menus are security-sensitive | Session 2: all screens from PRs 4 to 6, each role's menus |
-| 7 | M1-14 First-run setup wizard | Kept alone: creates the first Administrator and the recovery code | Session 3: non-technical tester |
+| 6 | M1-13 Users, audit log viewer, About | Kept alone: password reset and role assignment are security-sensitive | Session 2: all screens from PRs 4 to 6, the Administrator's and Treasurer's menus |
+| 7 | M1-14 First-run setup wizard | Kept alone: creates the first Administrator, the recovery code and the Treasurer | Session 3: the owner runs the wizard (can join session 2's batch) |
 | 8 | M1-16 Milestone verification | Measurements and documentation | Session 4: performance, installer |
 
 If a grouped pull request grows past about 1,500 changed lines (tests excluded) or becomes hard to review, it is split along the task line.
@@ -73,9 +75,9 @@ If a grouped pull request grows past about 1,500 changed lines (tests excluded) 
 
 - [ ] All M1 tasks merged and CI green
 - [ ] Encrypted database, migrations with a safety copy, integrity check and audit chain all work
-- [ ] Each of the four roles sees and can do exactly what the matrix allows
+- [ ] The Administrator and the Treasurer each see and can do exactly what the matrix allows, and no other role can be assigned
 - [ ] Turning off a test feature hides it everywhere and blocks its commands
-- [ ] Setup wizard completed by a non-technical tester in under 15 minutes
+- [ ] Setup wizard completed by the owner without help (non-technical tester at the pilot)
 - [ ] Cold start under 5 seconds and idle memory recorded on your PC (and in a 4 GB virtual machine if available)
 - [ ] Money type, period model and audit service frozen; later changes need a written decision in `docs/dev/decisions/`
 
