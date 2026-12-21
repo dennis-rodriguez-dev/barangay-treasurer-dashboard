@@ -11,7 +11,8 @@
 //! and the permission matrix ([`permissions`]). M1-07 adds the feature
 //! registry and entitlements ([`features`]) and development licenses
 //! ([`license`]). M1-09 adds the menu registry ([`navigation`]), and M1-15 the dashboard
-//! widget registry ([`dashboard`]).
+//! widget registry ([`dashboard`]). M1-10 adds the editable settings and profile rules
+//! ([`settings`]) and the fiscal year and period model ([`periods`]).
 
 pub mod auth;
 pub mod dashboard;
@@ -21,7 +22,9 @@ pub mod features;
 pub mod license;
 pub mod money;
 pub mod navigation;
+pub mod periods;
 pub mod permissions;
+pub mod settings;
 
 pub use dashboard::{Widget, widgets_for};
 pub use dates::{
@@ -32,7 +35,9 @@ pub use error::{CoreError, CoreResult};
 pub use features::{Edition, Entitlements, Feature, FeatureKind};
 pub use money::{FULL_PERCENT_BASIS_POINTS, Money};
 pub use navigation::{Page, menu_for};
+pub use periods::{FIRST_FISCAL_YEAR, PeriodDates, check_new_fiscal_year, monthly_periods};
 pub use permissions::{Permission, PermissionGroup, Role};
+pub use settings::{BarangayDetails, NumberPattern, SettingKey, Signatories, TextSize};
 
 /// Version of the business-rules crate, taken from `Cargo.toml`.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

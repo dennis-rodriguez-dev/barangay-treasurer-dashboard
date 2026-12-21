@@ -10,7 +10,9 @@
 //! [`Database::write`]). It keeps user accounts ([`users`]), logins
 //! and sessions ([`auth`]), and checks the stored copy of the role matrix
 //! ([`roles`]). It keeps the local feature switches ([`features`]), and
-//! runs every command the UI can call through one guard ([`commands`]).
+//! runs every command the UI can call through one guard ([`commands`]). M1-10
+//! adds the barangay profile ([`profile`]), the editable settings
+//! ([`settings`]) and fiscal years with their periods ([`fiscal_years`]).
 //! Business rules stay in `treasurer-core`.
 //!
 //! The rules that protect existing records are recorded in
@@ -25,11 +27,15 @@ pub mod database;
 pub mod dev_profile;
 pub mod error;
 pub mod features;
+pub mod fiscal_years;
 pub mod integrity;
+mod json;
 pub mod key;
 pub mod migrations;
+pub mod profile;
 pub mod roles;
 pub mod safety_copy;
+pub mod settings;
 pub mod users;
 
 pub use audit::{AuditChainReport, AuditChainStatus, AuditedTransaction, NewAuditEntry};

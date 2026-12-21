@@ -111,6 +111,205 @@ pub struct SetFeatureEnabledRequest {
     pub enabled: bool,
 }
 
+/// `save_barangay_profile`: the barangay's name and location (M1-10).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct SaveBarangayProfileRequest {
+    /// The barangay's name (required).
+    pub barangay_name: String,
+    /// City or municipality (required).
+    pub municipality: String,
+    /// Province (required).
+    pub province: String,
+    /// Region (required, free text).
+    pub region: String,
+    /// Address (optional).
+    pub address: String,
+    /// Telephone, mobile or email (optional).
+    pub contact: String,
+}
+
+/// `save_signatories`: the two signatories (M1-10).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct SaveSignatoriesRequest {
+    /// The Punong Barangay's full name.
+    pub punong_barangay_name: String,
+    /// The Barangay Treasurer's full name.
+    pub treasurer_name: String,
+}
+
+/// `save_numbering`: the provisional RCD and DV number patterns (M1-10).
+/// Values are sent as typed; Rust checks them.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct SaveNumberingRequest {
+    /// Pattern of report of collections and deposits numbers.
+    pub rcd_pattern: String,
+    /// Digits in the RCD serial, 3 to 6.
+    pub rcd_serial_digits: String,
+    /// Pattern of disbursement voucher numbers.
+    pub dv_pattern: String,
+    /// Digits in the DV serial, 3 to 6.
+    pub dv_serial_digits: String,
+}
+
+/// `save_display`: the text size (M1-10).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct SaveDisplayRequest {
+    /// `normal` or `larger`.
+    pub text_size: String,
+}
+
+/// `save_security_settings`: the auto-lock time (M1-10). Sent as typed.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct SaveSecuritySettingsRequest {
+    /// Minutes of inactivity before the auto-lock, 1 to 60.
+    pub auto_lock_minutes: String,
+}
+
+/// `create_fiscal_year`: the year to create (M1-10).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct CreateFiscalYearRequest {
+    /// The year, for example 2027.
+    pub year: i32,
+}
+
+/// The barangay profile as stored (M1-10).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct BarangayProfileInfo {
+    /// The barangay's name.
+    pub barangay_name: String,
+    /// City or municipality.
+    pub municipality: String,
+    /// Province.
+    pub province: String,
+    /// Region.
+    pub region: String,
+    /// Address.
+    pub address: String,
+    /// Telephone, mobile or email.
+    pub contact: String,
+}
+
+/// The two signatories (M1-10). Empty until saved.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct SignatoriesInfo {
+    /// The Punong Barangay's full name.
+    pub punong_barangay_name: String,
+    /// The Barangay Treasurer's full name.
+    pub treasurer_name: String,
+}
+
+/// One provisional document number pattern, with an example from Rust.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct NumberPatternInfo {
+    /// The pattern, for example `{YYYY}-{MM}-{SERIAL}`.
+    pub pattern: String,
+    /// Digits in the serial.
+    pub serial_digits: u32,
+    /// An example number, for example `2027-03-0045`.
+    pub preview: String,
+}
+
+/// Everything on the Barangay profile, Signatories, Numbering and Display
+/// tabs (M1-10).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct SettingsInfo {
+    /// The profile, or `null` until it is first saved.
+    pub profile: Option<BarangayProfileInfo>,
+    /// The signatories.
+    pub signatories: SignatoriesInfo,
+    /// Report of collections and deposits numbers (provisional).
+    pub rcd_numbering: NumberPatternInfo,
+    /// Disbursement voucher numbers (provisional).
+    pub dv_numbering: NumberPatternInfo,
+    /// `normal` or `larger`.
+    pub text_size: String,
+}
+
+/// The Security tab (M1-10): the editable auto-lock time and the fixed
+/// lockout rule.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct SecuritySettingsInfo {
+    /// Minutes of inactivity before the auto-lock.
+    pub auto_lock_minutes: u32,
+    /// The shortest auto-lock time accepted.
+    pub min_auto_lock_minutes: u32,
+    /// The longest auto-lock time accepted.
+    pub max_auto_lock_minutes: u32,
+    /// Failed attempts that lock an account (a fixed rule).
+    pub lockout_attempts: u32,
+    /// Minutes an account stays locked (a fixed rule).
+    pub lockout_minutes: u32,
+}
+
+/// One accounting period (M1-10).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct PeriodInfo {
+    /// The month, 1 to 12.
+    pub month: u32,
+    /// The period's name, for example `January 2027`.
+    pub label: String,
+    /// First day, `YYYY-MM-DD`.
+    pub start_date: String,
+    /// Last day, `YYYY-MM-DD`.
+    pub end_date: String,
+    /// `Open` or `Closed`.
+    pub status: String,
+}
+
+/// One fiscal year with its periods (M1-10).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct FiscalYearInfo {
+    /// The year, for example 2027.
+    pub year: i32,
+    /// First day, `YYYY-MM-DD`.
+    pub start_date: String,
+    /// Last day, `YYYY-MM-DD`.
+    pub end_date: String,
+    /// `Open` or `Closed`.
+    pub status: String,
+    /// The 12 periods, January first.
+    pub periods: Vec<PeriodInfo>,
+}
+
+/// The Fiscal years page (M1-10).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct FiscalYearsInfo {
+    /// Every fiscal year, newest first.
+    pub years: Vec<FiscalYearInfo>,
+    /// The earliest year that can be created.
+    pub first_year: i32,
+    /// The latest year that can be created (next year, Philippine time).
+    pub last_year: i32,
+}
+
 /// The signed-in user, without any password, hash or token.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -177,6 +376,8 @@ pub struct SessionInfo {
     pub barangay_name: Option<String>,
     /// The pages this user may open, in sidebar order.
     pub menu: Vec<MenuEntry>,
+    /// The app's text size, `normal` or `larger` (Display settings).
+    pub text_size: String,
 }
 
 /// A widget on the dashboard (M1-15). Decided in Rust by
@@ -308,6 +509,20 @@ mod typescript {
             RecoveryResetRequest::decl(&config),
             RecoveryResetResponse::decl(&config),
             SetFeatureEnabledRequest::decl(&config),
+            SaveBarangayProfileRequest::decl(&config),
+            SaveSignatoriesRequest::decl(&config),
+            SaveNumberingRequest::decl(&config),
+            SaveDisplayRequest::decl(&config),
+            SaveSecuritySettingsRequest::decl(&config),
+            CreateFiscalYearRequest::decl(&config),
+            BarangayProfileInfo::decl(&config),
+            SignatoriesInfo::decl(&config),
+            NumberPatternInfo::decl(&config),
+            SettingsInfo::decl(&config),
+            SecuritySettingsInfo::decl(&config),
+            PeriodInfo::decl(&config),
+            FiscalYearInfo::decl(&config),
+            FiscalYearsInfo::decl(&config),
             UserSummary::decl(&config),
             FeatureSummary::decl(&config),
             MenuEntry::decl(&config),

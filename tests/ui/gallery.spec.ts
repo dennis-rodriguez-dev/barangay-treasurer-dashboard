@@ -129,3 +129,29 @@ test('confirm-post: Post runs the command; a refusal keeps the dialog open', asy
   await expect(dialog).toBeHidden();
   await expect(page.getByText('Posted (demo only: nothing was saved).')).toBeVisible();
 });
+
+test('tabs: arrow keys, Home and End move between tabs and show each one', async ({
+  page,
+  openApp,
+}) => {
+  await openGallery(page, openApp);
+  const tablist = page.getByRole('tablist', { name: 'Sample tabs' });
+  const tab = (name: string) => tablist.getByRole('tab', { name });
+  await tab('First tab').focus();
+  await expect(tab('First tab')).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('ArrowRight');
+  await expect(tab('Second tab')).toBeFocused();
+  await expect(tab('Second tab')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByText('Showing the second tab.')).toBeVisible();
+  await page.keyboard.press('End');
+  await expect(tab('Third tab')).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(tab('First tab')).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await expect(tab('Third tab')).toBeFocused();
+  await page.keyboard.press('Home');
+  await expect(tab('First tab')).toHaveAttribute('aria-selected', 'true');
+  // Only the selected tab is in the Tab order.
+  await expect(tab('Second tab')).toHaveAttribute('tabindex', '-1');
+  await expect(page.getByRole('tabpanel')).toContainText('Showing the first tab.');
+});

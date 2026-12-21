@@ -18,6 +18,11 @@ use crate::permissions::{Permission, Role};
 pub enum Page {
     /// The landing page after login (its widgets come in M1-15).
     Dashboard,
+    /// Fiscal years and their 12 accounting periods (M1-10, Treasurer).
+    FiscalYears,
+    /// System settings: barangay profile, signatories, security, numbering
+    /// and display (M1-10, Administrator).
+    Settings,
     /// A page that shows every UI component. Compiled into debug builds
     /// only, behind the debug-only test feature, so a release build never
     /// contains it.
@@ -29,6 +34,8 @@ impl Page {
     /// Every page in this build, in menu order.
     pub const ALL: &'static [Page] = &[
         Page::Dashboard,
+        Page::FiscalYears,
+        Page::Settings,
         #[cfg(debug_assertions)]
         Page::ComponentGallery,
     ];
@@ -37,6 +44,8 @@ impl Page {
     pub const fn key(self) -> &'static str {
         match self {
             Page::Dashboard => "dashboard",
+            Page::FiscalYears => "fiscal-years",
+            Page::Settings => "settings",
             #[cfg(debug_assertions)]
             Page::ComponentGallery => "component-gallery",
         }
@@ -46,6 +55,8 @@ impl Page {
     pub const fn label(self) -> &'static str {
         match self {
             Page::Dashboard => "Dashboard",
+            Page::FiscalYears => "Fiscal years",
+            Page::Settings => "Settings",
             #[cfg(debug_assertions)]
             Page::ComponentGallery => "Component gallery (development)",
         }
@@ -55,6 +66,13 @@ impl Page {
     pub const fn feature(self) -> Feature {
         match self {
             Page::Dashboard => Feature::DashboardOverview,
+            // Fiscal years are financial set-up, so they follow the license
+            // like funds (decision 0010).
+            Page::FiscalYears => Feature::FundsMonitoring,
+            // Settings opens with its Security tab's platform feature, so
+            // system configuration stays reachable whatever the license
+            // state (decision 0010).
+            Page::Settings => Feature::LocalPasswordSecurity,
             #[cfg(debug_assertions)]
             Page::ComponentGallery => Feature::TestSampleFeature,
         }
@@ -64,6 +82,8 @@ impl Page {
     pub const fn permission(self) -> Option<Permission> {
         match self {
             Page::Dashboard => Some(Permission::DashboardView),
+            Page::FiscalYears => Some(Permission::FiscalYearsManage),
+            Page::Settings => Some(Permission::SettingsManage),
             #[cfg(debug_assertions)]
             Page::ComponentGallery => None,
         }
@@ -124,7 +144,7 @@ mod tests {
             assert_eq!(Page::from_key(page.key()), Some(*page));
             assert!(!page.label().is_empty());
         }
-        assert_eq!(Page::from_key("settings"), None);
+        assert_eq!(Page::from_key("funds"), None);
     }
 
     #[test]
@@ -151,8 +171,34 @@ mod tests {
 
     #[test]
     fn a_page_is_hidden_when_its_feature_is_off() {
+        // Without a license only platform features are on, so only Settings
+        // (system configuration) remains, and only for the Administrator.
+        let platform_only = Entitlements::platform_only();
         for role in Role::ALL {
-            assert!(menu_for(role, &Entitlements::platform_only()).is_empty());
+            let expected: Vec<Page> = if role == Role::Administrator {
+                vec![Page::Settings]
+            } else {
+                Vec::new()
+            };
+            assert_eq!(menu_for(role, &platform_only), expected, "{role:?}");
+        }
+    }
+
+    #[test]
+    fn settings_are_for_the_administrator_and_fiscal_years_for_the_treasurer() {
+        let standard = Entitlements::for_edition(Edition::Standard);
+        for role in Role::ALL {
+            let menu = menu_for(role, &standard);
+            assert_eq!(
+                menu.contains(&Page::Settings),
+                role == Role::Administrator,
+                "{role:?}"
+            );
+            assert_eq!(
+                menu.contains(&Page::FiscalYears),
+                role == Role::Treasurer,
+                "{role:?}"
+            );
         }
     }
 

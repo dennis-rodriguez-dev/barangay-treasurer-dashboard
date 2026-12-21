@@ -12,6 +12,11 @@
   onMount(() => {
     void session.start();
   });
+
+  // The saved text size (Settings, Display tab), decided in Rust and carried in the session.
+  $effect(() => {
+    document.documentElement.classList.toggle('text-larger', session.info?.textSize === 'larger');
+  });
 </script>
 
 {#if session.phase !== 'shell' && session.phase !== 'starting'}
