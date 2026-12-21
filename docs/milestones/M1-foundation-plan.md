@@ -51,7 +51,7 @@ Total: about 41 working days (roughly 8 weeks full-time). Part-time work stretch
 
 ## Pull request groups (from M1-05)
 
-The remaining 12 tasks are delivered in 11 pull requests (PR 3 split into 3a to 3c on 2026-12-18, PR 5 into 5a and 5b on 2026-12-19). Every task keeps its own commits (task ID first), its deliverables and its "Done when" criteria above, copied into the pull request checklist. No requirement, test or security check is dropped. Automated tests run on Linux and Windows CI ([testing.md](../dev/testing.md)); the last column lists the only manual checks.
+M1-05 to M1-10 and M1-15 were delivered in 7 pull requests (PRs 1 to 4 below). The remaining 5 tasks are delivered in 3 parts, one pull request each (revised 2026-12-21, [decision 0012](../dev/decisions/0012-milestone-workflow-in-1-to-3-prs.md)). Every task keeps its own commits (task ID first), its deliverables and its "Done when" criteria above, copied into the pull request checklist. No requirement, test or security check is dropped. Automated tests run on Linux and Windows CI ([testing.md](../dev/testing.md)); the last column lists the only manual checks.
 
 | PR | Tasks | Why grouping is low-risk | Manual Windows check |
 | --- | --- | --- | --- |
@@ -61,13 +61,11 @@ The remaining 12 tasks are delivered in 11 pull requests (PR 3 split into 3a to 
 | 3b | M1-09 part 2: the rest of the component kit (peso field, date field, table, dialog, confirm-post pattern) | Components only, shown on a debug-only gallery page; keyboard use is covered by UI tests | None (seen in session 2) |
 | 3c | M1-15 Dashboard shell | The empty dashboard is the shell's landing page (no data) | None expected |
 | 4 | M1-10 Settings, fiscal years and periods ([decision 0010](../dev/decisions/0010-settings-fiscal-years-and-periods.md)) | Kept alone: the period model is frozen at the exit gate and deserves a focused review | In session 2 |
-| 5a | M1-11 Funds | Revised 2026-12-19 (owner's approval of the M1-10 and M1-11 plan, D1): PR 5 is split so funds, with their template and legal references, get their own review. Master-data list and form, audited writes, deactivate-only. No security mechanism changes | In session 2 |
-| 5b | M1-12 Chart of accounts | Same pattern as 5a, with a bundled seed file | In session 2 |
-| 6 | M1-13 Users, audit log viewer, About | Kept alone: password reset and role assignment are security-sensitive | Session 2: all screens from PRs 4 to 6, the Administrator's and Treasurer's menus |
-| 7 | M1-14 First-run setup wizard | Kept alone: creates the first Administrator, the recovery code and the Treasurer | Session 3: the owner runs the wizard (can join session 2's batch) |
-| 8 | M1-16 Milestone verification | Measurements and documentation | Session 4: performance, installer |
+| Part 1 | M1-11 Funds + M1-12 Chart of accounts | Revised 2026-12-21 ([decision 0012](../dev/decisions/0012-milestone-workflow-in-1-to-3-prs.md)): the remaining M1 work is 3 parts. Both are Treasurer master data with the same pattern: list, form, deactivate-only, the "used" rule and a bundled template. No security mechanism changes | In the consolidated session |
+| Part 2 | M1-13 Users, audit log viewer, About | Kept alone: password reset and role assignment are security-sensitive | In the consolidated session |
+| Part 3 | M1-14 First-run setup wizard + M1-16 Milestone verification | The wizard needs M1-13; the verification needs everything. The one consolidated Windows session runs on this PR before merge | Consolidated session: every M1 screen by role, the wizard, cold start, memory, hashing time |
 
-If a grouped pull request grows past about 1,500 changed lines (tests excluded) or becomes hard to review, it is split along the task line.
+If a grouped pull request grows past about 2,000 changed lines (tests excluded) or becomes hard to review, it is split along the task line ([decision 0012](../dev/decisions/0012-milestone-workflow-in-1-to-3-prs.md)).
 
 **Revised estimate (2026-12-12):** M1-01 to M1-04 (9 planned days) took about one day of elapsed time, with most of the waiting spent on manual Windows rounds. With Windows CI and the groups above, the remaining M1 work is estimated at about 7 to 10 working days, depending on review time and the wizard tester. The per-task day estimates in the table are kept for reference.
 

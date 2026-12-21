@@ -1,6 +1,6 @@
 # 0011: Two-role standard product and the simplified version 1.0 scope
 
-- **Status:** Accepted
+- **Status:** Accepted. The PR count in rule 15 is replaced by [0012](0012-milestone-workflow-in-1-to-3-prs.md)
 - **Date:** 2026-12-21 (owner approved the MVP scope reduction plan, decisions D1 to D9)
 - **Tasks:** applies to M1-12 onward. Role assignment is implemented in M1-13, the wizard in M1-14
 - **Narrows:** [0006](0006-authentication-sessions-and-roles.md) (which roles can be assigned) and the M1 plan rows for M1-12 to M1-16. The permission matrix, migrations 0001 and 0002, and every other rule in 0001 to 0010 are unchanged

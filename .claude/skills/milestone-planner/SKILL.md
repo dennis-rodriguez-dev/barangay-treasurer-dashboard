@@ -19,6 +19,6 @@ Write a focused plan for the tasks named in `$ARGUMENTS`. If no tasks are named,
 
 ## Sizing rules
 
-- Keep the PR grouping from the milestone plan. If the estimate goes past about 1,500 changed lines (tests excluded), propose splitting along task lines.
+- Keep the PR grouping from the milestone plan. Each milestone is 1 to 3 PRs ([decision 0012](../../../docs/dev/decisions/0012-milestone-workflow-in-1-to-3-prs.md)). If a PR's estimate goes past about 2,000 changed lines (tests excluded), propose splitting along task lines.
 - If the plan needs a new decision record, a new migration or a new dependency, say so explicitly in the plan.
 - Tests go to CI by default. List a manual Windows check only for what CI can't do (see `docs/dev/testing.md`, "What still needs the developer").
