@@ -15,6 +15,19 @@ use crate::error::{CoreError, CoreResult};
 /// The characters a code is made of (Crockford's Base32).
 const ALPHABET: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
+/// `count` random characters from [`ALPHABET`], about 5 bits each. Also
+/// used for temporary passwords.
+pub(crate) fn random_characters(count: usize) -> CoreResult<Zeroizing<String>> {
+    let mut bytes = Zeroizing::new(vec![0u8; count]);
+    getrandom::fill(bytes.as_mut_slice()).map_err(|_| CoreError::RandomUnavailable)?;
+    // 256 is a multiple of 32, so taking the low 5 bits is unbiased.
+    let text: String = bytes
+        .iter()
+        .map(|byte| char::from(ALPHABET[usize::from(byte & 0x1f)]))
+        .collect();
+    Ok(Zeroizing::new(text))
+}
+
 /// Characters in a code.
 pub const RECOVERY_CODE_CHARS: usize = 20;
 
@@ -26,14 +39,7 @@ pub struct RecoveryCode(Zeroizing<String>);
 impl RecoveryCode {
     /// A new random code.
     pub fn generate() -> CoreResult<Self> {
-        let mut bytes = Zeroizing::new([0u8; RECOVERY_CODE_CHARS]);
-        getrandom::fill(bytes.as_mut()).map_err(|_| CoreError::RandomUnavailable)?;
-        // 256 is a multiple of 32, so taking the low 5 bits is unbiased.
-        let code: String = bytes
-            .iter()
-            .map(|byte| char::from(ALPHABET[usize::from(byte & 0x1f)]))
-            .collect();
-        Ok(Self(Zeroizing::new(code)))
+        random_characters(RECOVERY_CODE_CHARS).map(Self)
     }
 
     /// Reads a code as typed by a person.
