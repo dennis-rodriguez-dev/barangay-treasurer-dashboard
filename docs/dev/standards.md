@@ -98,7 +98,7 @@ Never write passwords, recovery codes, encryption keys (including the database k
 
 - **Threats considered:** a stolen or shared office PC, a copied database or backup, forged licenses, tampered updates, and malicious content in the web view.
 - **Passwords:** Argon2id, tuned to about 0.5 seconds on the developer's PC; lockout for 5 minutes after 5 failed attempts; auto-lock after 10 minutes of inactivity by default; a hashed, single-use recovery code for Administrators ([decision 0006](decisions/0006-authentication-sessions-and-roles.md)).
-- **Data at rest:** SQLCipher-encrypted database with a random 256-bit key kept in Windows Credential Manager ([decision 0002](decisions/0002-database-encryption-key.md)); backups encrypted with a separate backup password (M9).
+- **Data at rest:** SQLCipher-encrypted database with a random 256-bit key kept in Windows Credential Manager ([decision 0002](decisions/0002-database-encryption-key.md)); backups encrypted with a separate backup password (M4, [decision 0011](decisions/0011-two-role-standard-product-and-mvp-scope.md)).
 - **Web view:** strict Content Security Policy (no remote sources, no `eval`); Tauri capabilities grant only the permissions the UI needs; prototype freezing enabled.
 - **Keys:** development signing keys live outside the repository; production keys are generated only at commercial release (see `docs/deferred-commercial-release/commercial-licensing.md`).
 - **Dependencies:** add a crate or npm package only when it is clearly needed; prefer well-maintained, widely used packages; review new dependencies in the pull request description.
