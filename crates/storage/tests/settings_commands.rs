@@ -61,18 +61,21 @@ fn setup(licensed: Entitlements) -> Setup {
         (Role::Encoder, "encoder"),
         (Role::Viewer, "viewer"),
     ] {
-        create_user(
+        let id = create_user(
             &mut db,
             &HASHER,
             &admin,
             &NewUser {
                 username: name,
                 full_name: "Synthetic Person",
-                role,
+                role: Role::Treasurer,
                 password: PASSWORD,
             },
         )
-        .unwrap();
+        .unwrap()
+        .user
+        .id;
+        give_legacy_role(&db, id, role);
     }
     // Test set-up only: the change-at-first-login rule has its own tests.
     db.connection()
@@ -521,4 +524,16 @@ fn reading_settings_or_fiscal_years_does_not_postpone_the_auto_lock() {
             .kind,
         CommandErrorKind::SessionEnded
     );
+}
+
+/// Test data set-up only: an Encoder or Viewer account can no longer be
+/// created (decision 0011), so one is made as a Treasurer and given the old
+/// role directly, like an account made before that decision.
+fn give_legacy_role(db: &Database, user_id: i64, role: Role) {
+    db.connection()
+        .execute(
+            "UPDATE users SET role_id = (SELECT id FROM roles WHERE key = ?1) WHERE id = ?2",
+            (role.key(), user_id),
+        )
+        .unwrap();
 }
