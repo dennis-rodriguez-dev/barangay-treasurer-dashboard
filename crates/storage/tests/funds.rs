@@ -348,7 +348,10 @@ fn an_unused_fund_can_be_recoded_but_a_used_fund_cannot() {
         now(),
     )
     .unwrap_err();
-    assert!(matches!(error, StorageError::CodeLocked { what: "fund" }));
+    assert!(matches!(
+        error,
+        StorageError::CodeLocked { what: "fund", .. }
+    ));
     assert!(error.to_string().contains("Nothing was changed"));
     assert_eq!(audits(&s.db), entries);
     // The name and the percentage of a used fund can still be edited.

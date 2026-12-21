@@ -13,7 +13,7 @@
 //! runs every command the UI can call through one guard ([`commands`]). M1-10
 //! adds the barangay profile ([`profile`]), the editable settings
 //! ([`settings`]) and fiscal years with their periods ([`fiscal_years`]).
-//! M1-11 adds funds ([`funds`]).
+//! M1-11 adds funds ([`funds`]) and M1-12 the chart of accounts ([`accounts`]).
 //! Business rules stay in `treasurer-core`.
 //!
 //! The rules that protect existing records are recorded in
@@ -21,6 +21,7 @@
 //! `docs/dev/decisions/0003-migrations-and-safety-copies.md` and
 //! `docs/dev/decisions/0004-audit-log-hash-chain.md`.
 
+pub mod accounts;
 pub mod audit;
 pub mod auth;
 pub mod commands;

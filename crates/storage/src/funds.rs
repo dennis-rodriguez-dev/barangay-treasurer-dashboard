@@ -21,7 +21,7 @@ use crate::audit::{AuditedTransaction, NewAuditEntry};
 use crate::database::Database;
 use crate::error::{StorageError, StorageResult};
 use crate::json::JsonObject;
-use crate::references::is_referenced;
+use crate::references::{is_referenced, referenced_ids};
 use crate::users::{Actor, utc_text};
 
 /// A stored fund.
@@ -62,8 +62,9 @@ pub fn list_funds(connection: &Connection) -> StorageResult<Vec<Fund>> {
             })?
             .collect::<Result<_, _>>()?
     };
+    let used = referenced_ids(connection, "funds")?;
     for fund in &mut funds {
-        fund.is_used = is_referenced(connection, "funds", fund.id)?;
+        fund.is_used = used.contains(&fund.id);
     }
     Ok(funds)
 }
@@ -108,7 +109,10 @@ pub fn update_fund(
         let mut changed = false;
         if new.code != old.code {
             if is_referenced(c, "funds", id)? {
-                return Err(StorageError::CodeLocked { what: WHAT });
+                return Err(StorageError::CodeLocked {
+                    what: WHAT,
+                    fields: "code",
+                });
             }
             refuse_taken_code(c, &new.code, Some(id))?;
             before = before.string("code", &old.code);

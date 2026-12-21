@@ -274,15 +274,18 @@ pub enum StorageError {
         code: String,
     },
 
-    /// A record is already referred to by other records, so its code
-    /// cannot change (M1-11, M1-12). Records are never deleted.
+    /// A record is already referred to by other records, so its code (and
+    /// an account's class) cannot change (M1-11, M1-12). Records are never
+    /// deleted.
     #[error(
-        "This {what} is already used in other records, so its code cannot be changed. \
+        "This {what} is already used in other records, so its {fields} cannot be changed. \
          Nothing was changed."
     )]
     CodeLocked {
         /// `fund` or `account`.
         what: &'static str,
+        /// `code`, or `code and class`.
+        fields: &'static str,
     },
 
     /// No fund or account with this id.
