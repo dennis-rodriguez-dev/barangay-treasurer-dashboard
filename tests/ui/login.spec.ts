@@ -117,3 +117,42 @@ test('the development profile line is shown', async ({ page, openApp }) => {
   await openApp({ devProfile: 'check' });
   await expect(page.getByText('Development profile')).toBeVisible();
 });
+
+// Regression (PR #19, Windows check): the next user opened the page the last user left open.
+test('every login opens the Dashboard, whatever page the last user left open', async ({
+  page,
+  openApp,
+}) => {
+  await openApp({ fundTemplateLoaded: true });
+  const menu = page.getByRole('navigation', { name: 'Main menu' });
+  const dashboard = page.getByRole('heading', { name: 'Dashboard', level: 1 });
+
+  await logIn(page, ADMIN);
+  await expect(dashboard).toBeVisible();
+  await menu.getByRole('link', { name: 'Users' }).click();
+  await expect(page.getByRole('heading', { name: 'Users', level: 1 })).toBeVisible();
+  await page.getByRole('button', { name: 'Log out' }).click();
+  await expect(page.getByRole('heading', { name: 'Log in' })).toBeVisible();
+  expect(await page.evaluate(() => window.location.hash)).toBe('');
+
+  await logIn(page, TREASURER);
+  await expect(dashboard).toBeVisible();
+  await expect(menu.getByRole('link', { name: 'Dashboard' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+  await menu.getByRole('link', { name: 'Funds' }).click();
+  await expect(page.getByRole('heading', { name: 'Funds', level: 1 })).toBeVisible();
+  await page.getByRole('button', { name: 'Log out' }).click();
+
+  await logIn(page, ADMIN);
+  await expect(dashboard).toBeVisible();
+  await expect(page.getByRole('heading', { name: "This page isn't available" })).toHaveCount(0);
+
+  // Unlocking is a login too (decision 0006), so it also starts on the Dashboard.
+  await menu.getByRole('link', { name: 'Audit log' }).click();
+  await page.getByRole('button', { name: 'Lock' }).click();
+  await field(page, 'Password').fill(ADMIN.password);
+  await page.keyboard.press('Enter');
+  await expect(dashboard).toBeVisible();
+});

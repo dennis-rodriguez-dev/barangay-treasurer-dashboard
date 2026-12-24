@@ -11,6 +11,7 @@ import {
   type SessionInfo,
 } from './api/commands';
 import { getDatabaseStatus, type DatabaseStatus } from './database';
+import { router } from './router.svelte';
 
 /**
  * Which screen the app shows. Every rule (who may log in, what a role may see, when the session
@@ -227,6 +228,7 @@ class AppSession {
   }
 
   #signedIn(info: SessionInfo, phase?: Phase): void {
+    router.reset();
     this.info = info;
     this.lockedUser = null;
     this.lockReason = '';
@@ -250,6 +252,7 @@ class AppSession {
 
   #toLogin(): void {
     this.#stopTimer();
+    router.reset();
     this.info = null;
     this.lockedUser = null;
     this.lockReason = '';
