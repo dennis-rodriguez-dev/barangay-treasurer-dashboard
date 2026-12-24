@@ -29,6 +29,7 @@
     flex-direction: column;
     background: var(--sidebar-bg);
     color: var(--sidebar-text);
+    position: relative;
     overflow-y: auto;
   }
   .title {

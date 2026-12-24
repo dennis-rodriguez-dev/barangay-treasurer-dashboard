@@ -135,6 +135,18 @@ export async function expectFitsWidth(page: Page) {
   expect(overflow.wide, 'elements past the right edge').toEqual([]);
 }
 
+/**
+ * Fails if the window itself scrolls up and down. The shell fills the window and only its own
+ * scroll areas (the page and its tables) may scroll, so the window must never be taller than it.
+ */
+export async function expectNoWindowScroll(page: Page) {
+  const extra = await page.evaluate(() => {
+    const root = document.documentElement;
+    return Math.max(root.scrollHeight, document.body.scrollHeight) - root.clientHeight;
+  });
+  expect(extra, 'window scrolls up and down').toBeLessThanOrEqual(0);
+}
+
 /** The element that has the keyboard focus, described for assertions. */
 export async function focused(page: Page): Promise<string> {
   return page.evaluate(() => {
