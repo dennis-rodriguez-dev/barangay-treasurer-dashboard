@@ -65,12 +65,14 @@ const MANY_ROWS = {
   fundTemplateLoaded: true,
   accountSeedLoaded: true,
   auditEntries: 200,
+  collectionsReady: true,
+  receipts: 60,
 };
 const PAGES = {
   Administrator: { user: ADMIN, pages: ['Users', 'Audit log', 'Settings', 'About'] },
   Treasurer: {
     user: TREASURER,
-    pages: ['Fiscal years', 'Funds', 'Chart of accounts', 'Audit log', 'About'],
+    pages: ['Collections', 'Fiscal years', 'Funds', 'Chart of accounts', 'Audit log', 'About'],
   },
 };
 for (const size of [

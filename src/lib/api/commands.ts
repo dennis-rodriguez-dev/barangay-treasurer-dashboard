@@ -4,11 +4,16 @@ import type {
   AccountSeedResult,
   AccountsInfo,
   AuditLogInfo,
+  BookletsInfo,
+  CancelReceiptRequest,
+  CancelUnusedReceiptRequest,
   ChangePasswordRequest,
   ChangeUserRoleRequest,
   CompleteSetupRequest,
-  CreateAccountRequest,
   CommandError,
+  CorrectReceiptRequest,
+  CreateAccountRequest,
+  CreateBookletRequest,
   CreateFiscalYearRequest,
   CreateFundRequest,
   CreateUserRequest,
@@ -18,7 +23,13 @@ import type {
   FundsInfo,
   ListAccountsRequest,
   ListAuditLogRequest,
+  ListReceiptsRequest,
   LoginRequest,
+  PostReceiptRequest,
+  PreviewReceiptRequest,
+  ReceiptFormInfo,
+  ReceiptPreviewInfo,
+  ReceiptsInfo,
   RecoveryResetRequest,
   RecoveryResetResponse,
   SaveBarangayProfileRequest,
@@ -33,6 +44,7 @@ import type {
   SetupResponse,
   SettingsInfo,
   UpdateAccountRequest,
+  UpdateBookletRequest,
   UpdateFundRequest,
   UserChangeResult,
   UserIdRequest,
@@ -225,6 +237,59 @@ export function setAccountActive(request: SetActiveRequest): Promise<void> {
 /** Adds the accounts of the provisional standard list that are missing. */
 export function loadAccountSeed(): Promise<AccountSeedResult> {
   return invoke<AccountSeedResult>('load_account_seed');
+}
+
+/**
+ * Every official receipt booklet with its next and missing numbers (Treasurer,
+ * `collections.post`). Reading them does not postpone the auto-lock.
+ */
+export function listOrBooklets(): Promise<BookletsInfo> {
+  return invoke<BookletsInfo>('list_or_booklets');
+}
+
+/** Registers a booklet. Rust refuses a range that overlaps another one. */
+export function createOrBooklet(request: CreateBookletRequest): Promise<BookletsInfo> {
+  return invoke<BookletsInfo>('create_or_booklet', { request });
+}
+
+/** Saves a booklet. Refused once a receipt was recorded from it. */
+export function updateOrBooklet(request: UpdateBookletRequest): Promise<BookletsInfo> {
+  return invoke<BookletsInfo>('update_or_booklet', { request });
+}
+
+/** What the receipt form offers, or what to set up first. */
+export function getReceiptForm(): Promise<ReceiptFormInfo> {
+  return invoke<ReceiptFormInfo>('get_receipt_form');
+}
+
+/** One page of official receipts, newest first. Reading it does not postpone the auto-lock. */
+export function listReceipts(request: ListReceiptsRequest): Promise<ReceiptsInfo> {
+  return invoke<ReceiptsInfo>('list_receipts', { request });
+}
+
+/** Checks a receipt and returns its total and any skipped numbers. Saves nothing. */
+export function previewReceipt(request: PreviewReceiptRequest): Promise<ReceiptPreviewInfo> {
+  return invoke<ReceiptPreviewInfo>('preview_receipt', { request });
+}
+
+/** Records a receipt. It can't be edited or deleted afterwards. */
+export function postReceipt(request: PostReceiptRequest): Promise<void> {
+  return invoke<void>('post_receipt', { request });
+}
+
+/** Cancels a recorded receipt (`transactions.cancel`). Its number stays used. */
+export function cancelReceipt(request: CancelReceiptRequest): Promise<void> {
+  return invoke<void>('cancel_receipt', { request });
+}
+
+/** Records a spoiled form that nothing was collected with (`transactions.cancel`). */
+export function cancelUnusedReceipt(request: CancelUnusedReceiptRequest): Promise<void> {
+  return invoke<void>('cancel_unused_receipt', { request });
+}
+
+/** Replaces a wrongly typed entry (`transactions.cancel`). Both entries are kept. */
+export function correctReceipt(request: CorrectReceiptRequest): Promise<void> {
+  return invoke<void>('correct_receipt', { request });
 }
 
 /**

@@ -5,6 +5,7 @@
   import AuditLogPage from '../screens/AuditLogPage.svelte';
   import ChartOfAccountsPage from '../screens/ChartOfAccountsPage.svelte';
   import ChangePasswordPage from '../screens/ChangePasswordPage.svelte';
+  import CollectionsPage from '../screens/CollectionsPage.svelte';
   import DashboardPage from '../screens/DashboardPage.svelte';
   import FiscalYearsPage from '../screens/FiscalYearsPage.svelte';
   import FundsPage from '../screens/FundsPage.svelte';
@@ -54,6 +55,8 @@
         <NotAvailablePage />
       {:else if page === 'dashboard'}
         <DashboardPage />
+      {:else if page === 'collections'}
+        <CollectionsPage />
       {:else if page === 'settings'}
         <SettingsPage />
       {:else if page === 'fiscal-years'}

@@ -44,6 +44,7 @@ test('logging in opens the shell with the header and the menu from Rust', async 
   const menu = page.getByRole('navigation', { name: 'Main menu' });
   await expect(menu.getByRole('link')).toHaveText([
     'Dashboard',
+    'Collections',
     'Fiscal years',
     'Funds',
     'Chart of accounts',
