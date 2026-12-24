@@ -5,7 +5,7 @@ Approved 2026-12-21 ([decision 0011](../dev/decisions/0011-two-role-standard-pro
 | # | Milestone | Must build | Kept simple | Manual Windows check | Est. days |
 | --- | --- | --- | --- | --- | --- |
 | M1 | Foundation | Remaining tasks in [M1-foundation-plan.md](M1-foundation-plan.md) | Flat accounts list; two-role users screen; short wizard | One session: M1 screens, wizard, cold start | 4 to 6 |
-| M2 | Collections and official receipts | Official receipts, OR booklets (range, next number, gap and duplicate warning), cancelling a spoiled OR, RCD with printout; synthetic golden-month test data | Cash and check only; one collector (the Treasurer) | Printing the RCD | 5 to 7 |
+| M2 | Collections and official receipts ([plan](M2-collections-plan.md)) | Official receipts, OR booklets (range, next number, gap and duplicate warning), cancelling a spoiled OR, RCD with printout; synthetic golden-month test data | Cash and check only; one collector (the Treasurer) | Printing the RCD | 5 to 7 |
 | M3 | Cashbook, deposits and month close | Cash in treasury and cash in bank cashbooks, deposits, opening balances, close month (Treasurer) and reopen (Administrator), cashbook printout | Cashbooks computed from postings only | Printing | 5 to 7 |
 | M4 | Backup and restore | Encrypted backup file, restore on the same or a new PC, last-backup date | Manual backup only | Restore on a second Windows user or VM | 2 to 3 |
 | M5 | Budget monitoring | Appropriations per account, supplemental entries, SAOB printout | Obligation recorded when the DV is posted; continuing appropriations as a manual flag | None expected | 3 to 5 |
