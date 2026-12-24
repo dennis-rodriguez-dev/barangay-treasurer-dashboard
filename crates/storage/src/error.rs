@@ -315,9 +315,68 @@ pub enum StorageError {
         role: &'static str,
     },
 
-    /// The audit log viewer's "from" date is after its "to" date (M1-13).
+    /// A list's "from" date is after its "to" date: the audit log viewer
+    /// (M1-13) or the receipts (M2-03).
     #[error("The \"from\" date is after the \"to\" date.")]
     InvalidAuditDateRange,
+
+    /// A booklet's numbers overlap another booklet's (M2-02).
+    #[error("These numbers overlap another booklet, {range}. Nothing was changed.")]
+    BookletOverlaps {
+        /// The other booklet's range.
+        range: String,
+    },
+
+    /// A booklet already has receipts, so it is fixed (M2-02).
+    #[error(
+        "This booklet already has recorded receipts, so it cannot be edited. Nothing was changed."
+    )]
+    BookletInUse,
+
+    /// The receipt number is outside the chosen booklet (M2-03).
+    #[error("Receipt {number} is not in this booklet, which has {range}. Nothing was changed.")]
+    ReceiptNumberNotInBooklet {
+        /// The number.
+        number: String,
+        /// The numbers the booklet has.
+        range: String,
+    },
+
+    /// The receipt number already has an entry (M2-03).
+    #[error("Receipt {number} is already recorded. Nothing was changed.")]
+    ReceiptNumberTaken {
+        /// The number.
+        number: String,
+    },
+
+    /// The receipt would skip numbers and that was not confirmed (M2-03).
+    #[error("This skips {numbers}, which are not recorded yet. Nothing was changed.")]
+    ReceiptNumbersSkipped {
+        /// The skipped numbers.
+        numbers: String,
+    },
+
+    /// The receipt's date is not allowed (M2-03).
+    #[error("The receipt date cannot be used: {reason}. Nothing was changed.")]
+    ReceiptDateRefused {
+        /// Why, in plain language.
+        reason: String,
+    },
+
+    /// A receipt line's account or fund cannot be used (M2-03).
+    #[error("The receipt was not saved: {reason}.")]
+    ReceiptLineRefused {
+        /// Why, in plain language.
+        reason: &'static str,
+    },
+
+    /// The receipt is already cancelled or replaced (M2-04).
+    #[error("This receipt is already cancelled or replaced. Nothing was changed.")]
+    ReceiptNotPosted,
+
+    /// A correction is the same as the entry it would replace (M2-04).
+    #[error("The correction is the same as the recorded receipt. Nothing was changed.")]
+    NothingToCorrect,
 
     /// An Administrator's password reset was refused (M1-13).
     #[error("This password cannot be reset here: {reason}. Nothing was changed.")]
