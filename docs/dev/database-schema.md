@@ -2,7 +2,7 @@
 
 The tables in the encrypted database and the migration that created them. The SQL in `crates/storage/migrations/` is the source of truth; `crates/storage/tests/expected_schema.sql` is the full current schema, checked by CI. Rules for changing the schema: [decision 0003](decisions/0003-migrations-and-safety-copies.md).
 
-**Current version: 2** (migration 0002, M1-05 + M1-06).
+**Current version: 3** (migration 0003, M2-01).
 
 ## Conventions
 
@@ -37,9 +37,20 @@ The tables in the encrypted database and the migration that created them. The SQ
 | `feature_config` | Local on/off for optional features (`module.feature`) | Cannot grant what the license lacks; rows for core, platform or unknown features are ignored; written only by the audited switch ([decision 0007](decisions/0007-feature-registry-entitlements-and-command-guard.md)) | M1-07 |
 | `license` | The installed license | Exactly one row (`id = 1`); empty until Milestone 10 installs a license (in M1 the development license is built into the app, [decision 0007](decisions/0007-feature-registry-entitlements-and-command-guard.md)) | M10 |
 
+## Tables (migration 0003)
+
+Rules: [decision 0015](decisions/0015-collections-and-official-receipts.md). Triggers refuse every delete, and every change to a saved receipt except its status.
+
+| Table | Purpose | Notes | Used from |
+| --- | --- | --- | --- |
+| `or_booklets` | Booklets of official receipts: series, first and last number, first number recorded in the app, digits printed, date received | Fixed once a receipt uses it; overlaps are refused by the booklet service | M2-02 |
+| `official_receipts` | One row per entry: booklet, number, date, period, payor, payment, total, status | Status `posted`, `cancelled` or `replaced`; a posted entry can only move to one of the other two, with a reason, time and user. One entry per number that is not replaced. A correction points to the entry it replaced (`replaces_id`) | M2-03, M2-04 |
+| `official_receipt_lines` | What was collected: income account, fund and amount | 1 to 10 per receipt; the lines cannot add up to more than the receipt's total; never changed | M2-03 |
+
 ## Change history
 
 | Version | Migration | Task | Change |
 | --- | --- | --- | --- |
 | 1 | `0001_baseline.sql` | M1-03 | Baseline M1 tables, four roles, append-only audit log |
 | 2 | `0002_role_permissions.sql` | M1-05 + M1-06 | Rows only, no schema change: the role permission matrix in `role_permissions` |
+| 3 | `0003_official_receipts.sql` | M2-01 | Official receipt booklets, receipts and their lines, with triggers that keep them final |
