@@ -1,4 +1,13 @@
-import { ADMIN, ENCODER, expect, expectFitsWidth, logIn, test } from './fixtures';
+import {
+  ADMIN,
+  ENCODER,
+  TREASURER,
+  expect,
+  expectFitsWidth,
+  expectNoWindowScroll,
+  logIn,
+  test,
+} from './fixtures';
 
 // The viewport is 1366 x 690: a 1366 x 768 screen less the Windows taskbar and title bar.
 
@@ -48,3 +57,45 @@ test('the shell still fits at the smallest window size, 1024 x 600', async ({ pa
   await expect(page.getByRole('button', { name: 'Lock' })).toBeInViewport();
   await expectFitsWidth(page);
 });
+
+// Regression (PR #19, Windows check): with many rows, the hidden screen-reader text in each row
+// ("Edit F-101") escaped the page's scroll area and stretched the window far below the content.
+const MANY_ROWS = {
+  fiscalYears: [2020, 2021, 2022, 2023, 2024, 2025, 2026, 2027],
+  fundTemplateLoaded: true,
+  accountSeedLoaded: true,
+  auditEntries: 200,
+};
+const PAGES = {
+  Administrator: { user: ADMIN, pages: ['Users', 'Audit log', 'Settings', 'About'] },
+  Treasurer: {
+    user: TREASURER,
+    pages: ['Fiscal years', 'Funds', 'Chart of accounts', 'Audit log', 'About'],
+  },
+};
+for (const size of [
+  { width: 1366, height: 690 },
+  { width: 1024, height: 600 },
+]) {
+  for (const [role, { user, pages }] of Object.entries(PAGES)) {
+    test(`${role} pages full of records do not make the window scroll at ${size.width} x ${size.height}`, async ({
+      page,
+      openApp,
+    }) => {
+      await page.setViewportSize(size);
+      await openApp(MANY_ROWS);
+      await logIn(page, user);
+      const menu = page.getByRole('navigation', { name: 'Main menu' });
+      for (const name of ['Dashboard', ...pages]) {
+        await menu.getByRole('link', { name, exact: true }).click();
+        await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible();
+        await expectNoWindowScroll(page);
+        // The sidebar stays the height of the window.
+        const sidebar = await menu.evaluate((nav) =>
+          nav.closest('.sidebar')!.getBoundingClientRect(),
+        );
+        expect(Math.round(sidebar.bottom)).toBe(size.height);
+      }
+    });
+  }
+}

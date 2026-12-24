@@ -87,6 +87,9 @@
 
 <style>
   .table-area {
+    /* A scroll area must be the containing block of the hidden "visually-hidden" text in
+       its rows, or that text escapes it and stretches the whole window (PR #19). */
+    position: relative;
     overflow: auto;
     border: 1px solid var(--border);
     border-radius: var(--radius);

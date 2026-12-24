@@ -74,6 +74,8 @@ export interface MockConfig {
   usedAccounts?: string[];
   /** Synthetic audit entries (60 by default), one per minute on 18 December 2026. */
   auditEntries?: number;
+  /** A new installation: no account exists, so the setup wizard runs. */
+  setupNeeded?: boolean;
 }
 
 interface MockControl {
@@ -127,6 +129,8 @@ const users: MockUser[] = [
     failures: 0,
   },
 ];
+// A new installation has no account until the setup wizard runs (M1-14).
+if (config.setupNeeded) users.length = 0;
 
 let signedIn: MockUser | null = null;
 let ended = false;
@@ -201,6 +205,7 @@ function databaseStatus(): DatabaseStatus {
     },
     devProfile: config.devProfile ?? null,
     roleMatrixProblem: null,
+    setupNeeded: !error && !users.some((user) => user.role === 'administrator'),
   };
 }
 
@@ -541,6 +546,7 @@ function guardFor(role: string, saves: boolean): void {
 /** The synthetic temporary password every create or reset hands out. */
 export const MOCK_TEMPORARY_PASSWORD = 'TEMP7K2M9QX4';
 const MOCK_NEW_RECOVERY_CODE = 'NEWCD-EFGHJ-KMNPQ-RSTVW';
+const MOCK_SETUP_RECOVERY_CODE = 'SETUP-0AB12-CD34E-FG56H';
 
 function usersInfo(me: MockUser): UsersInfo {
   const listed = [...users].sort((a, b) => Number(b.active !== false) - Number(a.active !== false));
@@ -697,6 +703,39 @@ function handle(command: string, args: Args): unknown {
       signedIn = user;
       ended = false;
       return sessionInfo(user);
+    }
+    case 'complete_first_run_setup': {
+      if (users.some((user) => user.role === 'administrator')) {
+        throw refuse('failed', 'The app is already set up. Log in instead. Nothing was changed.');
+      }
+      if (!request.barangayName?.trim()) {
+        throw refuse('failed', 'The barangay name is not valid: it is empty. Nothing was changed.');
+      }
+      if ((request.password ?? '').length < 8) {
+        throw refuse('failed', 'The password must have at least 8 characters.');
+      }
+      const admin: MockUser = {
+        username: request.username.trim().toLowerCase(),
+        fullName: request.fullName.trim(),
+        role: 'administrator',
+        roleName: 'Administrator',
+        password: request.password,
+        mustChangePassword: false,
+        failures: 0,
+      };
+      users.push(admin);
+      profile = {
+        barangayName: request.barangayName.trim(),
+        municipality: request.municipality,
+        province: request.province,
+        region: request.region,
+        address: request.address,
+        contact: request.contact,
+      };
+      admin.autoLockMinutes = savedAutoLock;
+      signedIn = admin;
+      ended = false;
+      return { session: sessionInfo(admin), recoveryCode: MOCK_SETUP_RECOVERY_CODE };
     }
     case 'reset_password_with_recovery_code': {
       const user = users.find((u) => u.username === request.username?.toLowerCase());

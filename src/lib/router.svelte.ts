@@ -32,6 +32,17 @@ class Router {
     }
     window.location.hash = `#/${key}`;
   }
+
+  /**
+   * Forgets the open page, so the next screen is the first menu page (the Dashboard). Used at
+   * every login and logout, so one user never lands on the page another user left open.
+   */
+  reset(): void {
+    if (window.location.hash !== '') {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
+    this.current = '';
+  }
 }
 
 /** The one router. */

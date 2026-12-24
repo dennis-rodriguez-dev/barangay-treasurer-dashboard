@@ -53,7 +53,8 @@ fn the_shell_registers_exactly_the_commands_in_the_table() {
 }
 
 #[test]
-fn only_these_three_commands_are_public() {
+/// Decision 0007 listed three; decision 0014 adds first-run setup.
+fn only_these_four_commands_are_public() {
     let public: Vec<&str> = table::COMMANDS
         .iter()
         .filter(|spec| spec.access == Access::Public)
@@ -64,7 +65,8 @@ fn only_these_three_commands_are_public() {
         [
             "get_database_status",
             "login",
-            "reset_password_with_recovery_code"
+            "reset_password_with_recovery_code",
+            "complete_first_run_setup"
         ]
     );
 }

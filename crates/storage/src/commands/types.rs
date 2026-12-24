@@ -102,6 +102,54 @@ impl fmt::Debug for RecoveryResetResponse {
     }
 }
 
+/// `complete_first_run_setup`: the barangay profile and the first
+/// Administrator, collected by the setup wizard (M1-14).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct CompleteSetupRequest {
+    /// The barangay's name (required).
+    pub barangay_name: String,
+    /// City or municipality (required).
+    pub municipality: String,
+    /// Province (required).
+    pub province: String,
+    /// Region (required, free text).
+    pub region: String,
+    /// Address (optional).
+    pub address: String,
+    /// Telephone, mobile or email (optional).
+    pub contact: String,
+    /// The Administrator's login name.
+    pub username: String,
+    /// The Administrator's full name.
+    pub full_name: String,
+    /// The Administrator's password, chosen by them.
+    #[cfg_attr(test, ts(type = "string"))]
+    pub password: Secret,
+}
+
+/// The result of first-run setup: the Administrator's session, and the
+/// recovery code shown once to print (decision 0006, rule 5).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct SetupResponse {
+    /// The signed-in Administrator.
+    pub session: SessionInfo,
+    /// The recovery code as printed, `XXXXX-XXXXX-XXXXX-XXXXX`.
+    pub recovery_code: String,
+}
+
+impl fmt::Debug for SetupResponse {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SetupResponse")
+            .field("session", &self.session)
+            .field("recovery_code", &"[redacted]")
+            .finish()
+    }
+}
+
 /// `set_feature_enabled`: turn an optional feature on or off.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -890,6 +938,8 @@ mod typescript {
             ChangePasswordRequest::decl(&config),
             RecoveryResetRequest::decl(&config),
             RecoveryResetResponse::decl(&config),
+            CompleteSetupRequest::decl(&config),
+            SetupResponse::decl(&config),
             SetFeatureEnabledRequest::decl(&config),
             SaveBarangayProfileRequest::decl(&config),
             SaveSignatoriesRequest::decl(&config),

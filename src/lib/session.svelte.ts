@@ -1,5 +1,7 @@
 import {
   changePassword as changePasswordCommand,
+  completeFirstRunSetup,
+  type CompleteSetupRequest,
   getSession,
   isCommandError,
   lock as lockCommand,
@@ -9,13 +11,21 @@ import {
   type SessionInfo,
 } from './api/commands';
 import { getDatabaseStatus, type DatabaseStatus } from './database';
+import { router } from './router.svelte';
 
 /**
  * Which screen the app shows. Every rule (who may log in, what a role may see, when the session
  * ends) is decided in Rust; this only follows what the commands return.
  */
 export type Phase =
-  'starting' | 'databaseError' | 'login' | 'forgotPassword' | 'changePassword' | 'shell' | 'locked';
+  | 'starting'
+  | 'databaseError'
+  | 'setup'
+  | 'login'
+  | 'forgotPassword'
+  | 'changePassword'
+  | 'shell'
+  | 'locked';
 
 /** How often the shell checks whether the session has ended. Reading it is not activity. */
 export const SESSION_CHECK_MS = 30_000;
@@ -58,7 +68,12 @@ class AppSession {
     } catch {
       this.database = null;
     }
-    this.phase = this.database?.health === 'error' ? 'databaseError' : 'login';
+    this.phase =
+      this.database?.health === 'error'
+        ? 'databaseError'
+        : this.database?.setupNeeded
+          ? 'setup'
+          : 'login';
     window.addEventListener('keydown', () => this.noteInput(), { capture: true });
     window.addEventListener('pointerdown', () => this.noteInput(), { capture: true });
     window.addEventListener('focus', () => void this.refresh());
@@ -78,6 +93,26 @@ class AppSession {
         this.phase = 'databaseError';
       }
       throw error;
+    }
+  }
+
+  /**
+   * First-run setup (M1-14): saves the profile and creates the first Administrator in Rust, then
+   * keeps the wizard open, signed in, for the recovery code and the Treasurer account. Returns
+   * the recovery code to print. Rejects with the command's message.
+   */
+  async completeSetup(request: CompleteSetupRequest): Promise<string> {
+    const response = await completeFirstRunSetup(request);
+    this.#signedIn(response.session, 'setup');
+    return response.recoveryCode;
+  }
+
+  /** Leaves the wizard for the app. */
+  finishSetup(): void {
+    if (this.info) {
+      this.phase = this.info.mustChangePassword ? 'changePassword' : 'shell';
+    } else {
+      this.#toLogin();
     }
   }
 
@@ -147,6 +182,7 @@ class AppSession {
         return;
       }
       this.info = info;
+      // The setup wizard stays open until its Finish step.
       if (this.phase === 'shell' || this.phase === 'changePassword') {
         this.phase = info.mustChangePassword ? 'changePassword' : 'shell';
       }
@@ -173,7 +209,10 @@ class AppSession {
 
   /** Real keyboard or mouse input: postpones the auto-lock, at most once a minute. */
   noteInput(): void {
-    if (!this.info || (this.phase !== 'shell' && this.phase !== 'changePassword')) {
+    if (
+      !this.info ||
+      (this.phase !== 'shell' && this.phase !== 'changePassword' && this.phase !== 'setup')
+    ) {
       return;
     }
     const now = Date.now();
@@ -188,12 +227,13 @@ class AppSession {
     return isCommandError(error) && (error.kind === 'sessionEnded' || error.kind === 'notSignedIn');
   }
 
-  #signedIn(info: SessionInfo): void {
+  #signedIn(info: SessionInfo, phase?: Phase): void {
+    router.reset();
     this.info = info;
     this.lockedUser = null;
     this.lockReason = '';
     this.#lastActivity = Date.now();
-    this.phase = info.mustChangePassword ? 'changePassword' : 'shell';
+    this.phase = phase ?? (info.mustChangePassword ? 'changePassword' : 'shell');
     this.#stopTimer();
     this.#timer = setInterval(() => void this.refresh(), SESSION_CHECK_MS);
   }
@@ -212,6 +252,7 @@ class AppSession {
 
   #toLogin(): void {
     this.#stopTimer();
+    router.reset();
     this.info = null;
     this.lockedUser = null;
     this.lockReason = '';

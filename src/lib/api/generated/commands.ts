@@ -41,6 +41,54 @@ export type RecoveryResetResponse = {
  */
 newRecoveryCode: string, };
 
+export type CompleteSetupRequest = { 
+/**
+ * The barangay's name (required).
+ */
+barangayName: string, 
+/**
+ * City or municipality (required).
+ */
+municipality: string, 
+/**
+ * Province (required).
+ */
+province: string, 
+/**
+ * Region (required, free text).
+ */
+region: string, 
+/**
+ * Address (optional).
+ */
+address: string, 
+/**
+ * Telephone, mobile or email (optional).
+ */
+contact: string, 
+/**
+ * The Administrator's login name.
+ */
+username: string, 
+/**
+ * The Administrator's full name.
+ */
+fullName: string, 
+/**
+ * The Administrator's password, chosen by them.
+ */
+password: string, };
+
+export type SetupResponse = { 
+/**
+ * The signed-in Administrator.
+ */
+session: SessionInfo, 
+/**
+ * The recovery code as printed, `XXXXX-XXXXX-XXXXX-XXXXX`.
+ */
+recoveryCode: string, };
+
 export type SetFeatureEnabledRequest = { 
 /**
  * The feature key, `module.feature`.

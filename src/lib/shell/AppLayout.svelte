@@ -95,6 +95,8 @@
     min-height: 0;
   }
   .content {
+    /* Keeps absolutely positioned text inside this scroll area, not the window. */
+    position: relative;
     flex: 1;
     min-height: 0;
     padding: 1.5rem 1.75rem;

@@ -6,6 +6,7 @@ import type {
   AuditLogInfo,
   ChangePasswordRequest,
   ChangeUserRoleRequest,
+  CompleteSetupRequest,
   CreateAccountRequest,
   CommandError,
   CreateFiscalYearRequest,
@@ -29,6 +30,7 @@ import type {
   SessionInfo,
   SetActiveRequest,
   SetFeatureEnabledRequest,
+  SetupResponse,
   SettingsInfo,
   UpdateAccountRequest,
   UpdateFundRequest,
@@ -58,6 +60,14 @@ export function isCommandError(error: unknown): error is CommandError {
 /** Logs in. Any open session is replaced. */
 export function login(request: LoginRequest): Promise<SessionInfo> {
   return invoke<SessionInfo>('login', { request });
+}
+
+/**
+ * First-run setup: saves the barangay profile and creates the first Administrator, then signs
+ * them in. Refused in Rust once any Administrator exists. Returns the recovery code to print.
+ */
+export function completeFirstRunSetup(request: CompleteSetupRequest): Promise<SetupResponse> {
+  return invoke<SetupResponse>('complete_first_run_setup', { request });
 }
 
 /** Sets a new Administrator password with the recovery code; returns the new code to print. */
