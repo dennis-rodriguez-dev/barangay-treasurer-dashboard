@@ -14,7 +14,7 @@ Developer PCs are much faster than barangay PCs. Performance targets (start unde
 
 1. Source an older low-spec PC (second-hand is fine) and a current Windows 11 PC.
 2. Install clean Windows with no developer tools.
-3. Run the performance and installer checklist on every release candidate.
+3. Run the performance and installer checklist on every release candidate. Include the Argon2id timing on the low-spec PC and decide whether to raise the passes ([decision 0006](../dev/decisions/0006-authentication-sessions-and-roles.md)).
 
 ## Interim approach during MVP development
 
