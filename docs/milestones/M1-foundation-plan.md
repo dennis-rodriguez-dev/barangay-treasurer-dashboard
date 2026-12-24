@@ -45,7 +45,7 @@ M1-00 to M1-04 were one pull request each. From M1-05, closely related tasks sha
 | M1-13 | **Done.** Users, audit log viewer, About (simplified, [0011](../dev/decisions/0011-two-role-standard-product-and-mvp-scope.md)) | Users list and form for the Administrator and Treasurer accounts, reset password, deactivate; only Administrator and Treasurer can be assigned, refused in the service otherwise; audit log viewer (newest first, date filter, paging); short About screen with version and license | Each role sees exactly the allowed menus; assigning Encoder or Viewer is refused even if the UI is bypassed; a password reset changes no financial record | 3 |
 | M1-14 | **Done.** First-run setup wizard ([0014](../dev/decisions/0014-first-run-setup.md), simplified, [0011](../dev/decisions/0011-two-role-standard-product-and-mvp-scope.md)) | Welcome, Barangay profile, Administrator account, Recovery code (printable), Treasurer account, Finish; runs only when no Administrator exists. Fiscal year, fund template and account list are the Treasurer's first-login steps | The owner finishes it in the manual session without help; the non-technical tester moves to the pilot | 3 |
 | M1-15 | **Done.** Dashboard shell ([decision 0009](../dev/decisions/0009-dashboard-widgets-and-refresh.md)) | Widget host and registry, welcome card, refresh hook for later postings | Dashboard renders with no widgets and no errors | 1 |
-| M1-16 | **In progress** (tests and the Windows check merged in PR #19; the four performance measurements are pending). Milestone verification | Full test run; performance check (cold start, idle memory of all app processes in Task Manager, hashing time) recorded in [`docs/dev/performance-log.md`](../dev/performance-log.md). Manual drafts move to M11 ([roadmap](roadmap.md)) | All exit-gate items below are ticked | 2 |
+| M1-16 | **Done.** Milestone verification | Full test run; performance check (cold start, idle memory of all app processes in Task Manager, hashing time) recorded in [`docs/dev/performance-log.md`](../dev/performance-log.md). Manual drafts move to M11 ([roadmap](roadmap.md)) | All exit-gate items below are ticked | 2 |
 
 Total: about 41 working days (roughly 8 weeks full-time). Part-time work stretches this proportionally.
 
@@ -71,12 +71,12 @@ If a grouped pull request grows past about 2,000 changed lines (tests excluded) 
 
 ## Exit gate before Milestone 2
 
-- [ ] All M1 tasks merged and CI green (all merged; M1-16 waits only for the performance measurements)
+- [x] All M1 tasks merged and CI green (M1-16 closes with the M1 completion PR)
 - [x] Encrypted database, migrations with a safety copy, integrity check and audit chain all work (CI on Linux and Windows: `encrypted_database`, `migrations`, `audit_log` and the Windows demos and smoke test)
 - [x] The Administrator and the Treasurer each see and can do exactly what the matrix allows, and no other role can be assigned (`permission_matrix`, `command_guard`, `user_commands`, `navigation` tests)
 - [x] Turning off a test feature hides it everywhere and blocks its commands (`command_guard` test-feature tests, `navigation` gallery test)
 - [x] Setup wizard completed by the owner without help (Windows check on PR #19, 2026-12-24, disposable profile; a non-technical tester repeats it at the pilot)
-- [ ] Cold start under 5 seconds and idle memory recorded on your PC (and in a 4 GB virtual machine if available)
+- [x] Cold start under 5 seconds and idle memory recorded on your PC (and in a 4 GB virtual machine if available): release build 0.5 to 1.0 s, Dashboard 141.6 MB ([performance log](../dev/performance-log.md), 2026-12-24). No 4 GB virtual machine was used; low-spec testing stays in the [hardware test lab](../deferred-commercial-release/hardware-test-lab.md)
 - [x] Money type, period model and audit service frozen; later changes need a written decision in `docs/dev/decisions/` (decisions [0001](../dev/decisions/0001-money-in-whole-centavos.md), [0004](../dev/decisions/0004-audit-log-hash-chain.md), [0010](../dev/decisions/0010-settings-fiscal-years-and-periods.md))
 
 ## Not in M1
