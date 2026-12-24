@@ -6,6 +6,7 @@
 //! then feature, then permission, then the service. Calling these functions
 //! directly, without the UI, is refused in exactly the same way.
 
+mod collections;
 pub mod guard;
 pub mod table;
 pub mod types;
@@ -26,20 +27,28 @@ use treasurer_core::{
     ph_date_of, to_ph_time, widgets_for,
 };
 
+pub use collections::{
+    cancel_receipt, cancel_unused_receipt, correct_receipt, create_or_booklet, get_receipt_form,
+    list_or_booklets, list_receipts, post_receipt, preview_receipt, update_or_booklet,
+};
 pub use guard::{Access, CommandContext, CommandSpec, Guarded, PublicAccess};
 pub use types::{
     AboutInfo, AccountClassOption, AccountInfo, AccountSeedResult, AccountsInfo, AuditEntryInfo,
-    AuditFieldInfo, AuditLogInfo, BarangayProfileInfo, ChangePasswordRequest,
-    ChangeUserRoleRequest, CommandError, CommandErrorKind, CompleteSetupRequest,
-    CreateAccountRequest, CreateFiscalYearRequest, CreateFundRequest, CreateUserRequest,
-    DashboardInfo, FeatureSummary, FiscalYearInfo, FiscalYearsInfo, FundInfo, FundTemplateResult,
-    FundsInfo, ListAccountsRequest, ListAuditLogRequest, LoginRequest, MenuEntry,
-    NumberPatternInfo, PeriodInfo, RecoveryResetRequest, RecoveryResetResponse, RoleOption,
+    AuditFieldInfo, AuditLogInfo, BarangayProfileInfo, BookletInfo, BookletsInfo,
+    CancelReceiptRequest, CancelUnusedReceiptRequest, ChangePasswordRequest, ChangeUserRoleRequest,
+    CommandError, CommandErrorKind, CompleteSetupRequest, CorrectReceiptRequest,
+    CreateAccountRequest, CreateBookletRequest, CreateFiscalYearRequest, CreateFundRequest,
+    CreateUserRequest, DashboardInfo, FeatureSummary, FiscalYearInfo, FiscalYearsInfo, FundInfo,
+    FundTemplateResult, FundsInfo, ListAccountsRequest, ListAuditLogRequest, ListReceiptsRequest,
+    LoginRequest, MenuEntry, NumberPatternInfo, PeriodInfo, PostReceiptRequest,
+    PreviewReceiptRequest, ReceiptBookletOption, ReceiptFormInfo, ReceiptInfo, ReceiptLineInfo,
+    ReceiptLineRequest, ReceiptOption, ReceiptPreviewInfo, ReceiptPreviewLine, ReceiptRequest,
+    ReceiptsInfo, RecoveryResetRequest, RecoveryResetResponse, RoleOption,
     SaveBarangayProfileRequest, SaveDisplayRequest, SaveNumberingRequest,
     SaveSecuritySettingsRequest, SaveSignatoriesRequest, Secret, SecuritySettingsInfo, SessionInfo,
     SetActiveRequest, SetFeatureEnabledRequest, SettingsInfo, SetupResponse, SignatoriesInfo,
-    UpdateAccountRequest, UpdateFundRequest, UserChangeResult, UserIdRequest, UserInfo,
-    UserSummary, UsersInfo, WidgetEntry,
+    UpdateAccountRequest, UpdateBookletRequest, UpdateFundRequest, UserChangeResult, UserIdRequest,
+    UserInfo, UserSummary, UsersInfo, WidgetEntry,
 };
 
 use crate::accounts::{

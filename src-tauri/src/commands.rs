@@ -13,15 +13,18 @@ use tauri::State;
 use treasurer_core::auth::Moment;
 use treasurer_storage::CommandContext;
 use treasurer_storage::commands::{
-    self as guarded, AboutInfo, AccountSeedResult, AccountsInfo, AuditLogInfo,
-    ChangePasswordRequest, ChangeUserRoleRequest, CommandError, CommandErrorKind,
-    CompleteSetupRequest, CreateAccountRequest, CreateFiscalYearRequest, CreateFundRequest,
+    self as guarded, AboutInfo, AccountSeedResult, AccountsInfo, AuditLogInfo, BookletsInfo,
+    CancelReceiptRequest, CancelUnusedReceiptRequest, ChangePasswordRequest, ChangeUserRoleRequest,
+    CommandError, CommandErrorKind, CompleteSetupRequest, CorrectReceiptRequest,
+    CreateAccountRequest, CreateBookletRequest, CreateFiscalYearRequest, CreateFundRequest,
     CreateUserRequest, DashboardInfo, FiscalYearsInfo, FundTemplateResult, FundsInfo,
-    ListAccountsRequest, ListAuditLogRequest, LoginRequest, RecoveryResetRequest,
-    RecoveryResetResponse, SaveBarangayProfileRequest, SaveDisplayRequest, SaveNumberingRequest,
-    SaveSecuritySettingsRequest, SaveSignatoriesRequest, SecuritySettingsInfo, SessionInfo,
-    SetActiveRequest, SetFeatureEnabledRequest, SettingsInfo, SetupResponse, UpdateAccountRequest,
-    UpdateFundRequest, UserChangeResult, UserIdRequest, UsersInfo, table,
+    ListAccountsRequest, ListAuditLogRequest, ListReceiptsRequest, LoginRequest,
+    PostReceiptRequest, PreviewReceiptRequest, ReceiptFormInfo, ReceiptPreviewInfo, ReceiptsInfo,
+    RecoveryResetRequest, RecoveryResetResponse, SaveBarangayProfileRequest, SaveDisplayRequest,
+    SaveNumberingRequest, SaveSecuritySettingsRequest, SaveSignatoriesRequest,
+    SecuritySettingsInfo, SessionInfo, SetActiveRequest, SetFeatureEnabledRequest, SettingsInfo,
+    SetupResponse, UpdateAccountRequest, UpdateBookletRequest, UpdateFundRequest, UserChangeResult,
+    UserIdRequest, UsersInfo, table,
 };
 
 use crate::database::{DatabaseState, DatabaseStatus};
@@ -255,6 +258,80 @@ pub fn load_account_seed(
     state: State<'_, DatabaseState>,
 ) -> Result<AccountSeedResult, CommandError> {
     guarded::load_account_seed(&mut *context(&state)?, Moment::now())
+}
+
+#[tauri::command]
+pub fn list_or_booklets(state: State<'_, DatabaseState>) -> Result<BookletsInfo, CommandError> {
+    guarded::list_or_booklets(&mut *context(&state)?, Moment::now())
+}
+
+#[tauri::command]
+pub fn create_or_booklet(
+    state: State<'_, DatabaseState>,
+    request: CreateBookletRequest,
+) -> Result<BookletsInfo, CommandError> {
+    guarded::create_or_booklet(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn update_or_booklet(
+    state: State<'_, DatabaseState>,
+    request: UpdateBookletRequest,
+) -> Result<BookletsInfo, CommandError> {
+    guarded::update_or_booklet(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn get_receipt_form(state: State<'_, DatabaseState>) -> Result<ReceiptFormInfo, CommandError> {
+    guarded::get_receipt_form(&mut *context(&state)?, Moment::now())
+}
+
+#[tauri::command]
+pub fn list_receipts(
+    state: State<'_, DatabaseState>,
+    request: ListReceiptsRequest,
+) -> Result<ReceiptsInfo, CommandError> {
+    guarded::list_receipts(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn preview_receipt(
+    state: State<'_, DatabaseState>,
+    request: PreviewReceiptRequest,
+) -> Result<ReceiptPreviewInfo, CommandError> {
+    guarded::preview_receipt(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn post_receipt(
+    state: State<'_, DatabaseState>,
+    request: PostReceiptRequest,
+) -> Result<(), CommandError> {
+    guarded::post_receipt(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn cancel_receipt(
+    state: State<'_, DatabaseState>,
+    request: CancelReceiptRequest,
+) -> Result<(), CommandError> {
+    guarded::cancel_receipt(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn cancel_unused_receipt(
+    state: State<'_, DatabaseState>,
+    request: CancelUnusedReceiptRequest,
+) -> Result<(), CommandError> {
+    guarded::cancel_unused_receipt(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn correct_receipt(
+    state: State<'_, DatabaseState>,
+    request: CorrectReceiptRequest,
+) -> Result<(), CommandError> {
+    guarded::correct_receipt(&mut *context(&state)?, request, Moment::now())
 }
 
 #[tauri::command]

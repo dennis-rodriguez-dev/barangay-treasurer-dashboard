@@ -417,6 +417,117 @@ pub const GET_ABOUT: CommandSpec = CommandSpec {
     allowed_before_password_change: false,
 };
 
+/// Official receipt booklets and receipts (M2, decision 0015): the
+/// Treasurer, under `collections.receipts`. Reads are not activity.
+pub const LIST_OR_BOOKLETS: CommandSpec = CommandSpec {
+    name: "list_or_booklets",
+    access: Access::Permitted {
+        feature: Feature::CollectionsReceipts,
+        permission: Permission::CollectionsPost,
+    },
+    counts_as_activity: false,
+    allowed_before_password_change: false,
+};
+
+/// Register a booklet.
+pub const CREATE_OR_BOOKLET: CommandSpec = CommandSpec {
+    name: "create_or_booklet",
+    access: Access::Permitted {
+        feature: Feature::CollectionsReceipts,
+        permission: Permission::CollectionsPost,
+    },
+    counts_as_activity: true,
+    allowed_before_password_change: false,
+};
+
+/// Edit a booklet that has no receipt yet. There is no delete.
+pub const UPDATE_OR_BOOKLET: CommandSpec = CommandSpec {
+    name: "update_or_booklet",
+    access: Access::Permitted {
+        feature: Feature::CollectionsReceipts,
+        permission: Permission::CollectionsPost,
+    },
+    counts_as_activity: true,
+    allowed_before_password_change: false,
+};
+
+/// What the receipt form offers.
+pub const GET_RECEIPT_FORM: CommandSpec = CommandSpec {
+    name: "get_receipt_form",
+    access: Access::Permitted {
+        feature: Feature::CollectionsReceipts,
+        permission: Permission::CollectionsPost,
+    },
+    counts_as_activity: false,
+    allowed_before_password_change: false,
+};
+
+/// One page of receipts.
+pub const LIST_RECEIPTS: CommandSpec = CommandSpec {
+    name: "list_receipts",
+    access: Access::Permitted {
+        feature: Feature::CollectionsReceipts,
+        permission: Permission::CollectionsPost,
+    },
+    counts_as_activity: false,
+    allowed_before_password_change: false,
+};
+
+/// Check a receipt and add it up, without saving it.
+pub const PREVIEW_RECEIPT: CommandSpec = CommandSpec {
+    name: "preview_receipt",
+    access: Access::Permitted {
+        feature: Feature::CollectionsReceipts,
+        permission: Permission::CollectionsPost,
+    },
+    counts_as_activity: false,
+    allowed_before_password_change: false,
+};
+
+/// Record a receipt. It is final: there is no edit and no delete.
+pub const POST_RECEIPT: CommandSpec = CommandSpec {
+    name: "post_receipt",
+    access: Access::Permitted {
+        feature: Feature::CollectionsReceipts,
+        permission: Permission::CollectionsPost,
+    },
+    counts_as_activity: true,
+    allowed_before_password_change: false,
+};
+
+/// Cancel a recorded receipt.
+pub const CANCEL_RECEIPT: CommandSpec = CommandSpec {
+    name: "cancel_receipt",
+    access: Access::Permitted {
+        feature: Feature::CollectionsReceipts,
+        permission: Permission::TransactionsCancel,
+    },
+    counts_as_activity: true,
+    allowed_before_password_change: false,
+};
+
+/// Record a spoiled form nothing was collected with.
+pub const CANCEL_UNUSED_RECEIPT: CommandSpec = CommandSpec {
+    name: "cancel_unused_receipt",
+    access: Access::Permitted {
+        feature: Feature::CollectionsReceipts,
+        permission: Permission::TransactionsCancel,
+    },
+    counts_as_activity: true,
+    allowed_before_password_change: false,
+};
+
+/// Replace a wrongly typed entry. The old one stays on record.
+pub const CORRECT_RECEIPT: CommandSpec = CommandSpec {
+    name: "correct_receipt",
+    access: Access::Permitted {
+        feature: Feature::CollectionsReceipts,
+        permission: Permission::TransactionsCancel,
+    },
+    counts_as_activity: true,
+    allowed_before_password_change: false,
+};
+
 /// Every command, in the order the shell registers them.
 pub const COMMANDS: &[CommandSpec] = &[
     GET_DATABASE_STATUS,
@@ -449,6 +560,16 @@ pub const COMMANDS: &[CommandSpec] = &[
     UPDATE_ACCOUNT,
     SET_ACCOUNT_ACTIVE,
     LOAD_ACCOUNT_SEED,
+    LIST_OR_BOOKLETS,
+    CREATE_OR_BOOKLET,
+    UPDATE_OR_BOOKLET,
+    GET_RECEIPT_FORM,
+    LIST_RECEIPTS,
+    PREVIEW_RECEIPT,
+    POST_RECEIPT,
+    CANCEL_RECEIPT,
+    CANCEL_UNUSED_RECEIPT,
+    CORRECT_RECEIPT,
     LIST_USERS,
     CREATE_USER,
     CHANGE_USER_ROLE,
