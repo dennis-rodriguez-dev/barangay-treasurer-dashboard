@@ -41,6 +41,7 @@ mod json;
 pub mod key;
 pub mod migrations;
 pub mod profile;
+pub mod receipts;
 mod references;
 pub mod roles;
 pub mod safety_copy;

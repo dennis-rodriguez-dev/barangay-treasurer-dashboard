@@ -10,7 +10,7 @@
 
 use std::collections::BTreeSet;
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use rusqlite::{Connection, OptionalExtension, Row};
 use treasurer_core::receipts::{
     BookletDetails, BookletNumbers, ValidBooklet, describe_numbers, format_receipt_number,
@@ -261,6 +261,11 @@ fn refuse_overlap(
         }),
         None => Ok(()),
     }
+}
+
+/// The Philippine date a booklet was received.
+pub(crate) fn received_date(booklet: &Booklet) -> StorageResult<NaiveDate> {
+    Ok(treasurer_core::parse_iso_date(&booklet.received_on)?)
 }
 
 fn valid_json(booklet: &ValidBooklet) -> String {
