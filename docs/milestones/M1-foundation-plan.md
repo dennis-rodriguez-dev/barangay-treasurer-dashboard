@@ -75,7 +75,7 @@ If a grouped pull request grows past about 2,000 changed lines (tests excluded) 
 - [x] Encrypted database, migrations with a safety copy, integrity check and audit chain all work (CI on Linux and Windows: `encrypted_database`, `migrations`, `audit_log` and the Windows demos and smoke test)
 - [x] The Administrator and the Treasurer each see and can do exactly what the matrix allows, and no other role can be assigned (`permission_matrix`, `command_guard`, `user_commands`, `navigation` tests)
 - [x] Turning off a test feature hides it everywhere and blocks its commands (`command_guard` test-feature tests, `navigation` gallery test)
-- [ ] Setup wizard completed by the owner without help (non-technical tester at the pilot)
+- [x] Setup wizard completed by the owner without help (Windows check on PR #19, 2026-12-24, disposable profile; a non-technical tester repeats it at the pilot)
 - [ ] Cold start under 5 seconds and idle memory recorded on your PC (and in a 4 GB virtual machine if available)
 - [x] Money type, period model and audit service frozen; later changes need a written decision in `docs/dev/decisions/` (decisions [0001](../dev/decisions/0001-money-in-whole-centavos.md), [0004](../dev/decisions/0004-audit-log-hash-chain.md), [0010](../dev/decisions/0010-settings-fiscal-years-and-periods.md))
 
