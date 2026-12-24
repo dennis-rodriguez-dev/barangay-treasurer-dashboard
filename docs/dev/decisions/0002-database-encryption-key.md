@@ -90,7 +90,7 @@ The M1 target is opening and closing in under 200 ms on the developer's PC. Secu
 | Developer's Windows PC, `npx tauri dev`, second run (reopen) | 4.1 ms | 0.1 ms |
 | Linux CI-class machine, release test, 5,000 rows (1.2 MB), in-memory key | 0.11 ms median | 6 ms |
 
-The target is met with the full SQLCipher defaults. These are recorded again in `docs/dev/performance-log.md` at M1-16.
+The target is met with the full SQLCipher defaults. It was measured again at M1-16 ([performance log](../performance-log.md)).
 
 ## Verification on Windows (M1-02)
 

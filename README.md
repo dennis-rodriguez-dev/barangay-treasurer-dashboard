@@ -2,7 +2,7 @@
 
 An offline-first Windows desktop application for Philippine barangay treasurers. It records collections, official receipts, deposits, disbursements, budget, bank reconciliation and property, and computes cashbooks, fund balances and standard reports from that single record.
 
-> **Status:** pre-release, in active development. **Current milestone: M1 - Foundation.** Tasks M1-00 (repository hardening), M1-01 (Money type), M1-02 (encrypted database), M1-03 (migrations and baseline schema), M1-04 (audit service), M1-05 (authentication), M1-06 (roles and permissions), M1-07 (feature registry and entitlements), M1-08 (command layer), M1-09 (UI shell and component kit), M1-10 (settings, fiscal years and periods), M1-11 (funds), M1-12 (chart of accounts), M1-13 (users, audit log viewer and About) and M1-15 (dashboard shell) are complete, and the development workflow runs the tests on Windows CI as well. The remaining M1 work is Part 3 (M1-14 with M1-16, in review) ([decision 0012](docs/dev/decisions/0012-milestone-workflow-in-1-to-3-prs.md)). Not ready for use with real barangay data.
+> **Status:** pre-release, in active development. **M1 - Foundation is complete**: every task and exit-gate item is done ([M1 plan](docs/milestones/M1-foundation-plan.md)). M2 (Collections and official receipts) is next in the [roadmap](docs/milestones/roadmap.md) and has not started. Not ready for use with real barangay data.
 
 ## Project overview
 
@@ -130,7 +130,7 @@ npx tauri build    # Windows installer (unsigned during MVP development)
 
 | Milestone | Scope | Status |
 | --- | --- | --- |
-| M1 | Foundation: encrypted database, users, roles, audit log, funds, chart of accounts, setup wizard | **In progress** |
+| M1 | Foundation: encrypted database, users, roles, audit log, funds, chart of accounts, setup wizard | **Complete** |
 | M2 | Collections and official receipts | Planned |
 | M3 | Cashbook, deposits and month close | Planned |
 | M4 | Backup and restore | Planned |
@@ -142,7 +142,7 @@ npx tauri build    # Windows installer (unsigned during MVP development)
 | M10 | Licensing and update | Planned |
 | M11 | User manual, first-login checklist and release | Planned |
 
-What each milestone builds and keeps simple: [version 1.0 roadmap](docs/milestones/roadmap.md) (revised 2026-12-21). The current plan is [M1 - Foundation](docs/milestones/M1-foundation-plan.md).
+What each milestone builds and keeps simple: [version 1.0 roadmap](docs/milestones/roadmap.md) (revised 2026-12-21). The latest milestone plan is [M1 - Foundation](docs/milestones/M1-foundation-plan.md).
 
 ## Deferred commercial release items
 

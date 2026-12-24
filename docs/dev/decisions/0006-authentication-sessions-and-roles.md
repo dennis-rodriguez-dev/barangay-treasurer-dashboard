@@ -78,9 +78,12 @@ Measured with `cargo run --release -p treasurer-core --example argon2_timing` (P
 | --- | --- | --- |
 | Developer's Windows PC, 2026-12-18 | 64 MiB, 3 passes, 1 lane | 1,380 ms (outside the range) |
 | Developer's Windows PC, 2026-12-18, from the same run | 64 MiB, **1 pass**, 1 lane | about 460 ms (estimated: 1,380 ms ÷ 3 passes) |
+| Developer's Windows PC (Core i5-13420H), 2026-12-24, M1-16 | 64 MiB, 1 pass, 1 lane | **125 ms** (measured; below the range) |
 | Linux cloud machine (4 logical processors), for reference | 64 MiB, 3 passes, 1 lane | about 125 ms |
 
-The 1-pass time is the timing command's estimate from the 3-pass run (time grows in proportion to passes at a fixed memory size). It is measured again at M1-16 and recorded in `docs/dev/performance-log.md`.
+The 1-pass time is the timing command's estimate from the 3-pass run (time grows in proportion to passes at a fixed memory size). It was measured again at M1-16 ([performance log](../performance-log.md)).
+
+**Accepted exception (owner, 2026-12-24):** the cost stays at 64 MiB and 1 pass although 125 ms is below the 400 ms lower limit. It is still above the OWASP minimum, the time per pass on the same PC differed almost 4 times between the two dates (cause not known), and no low-spec PC has been measured. At the slower speed, the 4 passes the tool suggests would take about 1.8 s per login. The cost is measured again on a low-spec PC before release ([hardware test lab](../../deferred-commercial-release/hardware-test-lab.md)); raising it then needs a new decision, and old hashes are upgraded at the next login (point 2).
 
 ## Consequences
 
