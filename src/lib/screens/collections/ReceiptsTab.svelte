@@ -102,6 +102,16 @@
     );
   }
 
+  /** After a change was saved: a failure here is shown on the page, not in the closed dialog. */
+  async function reload() {
+    error = '';
+    try {
+      await load(info?.page ?? 1);
+    } catch (failure) {
+      if (!session.handle(failure)) error = messageOf(failure);
+    }
+  }
+
   $effect(() => {
     untrack(() => void show(1));
   });
@@ -155,7 +165,7 @@
         cancelling = null;
         notice = `Receipt ${receipt.number} was cancelled.`;
         notifyDataChanged();
-        await load(info?.page ?? 1);
+        await reload();
       },
       (message) => (dialogError = message),
     );
@@ -200,7 +210,7 @@
         unusedForm = null;
         notice = `Receipt ${unusedNumber} was recorded as cancelled.`;
         notifyDataChanged();
-        await load(info?.page ?? 1);
+        await reload();
       },
       (message) => (dialogError = message),
     );

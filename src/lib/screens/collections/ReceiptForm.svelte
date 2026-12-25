@@ -215,7 +215,7 @@
       <DateField label="Date" bind:value={receipt.date} max={options.today} />
     </div>
     <div class="row">
-      <TextField label="Payor" bind:value={receipt.payor} maxlength={150} />
+      <TextField label="Payor" bind:value={receipt.payor} maxlength={100} />
       <fieldset>
         <legend>Paid by</legend>
         <label><input type="radio" value="cash" bind:group={receipt.paymentMode} /> Cash</label>
@@ -225,7 +225,7 @@
     {#if receipt.paymentMode === 'check'}
       <div class="row">
         <TextField label="Bank" bind:value={receipt.checkBank} maxlength={100} />
-        <TextField label="Check number" bind:value={receipt.checkNumber} maxlength={30} />
+        <TextField label="Check number" bind:value={receipt.checkNumber} maxlength={20} />
         <DateField label="Check date" bind:value={receipt.checkDate} max={options.today} />
       </div>
     {/if}

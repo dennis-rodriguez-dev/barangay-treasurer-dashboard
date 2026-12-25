@@ -105,6 +105,17 @@ export async function expireSession(page: Page) {
   );
 }
 
+/** Makes the next call of `command` fail with `message`, once. */
+export async function failNext(page: Page, command: string, message: string) {
+  await page.evaluate(
+    ([name, text]) =>
+      (
+        window as unknown as { __btdMock: { failNext(c: string, m: string): void } }
+      ).__btdMock.failNext(name!, text!),
+    [command, message],
+  );
+}
+
 /** Makes the stand-in's `get_dashboard` fail with `message`, or work again with null. */
 export async function failDashboard(page: Page, message: string | null) {
   await page.evaluate(

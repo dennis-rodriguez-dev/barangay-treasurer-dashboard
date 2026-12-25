@@ -6,6 +6,7 @@ import {
   expectFitsWidth,
   expectNoWindowScroll,
   expireSession,
+  failNext,
   field,
   logIn,
   test,
@@ -218,6 +219,36 @@ test('a typing mistake is corrected and both entries stay', async ({ page, openA
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(0)).toContainText('Posted');
   await expect(rows.nth(1)).toContainText('Replaced');
+});
+
+test('a list that fails to reload after a saved change says so on the page', async ({
+  page,
+  openApp,
+}) => {
+  await openApp({ collectionsReady: true, receipts: 1 });
+  await logIn(page, TREASURER);
+  await openCollections(page);
+  await page.getByRole('button', { name: 'Details of 0000051' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel receipt' }).click();
+  await field(page, 'Reason').fill('Payor left');
+  await failNext(page, 'list_receipts', 'Synthetic reload failure.');
+  await field(page, 'Reason').press('Enter');
+  await expect(page.getByText('Receipt 0000051 was cancelled.')).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveText('Synthetic reload failure.');
+  await page.getByRole('button', { name: 'Show all' }).click();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(page.getByRole('row', { name: /0000051/ })).toContainText('Cancelled');
+});
+
+test('the receipt form stops at the lengths Rust accepts', async ({ page, openApp }) => {
+  await openApp({ collectionsReady: true });
+  await logIn(page, TREASURER);
+  await openCollections(page);
+  await openForm(page);
+  await page.getByRole('radio', { name: 'Check' }).check();
+  await expect(field(page, 'Payor')).toHaveAttribute('maxlength', '100');
+  await expect(field(page, 'Bank')).toHaveAttribute('maxlength', '100');
+  await expect(field(page, 'Check number')).toHaveAttribute('maxlength', '20');
 });
 
 test('receipts are searched, filtered by date and paged', async ({ page, openApp }) => {

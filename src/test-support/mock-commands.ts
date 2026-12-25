@@ -102,6 +102,8 @@ interface MockControl {
   expireSession(): void;
   /** Makes the next `get_dashboard` calls fail with this message, or succeed again with null. */
   failDashboard(message: string | null): void;
+  /** Makes the next call of one command fail with this message, once. */
+  failNext(command: string, message: string): void;
   /** The dashboard refresh hook, as a posting screen would call it. */
   notifyDataChanged(): void;
   marker: string;
@@ -1130,8 +1132,15 @@ function normalizeCode(code: string): string {
 type Args = Record<string, unknown> | undefined;
 type Request = Record<string, string>;
 
+let failure: { command: string; message: string } | null = null;
+
 function handle(command: string, args: Args): unknown {
   calls.push(command);
+  if (failure?.command === command) {
+    const { message } = failure;
+    failure = null;
+    throw refuse('failed', message);
+  }
   if (config.databaseHealth === 'error' && command !== 'get_database_status') {
     throw refuse(
       'databaseUnavailable',
@@ -1623,6 +1632,9 @@ window.__btdMock = {
   },
   failDashboard(message) {
     dashboardFailure = message;
+  },
+  failNext(command, message) {
+    failure = { command, message };
   },
   notifyDataChanged,
   marker: TEST_ONLY_MARKER,
