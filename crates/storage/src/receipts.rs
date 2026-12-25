@@ -11,7 +11,9 @@
 //!
 //! A receipt's date must be in an open month, not before its booklet was
 //! received, and in order with the neighbouring numbers of the booklet,
-//! because paper receipts are issued in sequence.
+//! because paper receipts are issued in sequence. Once an RCD is posted, no
+//! receipt can be dated before its last day, and its receipts can't be
+//! cancelled or corrected (decision 0016).
 //!
 //! Recording needs [`Permission::CollectionsPost`]; cancelling and
 //! correcting need [`Permission::TransactionsCancel`]. Both are checked
@@ -31,6 +33,7 @@ use crate::booklets::{Booklet, get_booklet, received_date};
 use crate::database::Database;
 use crate::error::{StorageError, StorageResult};
 use crate::json::{JsonObject, array};
+use crate::rcds::{RcdReceipt, newest_posted};
 use crate::users::{Actor, utc_text};
 
 /// Receipts on one page of the list.
@@ -90,6 +93,8 @@ pub struct Receipt {
     pub id: i64,
     /// The booklet's id.
     pub booklet_id: i64,
+    /// The number.
+    pub number_value: i64,
     /// The number, digits only, with its leading zeros.
     pub digits: String,
     /// The number as printed, with the series.
@@ -107,6 +112,8 @@ pub struct Receipt {
     pub status: ReceiptStatus,
     /// Why it was cancelled or replaced.
     pub reason: Option<String>,
+    /// The posted RCD that reports it, if any.
+    pub rcd: Option<String>,
     /// What was collected.
     pub lines: Vec<StoredLine>,
 }
@@ -151,7 +158,9 @@ pub struct ReceiptPreview {
 
 const COLUMNS: &str = "SELECT r.id, r.booklet_id, r.receipt_number, b.number_width, b.series, \
      r.receipt_date, r.payor, r.payment_mode, r.check_bank, r.check_number, r.check_date, \
-     r.total_centavos, r.status, r.status_reason \
+     r.total_centavos, r.status, r.status_reason, \
+     (SELECT d.number FROM rcd_receipts x JOIN rcds d ON d.id = x.rcd_id \
+      WHERE x.receipt_id = r.id AND d.status = 'posted') \
      FROM official_receipts r JOIN or_booklets b ON b.id = r.booklet_id";
 
 /// One page of receipts, newest date first, cancelled and replaced entries
@@ -533,6 +542,16 @@ fn check_place(
         });
     }
     let text = format_iso_date(date);
+    if let Some(rcd) = newest_posted(connection)?
+        && text < rcd.to
+    {
+        return Err(StorageError::ReceiptDateRefused {
+            reason: format!(
+                "RCD {} already covers up to {}. To add an older receipt, cancel that RCD first",
+                rcd.number, rcd.to
+            ),
+        });
+    }
     let neighbour = |sql: &str| {
         connection
             .query_row(sql, (booklet_id, number, except), |row| {
@@ -598,6 +617,9 @@ fn changeable(connection: &Connection, id: i64) -> StorageResult<Receipt> {
     let receipt = get_receipt(connection, id)?;
     if receipt.status != ReceiptStatus::Posted {
         return Err(StorageError::ReceiptNotPosted);
+    }
+    if let Some(rcd) = &receipt.rcd {
+        return Err(StorageError::ReceiptReported { rcd: rcd.clone() });
     }
     open_period(connection, &receipt.date)?;
     Ok(receipt)
@@ -682,6 +704,58 @@ fn get_receipt(connection: &Connection, id: i64) -> StorageResult<Receipt> {
     Ok(receipt)
 }
 
+/// Every entry up to date `to` that no posted RCD reports, by date and
+/// number. Entries replaced by a correction are left out.
+pub(crate) fn unreported_receipts(
+    connection: &Connection,
+    to: &str,
+) -> StorageResult<Vec<Receipt>> {
+    let mut statement = connection.prepare(&format!(
+        "{COLUMNS} WHERE r.status <> 'replaced' AND r.receipt_date <= ?1 \
+         AND NOT EXISTS (SELECT 1 FROM rcd_receipts x JOIN rcds d ON d.id = x.rcd_id \
+             WHERE x.receipt_id = r.id AND d.status = 'posted') \
+         ORDER BY r.receipt_date, b.series, r.receipt_number"
+    ))?;
+    let mut receipts: Vec<Receipt> = statement
+        .query_map([to], receipt_row)?
+        .collect::<Result<_, _>>()?;
+    for receipt in &mut receipts {
+        receipt.lines = lines_of(connection, receipt.id)?;
+    }
+    Ok(receipts)
+}
+
+/// The receipts of RCD `rcd_id`, with what it recorded about each.
+pub(crate) fn reported_receipts(
+    connection: &Connection,
+    rcd_id: i64,
+) -> StorageResult<Vec<RcdReceipt>> {
+    let mut statement = connection.prepare(&format!(
+        "SELECT q.*, x.nature, x.is_cancelled, x.amount_centavos FROM rcd_receipts x \
+         JOIN ({COLUMNS}) q ON q.id = x.receipt_id WHERE x.rcd_id = ?1 \
+         ORDER BY q.receipt_date, q.series, q.receipt_number"
+    ))?;
+    Ok(statement
+        .query_map([rcd_id], |row| {
+            let receipt = receipt_row(row)?;
+            Ok(RcdReceipt {
+                receipt_id: receipt.id,
+                date: receipt.date,
+                number: receipt.number,
+                payor: receipt.payor.unwrap_or_default(),
+                payment: receipt
+                    .payment
+                    .as_ref()
+                    .map(Payment::label)
+                    .unwrap_or_default(),
+                nature: row.get(15)?,
+                is_cancelled: row.get(16)?,
+                amount: Money::from_centavos(row.get(17)?),
+            })
+        })?
+        .collect::<Result<_, _>>()?)
+}
+
 fn receipt_row(row: &Row<'_>) -> rusqlite::Result<Receipt> {
     let (number, width, series): (i64, u32, String) = (row.get(2)?, row.get(3)?, row.get(4)?);
     let mode: Option<String> = row.get(7)?;
@@ -707,6 +781,7 @@ fn receipt_row(row: &Row<'_>) -> rusqlite::Result<Receipt> {
     Ok(Receipt {
         id: row.get(0)?,
         booklet_id: row.get(1)?,
+        number_value: number,
         digits: format_receipt_number(number, width, ""),
         number: format_receipt_number(number, width, &series),
         date: row.get(5)?,
@@ -720,6 +795,7 @@ fn receipt_row(row: &Row<'_>) -> rusqlite::Result<Receipt> {
             _ => ReceiptStatus::Replaced,
         },
         reason: row.get(13)?,
+        rcd: row.get(14)?,
         lines: Vec::new(),
     })
 }

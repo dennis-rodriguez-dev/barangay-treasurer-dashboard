@@ -327,9 +327,10 @@ pub enum StorageError {
         range: String,
     },
 
-    /// A booklet already has receipts, so it is fixed (M2-02).
+    /// A booklet already has receipts or is in a posted RCD, so it is fixed
+    /// (M2-02, M2-05).
     #[error(
-        "This booklet already has recorded receipts, so it cannot be edited. Nothing was changed."
+        "This booklet already has recorded receipts or is in a posted RCD, so it cannot be edited. Nothing was changed."
     )]
     BookletInUse,
 
@@ -373,6 +374,43 @@ pub enum StorageError {
     /// The receipt is already cancelled or replaced (M2-04).
     #[error("This receipt is already cancelled or replaced. Nothing was changed.")]
     ReceiptNotPosted,
+
+    /// The receipt is in a posted RCD, so it is fixed (M2-05).
+    #[error(
+        "This receipt is in RCD {rcd}. Cancel that RCD before you cancel or correct the receipt. Nothing was changed."
+    )]
+    ReceiptReported {
+        /// The RCD's number.
+        rcd: String,
+    },
+
+    /// Every receipt is already in a posted RCD (M2-05).
+    #[error("There are no unreported receipts. Nothing was changed.")]
+    NothingToReport,
+
+    /// Something must be put right before the RCD can be posted (M2-05).
+    #[error("The RCD cannot be posted yet. {reason}. Nothing was changed.")]
+    RcdNotReady {
+        /// What, in plain language.
+        reason: String,
+    },
+
+    /// A changed number format produced a number that already exists
+    /// (M2-05).
+    #[error(
+        "The RCD number {number} is already used. Ask the Administrator to check the RCD number format in Settings. Nothing was changed."
+    )]
+    RcdNumberTaken {
+        /// The number.
+        number: String,
+    },
+
+    /// The RCD cannot be cancelled (M2-05).
+    #[error("This RCD cannot be cancelled: {reason}. Nothing was changed.")]
+    RcdNotCancellable {
+        /// Why, in plain language.
+        reason: &'static str,
+    },
 
     /// A correction is the same as the entry it would replace (M2-04).
     #[error("The correction is the same as the recorded receipt. Nothing was changed.")]

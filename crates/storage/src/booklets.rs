@@ -2,7 +2,8 @@
 //!
 //! A booklet is a range of pre-numbered receipts the barangay received.
 //! Ranges of the same series never overlap. A booklet is never deleted; its
-//! details can be edited only until its first receipt is recorded.
+//! details can be edited only until its first receipt is recorded or a posted
+//! RCD lists it.
 //!
 //! Every change needs [`Permission::CollectionsPost`] (the Treasurer),
 //! checked here as well as by the command guard, and is audited in the same
@@ -42,6 +43,8 @@ pub struct Booklet {
     pub received_on: String,
     /// `true` once a receipt was recorded, so the booklet is fixed.
     pub is_used: bool,
+    /// `true` while a posted RCD lists it, which fixes it too.
+    pub is_reported: bool,
     /// The next, missing and remaining numbers.
     pub numbers: BookletNumbers,
 }
@@ -107,6 +110,7 @@ fn booklet_row(row: &Row<'_>) -> rusqlite::Result<Booklet> {
         last,
         received_on: row.get(6)?,
         is_used: false,
+        is_reported: false,
         numbers: BookletNumbers::new(start, last, &BTreeSet::new()),
     })
 }
@@ -125,6 +129,12 @@ fn with_numbers(
         .collect::<Result<_, _>>()?;
     booklet.numbers = BookletNumbers::new(booklet.start, booklet.last, &used);
     booklet.is_used = has_receipts(connection, booklet.id)?;
+    booklet.is_reported = connection.query_row(
+        "SELECT EXISTS (SELECT 1 FROM rcd_booklets b JOIN rcds d ON d.id = b.rcd_id \
+         WHERE b.booklet_id = ?1 AND d.status = 'posted')",
+        [booklet.id],
+        |row| row.get(0),
+    )?;
     Ok(booklet)
 }
 
@@ -200,7 +210,7 @@ pub fn update_booklet(
     database.write(|tx| {
         let c = tx.connection();
         let old = get_booklet(c, id, None)?;
-        if old.is_used {
+        if old.is_used || old.is_reported {
             return Err(StorageError::BookletInUse);
         }
         let before = booklet_json(
