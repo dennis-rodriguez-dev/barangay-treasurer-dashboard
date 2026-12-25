@@ -335,27 +335,7 @@ impl ReceiptDetails {
             "check" => self.check(date)?,
             _ => return invalid("payment", "choose cash or check"),
         };
-        if self.lines.is_empty() {
-            return invalid("collection", "add at least one line");
-        }
-        if self.lines.len() > MAX_RECEIPT_LINES {
-            return invalid("collection", "use at most 10 lines");
-        }
-        let mut lines = Vec::with_capacity(self.lines.len());
-        for line in &self.lines {
-            let amount = Money::parse(&line.amount)?;
-            if !amount.is_positive() {
-                return Err(CoreError::InvalidAmount {
-                    reason: "it must be more than zero",
-                });
-            }
-            lines.push(ReceiptLine {
-                account_id: line.account_id,
-                fund_id: line.fund_id,
-                amount,
-            });
-        }
-        let total = Money::checked_sum(lines.iter().map(|line| line.amount))?;
+        let (lines, total) = collection_lines(&self.lines)?;
         Ok(ValidReceipt {
             booklet_id: self.booklet_id,
             number,
@@ -397,6 +377,39 @@ impl ReceiptDetails {
             date,
         })
     }
+}
+
+/// Checks the lines of a receipt or a bank credit, 1 to
+/// [`MAX_RECEIPT_LINES`], each above zero, and adds them up.
+///
+/// # Errors
+/// [`CoreError::InvalidField`], [`CoreError::InvalidAmount`] or
+/// [`CoreError::AmountOverflow`].
+pub(crate) fn collection_lines(
+    lines: &[ReceiptLineDetails],
+) -> CoreResult<(Vec<ReceiptLine>, Money)> {
+    if lines.is_empty() {
+        return invalid("collection", "add at least one line");
+    }
+    if lines.len() > MAX_RECEIPT_LINES {
+        return invalid("collection", "use at most 10 lines");
+    }
+    let mut checked = Vec::with_capacity(lines.len());
+    for line in lines {
+        let amount = Money::parse(&line.amount)?;
+        if !amount.is_positive() {
+            return Err(CoreError::InvalidAmount {
+                reason: "it must be more than zero",
+            });
+        }
+        checked.push(ReceiptLine {
+            account_id: line.account_id,
+            fund_id: line.fund_id,
+            amount,
+        });
+    }
+    let total = Money::checked_sum(checked.iter().map(|line| line.amount))?;
+    Ok((checked, total))
 }
 
 /// Reads a receipt's date, which cannot be in the future.

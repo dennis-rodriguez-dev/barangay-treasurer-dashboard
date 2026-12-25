@@ -22,6 +22,8 @@ pub enum Page {
     Collections,
     /// Deposits, opening balances and bank accounts (M3, Treasurer).
     Deposits,
+    /// Cash in treasury and cash in bank (M3, Treasurer and Administrator).
+    Cashbook,
     /// Fiscal years and their 12 accounting periods (M1-10, Treasurer).
     FiscalYears,
     /// Funds and the standard fund template (M1-11, Treasurer).
@@ -50,6 +52,7 @@ impl Page {
         Page::Dashboard,
         Page::Collections,
         Page::Deposits,
+        Page::Cashbook,
         Page::FiscalYears,
         Page::Funds,
         Page::ChartOfAccounts,
@@ -67,6 +70,7 @@ impl Page {
             Page::Dashboard => "dashboard",
             Page::Collections => "collections",
             Page::Deposits => "deposits",
+            Page::Cashbook => "cashbook",
             Page::FiscalYears => "fiscal-years",
             Page::Funds => "funds",
             Page::ChartOfAccounts => "chart-of-accounts",
@@ -85,6 +89,7 @@ impl Page {
             Page::Dashboard => "Dashboard",
             Page::Collections => "Collections",
             Page::Deposits => "Deposits",
+            Page::Cashbook => "Cashbook",
             Page::FiscalYears => "Fiscal years",
             Page::Funds => "Funds",
             Page::ChartOfAccounts => "Chart of accounts",
@@ -102,7 +107,7 @@ impl Page {
         match self {
             Page::Dashboard => Feature::DashboardOverview,
             Page::Collections => Feature::CollectionsReceipts,
-            Page::Deposits => Feature::CashbookComputation,
+            Page::Deposits | Page::Cashbook => Feature::CashbookComputation,
             // Fiscal years are financial set-up, so they follow the license
             // like funds (decision 0010).
             Page::FiscalYears => Feature::FundsMonitoring,
@@ -128,6 +133,7 @@ impl Page {
             Page::Dashboard => Some(Permission::DashboardView),
             Page::Collections => Some(Permission::CollectionsPost),
             Page::Deposits => Some(Permission::DepositsPost),
+            Page::Cashbook => Some(Permission::ReportsView),
             Page::FiscalYears => Some(Permission::FiscalYearsManage),
             Page::Funds => Some(Permission::FundsManage),
             Page::ChartOfAccounts => Some(Permission::AccountsManage),
@@ -259,6 +265,9 @@ mod tests {
                 matches!(role, Role::Treasurer | Role::Encoder),
                 "{role:?}"
             );
+            // Everyone who may see reports; only the Administrator and the
+            // Treasurer can be given an account.
+            assert!(menu.contains(&Page::Cashbook), "{role:?}");
             assert_eq!(
                 menu.contains(&Page::FiscalYears),
                 role == Role::Treasurer,

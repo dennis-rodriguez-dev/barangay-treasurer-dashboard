@@ -265,7 +265,7 @@ fn opening_info(
     })
 }
 
-fn month_label(date: NaiveDate) -> String {
+pub(super) fn month_label(date: NaiveDate) -> String {
     format!("{} {}", month_name(date.month()), date.year())
 }
 

@@ -87,14 +87,14 @@ pub fn get_opening_balances(connection: &Connection) -> StorageResult<Option<Ope
 }
 
 /// The months that can be the start month, oldest first, as the accounting
-/// period's id and first day: open, begun, and not after the oldest receipt
-/// in effect.
+/// period's id and first day: open, begun, and not after the oldest record in
+/// effect.
 pub fn start_months(
     connection: &Connection,
     now: DateTime<Utc>,
 ) -> StorageResult<Vec<(i64, NaiveDate)>> {
-    let limit = match oldest_receipt(connection)? {
-        Some(oldest) => oldest,
+    let limit = match oldest_record(connection)? {
+        Some((_, oldest)) => oldest,
         None => format_iso_date(ph_date_of(now)),
     };
     let mut statement = connection.prepare(
@@ -132,9 +132,9 @@ pub fn preview_opening_balances(
     let months = start_months(connection, now)?;
     let Some(&(_, start)) = months.iter().find(|(id, _)| *id == details.start_period_id) else {
         return Err(StorageError::StartMonthRefused {
-            reason: match oldest_receipt(connection)? {
-                Some(oldest) => format!(
-                    "choose an open month on or before the oldest receipt in the app, dated {oldest}"
+            reason: match oldest_record(connection)? {
+                Some((what, oldest)) => format!(
+                    "choose an open month on or before the oldest {what} in the app, dated {oldest}"
                 ),
                 None => "choose an open month that has begun".to_owned(),
             },
@@ -278,13 +278,22 @@ fn lock_reason(connection: &Connection, start: &str) -> StorageResult<Option<&'s
     Ok(None)
 }
 
-/// The date of the oldest receipt in effect or cancelled.
-fn oldest_receipt(connection: &Connection) -> StorageResult<Option<String>> {
-    Ok(connection.query_row(
-        "SELECT min(receipt_date) FROM official_receipts WHERE status <> 'replaced'",
-        [],
-        |row| row.get(0),
-    )?)
+/// What the oldest record is, and its date: a receipt in effect or
+/// cancelled, or a posted bank credit.
+fn oldest_record(connection: &Connection) -> StorageResult<Option<(String, String)>> {
+    Ok(connection
+        .query_row(
+            "SELECT what, date FROM ( \
+                 SELECT 'receipt' AS what, min(receipt_date) AS date FROM official_receipts \
+                 WHERE status <> 'replaced' \
+                 UNION ALL \
+                 SELECT 'bank credit', min(credit_date) FROM bank_credits \
+                 WHERE status = 'posted') \
+             WHERE date IS NOT NULL ORDER BY date LIMIT 1",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()?)
 }
 
 fn saved_lines(connection: &Connection) -> StorageResult<Vec<OpeningLine>> {

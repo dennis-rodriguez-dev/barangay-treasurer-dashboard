@@ -91,18 +91,7 @@ pub fn get_receipt_form(
         // The booklet being written from comes first; a new one is started
         // when it is finished. Sorting keeps the oldest-first order.
         booklets.sort_by_key(|booklet| (booklet.numbers.next.is_none(), !booklet.is_used));
-        let accounts: Vec<ReceiptOption> = search_accounts(c, "")?
-            .into_iter()
-            .filter(|account| account.is_active && account.class.key() == "income")
-            .map(|account| ReceiptOption {
-                id: account.id,
-                label: format!("{} {}", account.code, account.title),
-            })
-            .collect();
-        let funds: Vec<_> = list_funds(c)?
-            .into_iter()
-            .filter(|fund| fund.is_active)
-            .collect();
+        let options = line_options(c)?;
         let has_year: bool = c
             .query_row(
                 "SELECT EXISTS (SELECT 1 FROM fiscal_years WHERE status = 'open')",
@@ -112,9 +101,9 @@ pub fn get_receipt_form(
             .map_err(StorageError::from)?;
         let not_ready = if !has_year {
             "Add a fiscal year first, on the Fiscal years page."
-        } else if funds.is_empty() {
+        } else if options.funds.is_empty() {
             "Load or add a fund first, on the Funds page."
-        } else if accounts.is_empty() {
+        } else if options.accounts.is_empty() {
             "Load or add an income account first, on the Chart of accounts page."
         } else if booklets.is_empty() {
             "Register an official receipt booklet first, on the OR booklets tab."
@@ -124,22 +113,49 @@ pub fn get_receipt_form(
         Ok(ReceiptFormInfo {
             today: format_iso_date(ph_date_of(now.utc)),
             booklets: booklets.iter().map(booklet_option).collect(),
-            accounts,
-            default_fund_id: funds
-                .iter()
-                .find(|fund| fund.code == "GF")
-                .or(funds.first())
-                .map(|fund| fund.id),
-            funds: funds
-                .into_iter()
-                .map(|fund| ReceiptOption {
-                    id: fund.id,
-                    label: format!("{} {}", fund.code, fund.name),
-                })
-                .collect(),
+            accounts: options.accounts,
+            default_fund_id: options.default_fund_id,
+            funds: options.funds,
             max_lines: u32::try_from(MAX_RECEIPT_LINES).unwrap_or(u32::MAX),
             not_ready: not_ready.to_owned(),
         })
+    })
+}
+
+/// The accounts and funds a receipt or bank credit line can use.
+pub(super) struct LineOptions {
+    /// Active income accounts.
+    pub(super) accounts: Vec<ReceiptOption>,
+    /// Active funds, in menu order.
+    pub(super) funds: Vec<ReceiptOption>,
+    /// The General Fund, or the first active fund.
+    pub(super) default_fund_id: Option<i64>,
+}
+
+pub(super) fn line_options(connection: &Connection) -> Result<LineOptions, StorageError> {
+    let mut funds = list_funds(connection)?;
+    funds.retain(|fund| fund.is_active);
+    Ok(LineOptions {
+        accounts: search_accounts(connection, "")?
+            .into_iter()
+            .filter(|account| account.is_active && account.class.key() == "income")
+            .map(|account| ReceiptOption {
+                id: account.id,
+                label: format!("{} {}", account.code, account.title),
+            })
+            .collect(),
+        default_fund_id: funds
+            .iter()
+            .find(|fund| fund.code == "GF")
+            .or(funds.first())
+            .map(|fund| fund.id),
+        funds: funds
+            .into_iter()
+            .map(|fund| ReceiptOption {
+                id: fund.id,
+                label: format!("{} {}", fund.code, fund.name),
+            })
+            .collect(),
     })
 }
 
@@ -283,6 +299,17 @@ fn optional_date(text: &str) -> Result<Option<NaiveDate>, CommandError> {
     Ok(Some(parse_iso_date(text).map_err(StorageError::from)?))
 }
 
+pub(super) fn line_details(lines: Vec<ReceiptLineRequest>) -> Vec<ReceiptLineDetails> {
+    lines
+        .into_iter()
+        .map(|line| ReceiptLineDetails {
+            account_id: line.account_id,
+            fund_id: line.fund_id,
+            amount: line.amount,
+        })
+        .collect()
+}
+
 fn details(request: ReceiptRequest) -> ReceiptDetails {
     ReceiptDetails {
         booklet_id: request.booklet_id,
@@ -293,15 +320,7 @@ fn details(request: ReceiptRequest) -> ReceiptDetails {
         check_bank: request.check_bank,
         check_number: request.check_number,
         check_date: request.check_date,
-        lines: request
-            .lines
-            .into_iter()
-            .map(|line| ReceiptLineDetails {
-                account_id: line.account_id,
-                fund_id: line.fund_id,
-                amount: line.amount,
-            })
-            .collect(),
+        lines: line_details(request.lines),
     }
 }
 

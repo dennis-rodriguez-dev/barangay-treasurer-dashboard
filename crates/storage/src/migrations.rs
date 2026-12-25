@@ -77,6 +77,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "deposits",
         sql: include_str!("../migrations/0005_deposits.sql"),
     },
+    Migration {
+        version: 6,
+        name: "bank_credits",
+        sql: include_str!("../migrations/0006_bank_credits.sql"),
+    },
 ];
 
 /// Triggers that make the audit log append-only. Every migration must leave
@@ -383,7 +388,7 @@ mod tests {
     #[test]
     fn shipped_migrations_are_numbered_without_gaps() {
         assert!(Migrator::new(MIGRATIONS, "test").is_ok());
-        assert_eq!(Migrator::shipped().target_version(), 5);
+        assert_eq!(Migrator::shipped().target_version(), 6);
     }
 
     #[test]
@@ -462,4 +467,13 @@ mod tests {
 
     const FROZEN_0005_CHECKSUM: &str =
         "63e01c1d6dc7f34138889785817c135062fb19c550facf452e12bac687fb2e27";
+
+    /// Migration 0006 is frozen once merged (decision 0003).
+    #[test]
+    fn migration_0006_is_frozen() {
+        assert_eq!(MIGRATIONS[5].checksum(), FROZEN_0006_CHECKSUM);
+    }
+
+    const FROZEN_0006_CHECKSUM: &str =
+        "e26d2dd3a0e1ec60bda6c8107ac5a50bbf43de3a3340ec1b2e73b00c6a63a66c";
 }
