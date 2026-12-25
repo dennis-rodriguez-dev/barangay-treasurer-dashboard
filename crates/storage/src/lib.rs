@@ -17,7 +17,9 @@
 //! M1-13 adds password resets by the Administrator ([`users`]) and the audit
 //! log viewer ([`audit_viewer`]), and M1-14 first-run setup ([`setup`]).
 //! M2 adds official receipt booklets ([`booklets`]), receipts ([`receipts`])
-//! and the Report of Collections and Deposits ([`rcds`]).
+//! and the Report of Collections and Deposits ([`rcds`]). M3 adds bank accounts
+//! ([`bank_accounts`]), opening balances ([`opening_balances`]) and deposits
+//! ([`deposits`]).
 //! Business rules stay in `treasurer-core`.
 //!
 //! The rules that protect existing records are recorded in
@@ -29,9 +31,11 @@ pub mod accounts;
 pub mod audit;
 pub mod audit_viewer;
 pub mod auth;
+pub mod bank_accounts;
 pub mod booklets;
 pub mod commands;
 pub mod database;
+pub mod deposits;
 pub mod dev_profile;
 pub mod error;
 pub mod features;
@@ -41,6 +45,7 @@ pub mod integrity;
 mod json;
 pub mod key;
 pub mod migrations;
+pub mod opening_balances;
 pub mod profile;
 pub mod rcds;
 pub mod receipts;

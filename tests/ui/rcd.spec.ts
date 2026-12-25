@@ -225,7 +225,7 @@ function pagesOf(pdf: Buffer): { count: number; a4: boolean } {
 
 const printout = (page: Page) => page.locator('.printout');
 
-test('a posted RCD prints alone on one A4 page, and a reprint is the same', async ({
+test('a posted RCD prints alone on one A4 page with its print date, and a reprint is the same', async ({
   page,
   openApp,
 }) => {
@@ -246,12 +246,18 @@ test('a posted RCD prints alone on one A4 page, and a reprint is the same', asyn
   await expect(printout(page)).toBeHidden();
   await page.getByRole('button', { name: 'Print' }).click();
   await expect(page.locator('body')).toHaveAttribute('data-printed', 'yes');
+  // It was read again just before printing, so the date and the deposits are current.
+  const calls = await page.evaluate(
+    () => (window as unknown as { __btdMock: { calls: string[] } }).__btdMock.calls,
+  );
+  expect(calls.slice(calls.lastIndexOf('post_rcd'))).toContain('get_rcd');
 
   await page.emulateMedia({ media: 'print' });
   await expect(printout(page)).toBeVisible();
   for (const text of [
     'Barangay Synthetic',
     'Report of Collections and Deposits',
+    'Printed on December 18, 2026.',
     'RCD No. 2026-12-0001',
     'Total collections₱350.00',
     'B. Deposits',

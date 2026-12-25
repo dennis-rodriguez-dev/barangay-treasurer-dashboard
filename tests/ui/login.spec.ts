@@ -45,6 +45,7 @@ test('logging in opens the shell with the header and the menu from Rust', async 
   await expect(menu.getByRole('link')).toHaveText([
     'Dashboard',
     'Collections',
+    'Deposits',
     'Fiscal years',
     'Funds',
     'Chart of accounts',

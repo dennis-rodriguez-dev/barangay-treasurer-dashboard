@@ -2,7 +2,7 @@
 
 The tables in the encrypted database and the migration that created them. The SQL in `crates/storage/migrations/` is the source of truth; `crates/storage/tests/expected_schema.sql` is the full current schema, checked by CI. Rules for changing the schema: [decision 0003](decisions/0003-migrations-and-safety-copies.md).
 
-**Current version: 4** (migration 0004, M2-05).
+**Current version: 5** (migration 0005, M3-01 to M3-04).
 
 ## Conventions
 
@@ -60,6 +60,20 @@ Rules and reasons: [decision 0016](decisions/0016-rcd-posting-snapshots-and-late
 
 No receipt can be dated before the last day of the newest posted RCD; a trigger on `official_receipts` enforces it.
 
+## Tables (migration 0005)
+
+Rules and reasons: [decision 0017](decisions/0017-bank-accounts-opening-balances-and-deposits.md). Triggers refuse every delete.
+
+| Table | Purpose | Notes | Used from |
+| --- | --- | --- | --- |
+| `bank_accounts` | Bank, branch, account name and number, opening balance, active or not | Bank and number fixed once it has an opening balance or a deposit | M3-01, M3-02 |
+| `opening_balances` | The first day of the start month | At most one row (`id = 1`); never after the oldest receipt in effect; fixed while a posted deposit covers an opening line | M3-02 |
+| `opening_cash_items` | Undeposited cash and checks on hand at the start | Never changed; a correction sets `replaced_at` and adds new lines | M3-02 |
+| `deposits` | One row per deposit: date, period, bank account, slip reference, amount, status | A posted one can change once, to `cancelled`, with a reason, time and user | M3-03 |
+| `deposit_items` | What each deposit covers: the whole cash or checks of an RCD, or an opening line | The same money is in at most one posted deposit; its RCD cannot be cancelled while it is | M3-03, M3-04 |
+
+No receipt or deposit can be dated before the start month; triggers on `official_receipts` and `deposits` enforce it.
+
 ## Change history
 
 | Version | Migration | Task | Change |
@@ -68,3 +82,4 @@ No receipt can be dated before the last day of the newest posted RCD; a trigger 
 | 2 | `0002_role_permissions.sql` | M1-05 + M1-06 | Rows only, no schema change: the role permission matrix in `role_permissions` |
 | 3 | `0003_official_receipts.sql` | M2-01 | Official receipt booklets, receipts and their lines, with triggers that keep them final |
 | 4 | `0004_rcd.sql` | M2-05 | RCDs with a copy of everything they print, and triggers that keep a posted RCD, its receipts and its booklets unchanged |
+| 5 | `0005_deposits.sql` | M3-01 to M3-04 | Bank accounts, opening balances and deposits, with triggers that keep a posted deposit final and lock its RCDs |

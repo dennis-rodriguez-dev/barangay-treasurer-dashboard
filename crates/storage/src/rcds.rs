@@ -4,8 +4,8 @@
 //! chosen date, cancelled ones at zero; nothing is hand-picked. Posting
 //! keeps a copy of what it shows, so a reprint never changes, and its
 //! receipts can no longer be cancelled or corrected. Only the newest
-//! posted RCD can be cancelled; its receipts become unreported again and
-//! its number stays used.
+//! posted RCD can be cancelled, and not while a posted deposit covers it;
+//! its receipts become unreported again and its number stays used.
 //!
 //! Posting needs [`Permission::CollectionsPost`] and cancelling
 //! [`Permission::TransactionsCancel`], checked here as well as by the
@@ -135,7 +135,10 @@ pub struct RcdSummary {
     pub is_cancelled: bool,
     /// Why it was cancelled.
     pub reason: Option<String>,
-    /// `true` for the newest posted RCD, the only one that can be cancelled.
+    /// `true` while a posted deposit covers its cash or checks (M3-04).
+    pub is_deposited: bool,
+    /// `true` for the newest posted RCD if it is not deposited, the only
+    /// one that can be cancelled.
     pub can_cancel: bool,
 }
 
@@ -302,6 +305,9 @@ pub fn cancel_rcd(
         let refuse = |reason| Err(StorageError::RcdNotCancellable { reason });
         if rcd.is_cancelled {
             return refuse("it is already cancelled");
+        }
+        if rcd.is_deposited {
+            return refuse("it was deposited. Cancel its deposit first");
         }
         if !rcd.can_cancel {
             return refuse("only the newest posted RCD can be cancelled");
@@ -527,13 +533,14 @@ fn balances(
     Ok(list)
 }
 
-struct Period {
-    id: i64,
-    fiscal_year_id: i64,
-    is_open: bool,
+/// The accounting period that holds a date.
+pub(crate) struct Period {
+    pub(crate) id: i64,
+    pub(crate) fiscal_year_id: i64,
+    pub(crate) is_open: bool,
 }
 
-fn period_of(connection: &Connection, date: &str) -> StorageResult<Option<Period>> {
+pub(crate) fn period_of(connection: &Connection, date: &str) -> StorageResult<Option<Period>> {
     Ok(connection
         .query_row(
             "SELECT p.id, y.id, p.status = 'open' AND y.status = 'open' \
@@ -641,9 +648,12 @@ fn insert_parts(connection: &Connection, id: i64, report: &RcdReport) -> Storage
 
 const SUMMARY: &str = "SELECT id, number, from_date, to_date, receipt_count, total_centavos, \
      status = 'cancelled', status_reason, \
-     id = (SELECT max(id) FROM rcds WHERE status = 'posted') FROM rcds";
+     id = (SELECT max(id) FROM rcds WHERE status = 'posted'), \
+     EXISTS (SELECT 1 FROM deposit_items i JOIN deposits d ON d.id = i.deposit_id \
+         WHERE i.rcd_id = rcds.id AND d.status = 'posted') FROM rcds";
 
 fn summary_row(row: &Row<'_>) -> rusqlite::Result<RcdSummary> {
+    let is_deposited: bool = row.get(9)?;
     Ok(RcdSummary {
         id: row.get(0)?,
         number: row.get(1)?,
@@ -654,7 +664,8 @@ fn summary_row(row: &Row<'_>) -> rusqlite::Result<RcdSummary> {
         is_cancelled: row.get(6)?,
         reason: row.get(7)?,
         // NULL when no RCD is posted.
-        can_cancel: row.get::<_, Option<bool>>(8)?.unwrap_or(false),
+        can_cancel: row.get::<_, Option<bool>>(8)?.unwrap_or(false) && !is_deposited,
+        is_deposited,
     })
 }
 

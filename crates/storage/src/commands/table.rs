@@ -594,6 +594,149 @@ pub const CANCEL_RCD: CommandSpec = CommandSpec {
     allowed_before_password_change: false,
 };
 
+/// The bank accounts (M3-01, decision 0017).
+pub const LIST_BANK_ACCOUNTS: CommandSpec = CommandSpec {
+    name: "list_bank_accounts",
+    access: Access::Permitted {
+        feature: Feature::CashbookComputation,
+        permission: Permission::BankReconcile,
+    },
+    counts_as_activity: false,
+    allowed_before_password_change: false,
+};
+
+/// Add a bank account.
+pub const CREATE_BANK_ACCOUNT: CommandSpec = CommandSpec {
+    name: "create_bank_account",
+    access: Access::Permitted {
+        feature: Feature::CashbookComputation,
+        permission: Permission::BankReconcile,
+    },
+    counts_as_activity: true,
+    allowed_before_password_change: false,
+};
+
+/// Edit a bank account. A used one's bank and number are fixed.
+pub const UPDATE_BANK_ACCOUNT: CommandSpec = CommandSpec {
+    name: "update_bank_account",
+    access: Access::Permitted {
+        feature: Feature::CashbookComputation,
+        permission: Permission::BankReconcile,
+    },
+    counts_as_activity: true,
+    allowed_before_password_change: false,
+};
+
+/// Deactivate or reactivate a bank account. There is no delete.
+pub const SET_BANK_ACCOUNT_ACTIVE: CommandSpec = CommandSpec {
+    name: "set_bank_account_active",
+    access: Access::Permitted {
+        feature: Feature::CashbookComputation,
+        permission: Permission::BankReconcile,
+    },
+    counts_as_activity: true,
+    allowed_before_password_change: false,
+};
+
+/// The opening balances and what the form offers (M3-02).
+pub const GET_OPENING_BALANCES: CommandSpec = CommandSpec {
+    name: "get_opening_balances",
+    access: Access::Permitted {
+        feature: Feature::CashbookComputation,
+        permission: Permission::FiscalYearsManage,
+    },
+    counts_as_activity: false,
+    allowed_before_password_change: false,
+};
+
+/// Check opening balances, without saving them.
+pub const PREVIEW_OPENING_BALANCES: CommandSpec = CommandSpec {
+    name: "preview_opening_balances",
+    access: Access::Permitted {
+        feature: Feature::CashbookComputation,
+        permission: Permission::FiscalYearsManage,
+    },
+    counts_as_activity: false,
+    allowed_before_password_change: false,
+};
+
+/// Save or correct the opening balances.
+pub const SAVE_OPENING_BALANCES: CommandSpec = CommandSpec {
+    name: "save_opening_balances",
+    access: Access::Permitted {
+        feature: Feature::CashbookComputation,
+        permission: Permission::FiscalYearsManage,
+    },
+    counts_as_activity: true,
+    allowed_before_password_change: false,
+};
+
+/// What is undeposited and where it can go (M3-03).
+pub const GET_DEPOSIT_FORM: CommandSpec = CommandSpec {
+    name: "get_deposit_form",
+    access: Access::Permitted {
+        feature: Feature::CashbookComputation,
+        permission: Permission::DepositsPost,
+    },
+    counts_as_activity: false,
+    allowed_before_password_change: false,
+};
+
+/// One page of deposits.
+pub const LIST_DEPOSITS: CommandSpec = CommandSpec {
+    name: "list_deposits",
+    access: Access::Permitted {
+        feature: Feature::CashbookComputation,
+        permission: Permission::DepositsPost,
+    },
+    counts_as_activity: false,
+    allowed_before_password_change: false,
+};
+
+/// Check a deposit and work out its amount, without saving it.
+pub const PREVIEW_DEPOSIT: CommandSpec = CommandSpec {
+    name: "preview_deposit",
+    access: Access::Permitted {
+        feature: Feature::CashbookComputation,
+        permission: Permission::DepositsPost,
+    },
+    counts_as_activity: false,
+    allowed_before_password_change: false,
+};
+
+/// One deposit and what it covers.
+pub const GET_DEPOSIT: CommandSpec = CommandSpec {
+    name: "get_deposit",
+    access: Access::Permitted {
+        feature: Feature::CashbookComputation,
+        permission: Permission::DepositsPost,
+    },
+    counts_as_activity: false,
+    allowed_before_password_change: false,
+};
+
+/// Post a deposit. It is final: there is no edit and no delete.
+pub const POST_DEPOSIT: CommandSpec = CommandSpec {
+    name: "post_deposit",
+    access: Access::Permitted {
+        feature: Feature::CashbookComputation,
+        permission: Permission::DepositsPost,
+    },
+    counts_as_activity: true,
+    allowed_before_password_change: false,
+};
+
+/// Cancel a posted deposit.
+pub const CANCEL_DEPOSIT: CommandSpec = CommandSpec {
+    name: "cancel_deposit",
+    access: Access::Permitted {
+        feature: Feature::CashbookComputation,
+        permission: Permission::TransactionsCancel,
+    },
+    counts_as_activity: true,
+    allowed_before_password_change: false,
+};
+
 /// Every command, in the order the shell registers them.
 pub const COMMANDS: &[CommandSpec] = &[
     GET_DATABASE_STATUS,
@@ -642,6 +785,19 @@ pub const COMMANDS: &[CommandSpec] = &[
     GET_RCD,
     POST_RCD,
     CANCEL_RCD,
+    LIST_BANK_ACCOUNTS,
+    CREATE_BANK_ACCOUNT,
+    UPDATE_BANK_ACCOUNT,
+    SET_BANK_ACCOUNT_ACTIVE,
+    GET_OPENING_BALANCES,
+    PREVIEW_OPENING_BALANCES,
+    SAVE_OPENING_BALANCES,
+    GET_DEPOSIT_FORM,
+    LIST_DEPOSITS,
+    PREVIEW_DEPOSIT,
+    GET_DEPOSIT,
+    POST_DEPOSIT,
+    CANCEL_DEPOSIT,
     LIST_USERS,
     CREATE_USER,
     CHANGE_USER_ROLE,

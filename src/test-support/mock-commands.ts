@@ -13,16 +13,28 @@ import type {
   AccountsInfo,
   AuditEntryInfo,
   AuditLogInfo,
+  BankAccountInfo,
+  BankAccountsInfo,
   BookletsInfo,
   CommandError,
   CommandErrorKind,
   DashboardInfo,
+  DepositDetailInfo,
+  DepositFormInfo,
+  DepositItemInfo,
+  DepositPreviewInfo,
+  DepositRequest,
+  DepositsInfo,
   FiscalYearInfo,
   FiscalYearsInfo,
   FundInfo,
   FundsInfo,
   MenuEntry,
   NumberPatternInfo,
+  OpeningBalancesInfo,
+  OpeningBalancesRequest,
+  OpeningPreviewInfo,
+  RcdDetailInfo,
   RcdInfo,
   RcdPreviewInfo,
   RcdQuantityInfo,
@@ -89,6 +101,10 @@ export interface MockConfig {
   collectionsReady?: boolean;
   /** Synthetic receipts already recorded from that booklet. */
   receipts?: number;
+  /** With `collectionsReady`: a bank account, and opening balances with ₱1,000.00 on hand. */
+  depositsReady?: boolean;
+  /** Posts an RCD of the receipts recorded, before the page opens. The first is by check. */
+  rcdPosted?: boolean;
   /** The Treasurer's name under Settings. Blank by default, which blocks posting an RCD. */
   treasurerName?: string;
   /** A new installation: no account exists, so the setup wizard runs. */
@@ -211,7 +227,7 @@ function databaseStatus(): DatabaseStatus {
     openMicroseconds: error ? null : 41_000,
     checkMicroseconds: error ? null : 3_000,
     problemCount: 0,
-    schemaVersion: error ? null : 4,
+    schemaVersion: error ? null : 5,
     upgradedFrom: null,
     safetyCopy: null,
     audit: {
@@ -233,6 +249,7 @@ function sessionInfo(user: MockUser): SessionInfo {
   const menu: MenuEntry[] = [{ key: 'dashboard', label: 'Dashboard' }];
   if (user.role === 'treasurer') {
     menu.push({ key: 'collections', label: 'Collections' });
+    menu.push({ key: 'deposits', label: 'Deposits' });
     menu.push({ key: 'fiscal-years', label: 'Fiscal years' });
     menu.push({ key: 'funds', label: 'Funds' });
     menu.push({ key: 'chart-of-accounts', label: 'Chart of accounts' });
@@ -972,12 +989,271 @@ function rcdInfo(rcd: MockRcd): RcdInfo {
     total: rcd.report.total,
     status: rcd.reason === null ? 'Posted' : 'Cancelled',
     reason: rcd.reason ?? '',
-    canCancel: rcd === rcds.filter((r) => r.reason === null).at(-1),
+    canCancel: rcd === rcds.filter((r) => r.reason === null).at(-1) && depositsOf(rcd).length === 0,
   };
 }
 
 function rcdsInfo(): RcdsInfo {
   return { rcds: rcds.map(rcdInfo).reverse(), page: 1, pages: 1, total: rcds.length };
+}
+
+function postRcd(to: string): RcdDetailInfo {
+  const { list, preview } = prepareRcd(to);
+  if (preview.blocked.length) {
+    throw refuse('failed', `The RCD cannot be posted yet. ${preview.blocked[0]}.`);
+  }
+  const rcd: MockRcd = {
+    id: rcds.length + 1,
+    number: `2026-12-${String(rcds.length + 1).padStart(4, '0')}`,
+    from: oldestUnreported(),
+    to,
+    receiptIds: list.map((r) => r.id),
+    report: preview.report,
+    reason: null,
+  };
+  rcds.push(rcd);
+  return rcdDetail(rcd);
+}
+
+function rcdDetail(rcd: MockRcd): RcdDetailInfo {
+  return {
+    rcd: rcdInfo(rcd),
+    report: rcd.report,
+    deposits: depositsOf(rcd).map((deposit) => ({
+      id: deposit.id,
+      account: accountLabel(deposit.request.bankAccountId),
+      reference: deposit.request.reference,
+      date: deposit.request.date,
+      amount: pesos(
+        deposit.items
+          .filter((item) => item.key.startsWith(`rcd-${rcd.id}-`))
+          .reduce((sum, item) => sum + centavosOf(item.amount), 0),
+      ),
+    })),
+    printedOn: 'December 18, 2026',
+  };
+}
+
+// Deposits (M3). The real rules are tested in Rust (crates/storage/tests/deposits.rs and
+// deposits_commands.rs); this only mimics the replies the screens show.
+interface MockDeposit {
+  id: number;
+  request: DepositRequest;
+  items: DepositItemInfo[];
+  reason: string;
+}
+const bankAccounts: BankAccountInfo[] = [];
+const deposits: MockDeposit[] = [];
+let opening: OpeningBalancesRequest | null = null;
+
+function centavosOf(text: string): number {
+  const match = /^₱?(\d[\d,]*)(?:\.(\d{1,2}))?$/.exec(text);
+  if (!match) {
+    throw refuse('failed', 'This is not a valid peso amount: enter an amount.');
+  }
+  return Number(match[1]!.replaceAll(',', '')) * 100 + Number((match[2] ?? '').padEnd(2, '0'));
+}
+
+function posted(): MockDeposit[] {
+  return deposits.filter((deposit) => !deposit.reason);
+}
+
+function depositsOf(rcd: MockRcd): MockDeposit[] {
+  return posted().filter((d) => d.items.some((item) => item.key.startsWith(`rcd-${rcd.id}-`)));
+}
+
+function accountLabel(id: number): string {
+  const account = bankAccounts.find((a) => a.id === id);
+  if (!account) throw refuse('failed', 'The bank account was not found. Nothing was changed.');
+  return `${account.bankName} ${account.accountNumber}`;
+}
+
+function bankAccountsInfo(): BankAccountsInfo {
+  return {
+    accounts: bankAccounts
+      .map((account) => ({
+        ...account,
+        status: account.active ? 'Active' : 'Inactive',
+        used:
+          deposits.some((deposit) => deposit.request.bankAccountId === account.id) ||
+          (opening?.accounts ?? []).some((a) => a.id === account.id && centavosOf(a.amount) > 0),
+      }))
+      .sort((a, b) => Number(b.active) - Number(a.active)),
+  };
+}
+
+function saveBankAccount(request: Request, id: number | null): BankAccountsInfo {
+  const { bankName = '', branch = '', accountName = '', accountNumber = '' } = request;
+  if (!bankName.trim()) {
+    throw refuse('failed', 'The bank is not valid: it is required. Nothing was changed.');
+  }
+  const details = { bankName: bankName.trim(), branch, accountName, accountNumber };
+  if (bankAccounts.some((a) => a.id !== id && a.accountNumber === accountNumber)) {
+    throw refuse(
+      'failed',
+      'This bank already has an account with this number. Nothing was changed.',
+    );
+  }
+  const existing = bankAccounts.find((account) => account.id === id);
+  if (existing) Object.assign(existing, details);
+  else {
+    bankAccounts.push({
+      id: bankAccounts.length + 1,
+      ...details,
+      active: true,
+      status: 'Active',
+      used: false,
+    });
+  }
+  return bankAccountsInfo();
+}
+
+function openingInfo(): OpeningBalancesInfo {
+  const start = opening?.startMonthId ?? 0;
+  const locked = posted().some((d) => d.items.some((item) => item.key.startsWith('opening-')));
+  const months = fiscalYears.length
+    ? MONTHS.map((name, index) => ({ id: index + 1, label: `${name} 2026` }))
+    : [];
+  return {
+    saved: opening !== null,
+    notReady: months.length
+      ? ''
+      : 'Add the fiscal year of your oldest records first, on the Fiscal years page.',
+    locked: locked ? 'a deposit uses the money on hand. Cancel that deposit first' : '',
+    months,
+    startMonthId: start,
+    startMonth: months[start - 1]?.label ?? '',
+    lines: opening?.lines ?? [],
+    accounts: bankAccounts.map((account) => ({
+      id: account.id,
+      amount: opening?.accounts.find((a) => a.id === account.id)?.amount ?? '0.00',
+    })),
+    accountLabels: bankAccounts.map(({ id }) => ({ id, label: accountLabel(id) })),
+    maxLines: 50,
+  };
+}
+
+function previewOpening(request: OpeningBalancesRequest): OpeningPreviewInfo {
+  if (!request.startMonthId) {
+    throw refuse(
+      'failed',
+      'The start month cannot be used: choose an open month that has begun. Nothing was changed.',
+    );
+  }
+  const sum = (form: string) =>
+    pesos(
+      request.lines
+        .filter((line) => line.form === form)
+        .reduce((total, line) => total + centavosOf(line.amount), 0),
+    );
+  return {
+    startMonth: `${MONTHS[request.startMonthId - 1]} 2026`,
+    cash: sum('cash'),
+    check: sum('check'),
+    accounts: request.accounts.map(({ id, amount }) => ({
+      label: accountLabel(id),
+      amount: pesos(centavosOf(amount)),
+    })),
+  };
+}
+
+function undepositedItems(): DepositItemInfo[] {
+  const used = new Set(posted().flatMap((deposit) => deposit.items.map((item) => item.key)));
+  const onHand = (opening?.lines ?? []).map((line, index) => ({
+    key: `opening-${index + 1}`,
+    description: line.description,
+    date: '2026-12-01',
+    form: line.form === 'cash' ? 'Cash' : 'Checks',
+    amount: pesos(centavosOf(line.amount)),
+  }));
+  const reported = rcds
+    .filter((rcd) => rcd.reason === null)
+    .flatMap((rcd) =>
+      [
+        { part: 'cash', form: 'Cash', amount: rcd.report.cash },
+        { part: 'check', form: 'Checks', amount: rcd.report.check },
+      ].map(({ part, form, amount }) => ({
+        key: `rcd-${rcd.id}-${part}`,
+        description: `RCD ${rcd.number}`,
+        date: rcd.to,
+        form,
+        amount,
+      })),
+    );
+  return [...onHand, ...reported].filter(
+    (item) => !used.has(item.key) && centavosOf(item.amount) > 0,
+  );
+}
+
+function depositForm(): DepositFormInfo {
+  const active = bankAccounts.filter((account) => account.active);
+  return {
+    notReady: !active.length
+      ? 'Add a bank account first, on the Bank accounts tab.'
+      : opening
+        ? ''
+        : 'Save the opening balances first, on the Opening balances tab.',
+    today: MOCK_TODAY,
+    earliest: opening ? '2026-12-01' : '',
+    accounts: active.map(({ id }) => ({ id, label: accountLabel(id) })),
+    items: undepositedItems(),
+  };
+}
+
+function previewDepositOf(request: DepositRequest): DepositPreviewInfo {
+  if (!request.reference.trim()) {
+    throw refuse(
+      'failed',
+      'The deposit slip reference is not valid: it is required. Nothing was changed.',
+    );
+  }
+  const items = undepositedItems().filter((item) => request.items.includes(item.key));
+  if (items.length === 0) {
+    throw refuse(
+      'failed',
+      'The deposit is not valid: tick at least one collection. Nothing was changed.',
+    );
+  }
+  const late = items.find((item) => item.date > request.date);
+  if (late) {
+    throw refuse(
+      'failed',
+      `The deposit was not posted: ${late.description} has collections up to ${late.date}, after the deposit date. Nothing was changed.`,
+    );
+  }
+  return {
+    date: request.date,
+    account: accountLabel(request.bankAccountId),
+    reference: request.reference.trim(),
+    items,
+    total: pesos(items.reduce((sum, item) => sum + centavosOf(item.amount), 0)),
+  };
+}
+
+function depositDetail(id: number): DepositDetailInfo {
+  const deposit = deposits[id - 1]!;
+  return {
+    deposit: {
+      id,
+      date: deposit.request.date,
+      account: accountLabel(deposit.request.bankAccountId),
+      reference: deposit.request.reference,
+      total: pesos(deposit.items.reduce((sum, item) => sum + centavosOf(item.amount), 0)),
+      status: deposit.reason ? 'Cancelled' : 'Posted',
+      reason: deposit.reason,
+      canCancel: !deposit.reason,
+    },
+    items: deposit.items,
+  };
+}
+
+function depositsInfo(): DepositsInfo {
+  return {
+    deposits: deposits.map(({ id }) => depositDetail(id).deposit).reverse(),
+    page: 1,
+    pages: 1,
+    total: deposits.length,
+  };
 }
 
 if (config.collectionsReady) {
@@ -989,16 +1265,37 @@ if (config.collectionsReady) {
         number: digits(booklets[0]!, 51 + i),
         date: i < 5 ? '2026-12-10' : '2026-12-17',
         payor: `Synthetic Payor ${i + 1}`,
-        paymentMode: 'cash',
-        checkBank: '',
-        checkNumber: '',
-        checkDate: '',
+        ...(config.rcdPosted && i === 0
+          ? {
+              paymentMode: 'check',
+              checkBank: 'Synthetic Bank',
+              checkNumber: '123',
+              checkDate: '2026-12-10',
+            }
+          : { paymentMode: 'cash', checkBank: '', checkNumber: '', checkDate: '' }),
         lines: [{ accountId: 2, fundId: 1, amount: '50.00' }],
       },
       null,
       false,
     );
   }
+  if (config.depositsReady) {
+    saveBankAccount(
+      {
+        bankName: 'Synthetic Bank',
+        branch: 'Main',
+        accountName: 'Barangay Synthetic',
+        accountNumber: '00-1234-5',
+      },
+      null,
+    );
+    opening = {
+      startMonthId: 12,
+      lines: [{ description: 'Old collections', form: 'cash', amount: '1,000.00' }],
+      accounts: [{ id: 1, amount: '50,000.00' }],
+    };
+  }
+  if (config.rcdPosted) postRcd(MOCK_TODAY);
 }
 
 // Users, audit log and About (M1-13). The real rules are tested in Rust
@@ -1521,27 +1818,11 @@ function handle(command: string, args: Args): unknown {
     case 'get_rcd': {
       guardFor('treasurer', false);
       const rcd = rcds[(args?.request as { id: number }).id - 1]!;
-      return { rcd: rcdInfo(rcd), report: rcd.report };
+      return rcdDetail(rcd);
     }
-    case 'post_rcd': {
+    case 'post_rcd':
       guardFor('treasurer', true);
-      const to = request.to ?? '';
-      const { list, preview } = prepareRcd(to);
-      if (preview.blocked.length) {
-        throw refuse('failed', `The RCD cannot be posted yet. ${preview.blocked[0]}.`);
-      }
-      const rcd: MockRcd = {
-        id: rcds.length + 1,
-        number: `2026-12-${String(rcds.length + 1).padStart(4, '0')}`,
-        from: oldestUnreported(),
-        to,
-        receiptIds: list.map((r) => r.id),
-        report: preview.report,
-        reason: null,
-      };
-      rcds.push(rcd);
-      return { rcd: rcdInfo(rcd), report: rcd.report };
-    }
+      return postRcd(request.to ?? '');
     case 'cancel_rcd': {
       guardFor('treasurer', true);
       const cancel = args?.request as { id: number; reason: string };
@@ -1549,6 +1830,60 @@ function handle(command: string, args: Args): unknown {
         throw refuse('failed', 'The reason is not valid: it is required. Nothing was changed.');
       }
       rcds[cancel.id - 1]!.reason = cancel.reason.trim();
+      return null;
+    }
+    case 'list_bank_accounts':
+      guardFor('treasurer', false);
+      return bankAccountsInfo();
+    case 'create_bank_account':
+      guardFor('treasurer', true);
+      return saveBankAccount(request, null);
+    case 'update_bank_account':
+      guardFor('treasurer', true);
+      return saveBankAccount(request, (args?.request as { id: number }).id);
+    case 'set_bank_account_active': {
+      guardFor('treasurer', true);
+      const toggle = args?.request as { id: number; active: boolean };
+      bankAccounts.find((account) => account.id === toggle.id)!.active = toggle.active;
+      return bankAccountsInfo();
+    }
+    case 'get_opening_balances':
+      guardFor('treasurer', false);
+      return openingInfo();
+    case 'preview_opening_balances':
+      guardFor('treasurer', false);
+      return previewOpening(args?.request as OpeningBalancesRequest);
+    case 'save_opening_balances':
+      guardFor('treasurer', true);
+      previewOpening(args?.request as OpeningBalancesRequest);
+      opening = args?.request as OpeningBalancesRequest;
+      return openingInfo();
+    case 'get_deposit_form':
+      guardFor('treasurer', false);
+      return depositForm();
+    case 'list_deposits':
+      guardFor('treasurer', false);
+      return depositsInfo();
+    case 'preview_deposit':
+      guardFor('treasurer', false);
+      return previewDepositOf(args?.request as DepositRequest);
+    case 'get_deposit':
+      guardFor('treasurer', false);
+      return depositDetail((args?.request as { id: number }).id);
+    case 'post_deposit': {
+      guardFor('treasurer', true);
+      const deposit = args?.request as DepositRequest;
+      const { items } = previewDepositOf(deposit);
+      deposits.push({ id: deposits.length + 1, request: deposit, items, reason: '' });
+      return depositDetail(deposits.length);
+    }
+    case 'cancel_deposit': {
+      guardFor('treasurer', true);
+      const cancel = args?.request as { id: number; reason: string };
+      if (!cancel.reason.trim()) {
+        throw refuse('failed', 'The reason is not valid: it is required. Nothing was changed.');
+      }
+      deposits[cancel.id - 1]!.reason = cancel.reason.trim();
       return null;
     }
     case 'list_users':

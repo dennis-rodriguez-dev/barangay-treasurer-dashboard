@@ -22,11 +22,25 @@
     summary: SummaryLine[];
     /** Runs the posting command. Reject with the command's error to keep the dialog open. */
     onpost: () => Promise<void>;
+    /** What the user is told before confirming. By default, that posting is final. */
+    note?: string;
+    /** The confirming button, and what it says while it runs. */
+    action?: string;
+    busyLabel?: string;
     /** A refusal to show, for example the command's message. */
     error?: string;
   }
 
-  let { open = $bindable(false), title, summary, onpost, error = '' }: Props = $props();
+  let {
+    open = $bindable(false),
+    title,
+    summary,
+    onpost,
+    note = "Once posted, this record can't be edited or deleted. A mistake is corrected by cancelling or reversing it, and both are recorded in the audit log.",
+    action = 'Post',
+    busyLabel = 'Posting…',
+    error = '',
+  }: Props = $props();
 
   let busy = $state(false);
 
@@ -50,16 +64,13 @@
       <dd>{line.value}</dd>
     {/each}
   </dl>
-  <p class="message warning">
-    Once posted, this record can't be edited or deleted. A mistake is corrected by cancelling or
-    reversing it, and both are recorded in the audit log.
-  </p>
+  <p class="message warning">{note}</p>
   {#if error}<p class="message error" role="alert">{error}</p>{/if}
   {#snippet actions()}
     <Button variant="secondary" disabled={busy} onclick={() => (open = false)} autofocus>
       Go back
     </Button>
-    <Button {busy} busyLabel="Posting…" onclick={post}>Post</Button>
+    <Button {busy} {busyLabel} onclick={post}>{action}</Button>
   {/snippet}
 </Dialog>
 

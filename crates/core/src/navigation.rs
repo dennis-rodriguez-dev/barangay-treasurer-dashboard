@@ -20,6 +20,8 @@ pub enum Page {
     Dashboard,
     /// Official receipts and their booklets (M2, Treasurer).
     Collections,
+    /// Deposits, opening balances and bank accounts (M3, Treasurer).
+    Deposits,
     /// Fiscal years and their 12 accounting periods (M1-10, Treasurer).
     FiscalYears,
     /// Funds and the standard fund template (M1-11, Treasurer).
@@ -47,6 +49,7 @@ impl Page {
     pub const ALL: &'static [Page] = &[
         Page::Dashboard,
         Page::Collections,
+        Page::Deposits,
         Page::FiscalYears,
         Page::Funds,
         Page::ChartOfAccounts,
@@ -63,6 +66,7 @@ impl Page {
         match self {
             Page::Dashboard => "dashboard",
             Page::Collections => "collections",
+            Page::Deposits => "deposits",
             Page::FiscalYears => "fiscal-years",
             Page::Funds => "funds",
             Page::ChartOfAccounts => "chart-of-accounts",
@@ -80,6 +84,7 @@ impl Page {
         match self {
             Page::Dashboard => "Dashboard",
             Page::Collections => "Collections",
+            Page::Deposits => "Deposits",
             Page::FiscalYears => "Fiscal years",
             Page::Funds => "Funds",
             Page::ChartOfAccounts => "Chart of accounts",
@@ -97,6 +102,7 @@ impl Page {
         match self {
             Page::Dashboard => Feature::DashboardOverview,
             Page::Collections => Feature::CollectionsReceipts,
+            Page::Deposits => Feature::CashbookComputation,
             // Fiscal years are financial set-up, so they follow the license
             // like funds (decision 0010).
             Page::FiscalYears => Feature::FundsMonitoring,
@@ -121,6 +127,7 @@ impl Page {
         match self {
             Page::Dashboard => Some(Permission::DashboardView),
             Page::Collections => Some(Permission::CollectionsPost),
+            Page::Deposits => Some(Permission::DepositsPost),
             Page::FiscalYears => Some(Permission::FiscalYearsManage),
             Page::Funds => Some(Permission::FundsManage),
             Page::ChartOfAccounts => Some(Permission::AccountsManage),
@@ -240,10 +247,15 @@ mod tests {
                 role == Role::Administrator,
                 "{role:?}"
             );
-            // The Encoder holds collections.post too, but no account can be
+            // The Encoder holds collections.post and deposits.post too, but no account can be
             // given that role (decision 0011).
             assert_eq!(
                 menu.contains(&Page::Collections),
+                matches!(role, Role::Treasurer | Role::Encoder),
+                "{role:?}"
+            );
+            assert_eq!(
+                menu.contains(&Page::Deposits),
                 matches!(role, Role::Treasurer | Role::Encoder),
                 "{role:?}"
             );
