@@ -1,6 +1,6 @@
-//! The synthetic golden month (M2-07): the events in
+//! The synthetic golden month (M2-07, extended in M3-09): the events in
 //! `tests/fixtures/golden-month/events.txt` go through the real services,
-//! and every RCD total and booklet balance must match `expected.txt`, which
+//! and every RCD total, booklet balance and cashbook line must match `expected.txt`, which
 //! was worked out by hand. Temporary folders, in-memory key.
 
 #![allow(clippy::unwrap_used, clippy::panic)]
@@ -10,13 +10,24 @@ use std::collections::{BTreeMap, HashMap};
 use chrono::{DateTime, Utc};
 use tempfile::TempDir;
 use treasurer_core::auth::{CredentialHasher, HashCost};
+use treasurer_core::bank_credits::BankCreditDetails;
+use treasurer_core::cashbook::Movement;
+use treasurer_core::deposits::{
+    BankAccountDetails, DepositDetails, DepositSource, OpeningLineDetails,
+};
 use treasurer_core::rcd::{NumberRange, range_count};
 use treasurer_core::receipts::{BookletDetails, ReceiptDetails, ReceiptLineDetails};
 use treasurer_core::{BarangayDetails, Money, Role, Signatories};
 use treasurer_storage::accounts::load_account_seed;
+use treasurer_storage::bank_accounts::create_bank_account;
+use treasurer_storage::bank_credits::post_bank_credit;
 use treasurer_storage::booklets::{create_booklet, list_booklets};
+use treasurer_storage::cashbook::{Book, get_cashbook};
+use treasurer_storage::deposits::{post_deposit, undeposited};
 use treasurer_storage::fiscal_years::create_fiscal_year;
 use treasurer_storage::funds::load_fund_template;
+use treasurer_storage::month_closing::close_month;
+use treasurer_storage::opening_balances::{OpeningDetails, save_opening_balances};
 use treasurer_storage::profile::{save_barangay_details, save_signatories};
 use treasurer_storage::rcds::{RcdBooklet, cancel_rcd, get_rcd, list_rcds, post_rcd, unreported};
 use treasurer_storage::receipts::{
@@ -44,6 +55,8 @@ struct Month {
     receipts: HashMap<(String, String), i64>,
     /// RCD ids by number.
     rcds: HashMap<String, i64>,
+    /// The bank account's id.
+    bank: i64,
 }
 
 fn setup() -> Month {
@@ -73,7 +86,7 @@ fn setup() -> Month {
         user_id: create_user(&mut db, &HASHER, &admin, &new).unwrap().user.id,
         role: Role::Treasurer,
     };
-    let now = "2027-03-31T08:00:00Z".parse().unwrap();
+    let now = "2027-04-05T02:00:00Z".parse().unwrap();
     let details = BarangayDetails {
         barangay_name: "Barangay Synthetic".into(),
         municipality: "Synthetic Town".into(),
@@ -98,6 +111,7 @@ fn setup() -> Month {
         booklets: HashMap::new(),
         receipts: HashMap::new(),
         rcds: HashMap::new(),
+        bank: 0,
     }
 }
 
@@ -134,24 +148,29 @@ impl Month {
             check_bank: part(1),
             check_number: part(2),
             check_date: part(3),
-            lines: lines
-                .split(';')
-                .map(|line| {
-                    let words: Vec<&str> = line.split_whitespace().collect();
-                    let [account, fund, amount] = words[..] else {
-                        panic!("a line is an account, a fund and an amount: {line}");
-                    };
-                    let id = |table, code| {
-                        self.count(&format!("SELECT id FROM {table} WHERE code = '{code}'"))
-                    };
-                    ReceiptLineDetails {
-                        account_id: id("accounts", account),
-                        fund_id: id("funds", fund),
-                        amount: amount.into(),
-                    }
-                })
-                .collect(),
+            lines: self.lines(lines),
         }
+    }
+
+    /// `account fund amount`, separated by `;`.
+    fn lines(&self, lines: &str) -> Vec<ReceiptLineDetails> {
+        lines
+            .split(';')
+            .map(|line| {
+                let words: Vec<&str> = line.split_whitespace().collect();
+                let [account, fund, amount] = words[..] else {
+                    panic!("a line is an account, a fund and an amount: {line}");
+                };
+                let id = |table, code| {
+                    self.count(&format!("SELECT id FROM {table} WHERE code = '{code}'"))
+                };
+                ReceiptLineDetails {
+                    account_id: id("accounts", account),
+                    fund_id: id("funds", fund),
+                    amount: amount.into(),
+                }
+            })
+            .collect()
     }
 
     fn run(&mut self, event: &[&str]) {
@@ -203,6 +222,60 @@ impl Month {
             }
             ["cancel-rcd", number, reason] => {
                 cancel_rcd(&mut self.db, &treasurer, self.rcds[number], reason, now).unwrap();
+            }
+            ["bank-account", bank, name, number] => {
+                let details = BankAccountDetails {
+                    bank_name: bank.into(),
+                    branch: String::new(),
+                    account_name: name.into(),
+                    account_number: number.into(),
+                };
+                self.bank = create_bank_account(&mut self.db, &treasurer, &details, now).unwrap();
+            }
+            ["opening", month, on_hand, in_bank] => {
+                let details = OpeningDetails {
+                    start_period_id: self.period(month),
+                    lines: vec![OpeningLineDetails {
+                        description: "Collections of February".into(),
+                        form: "cash".into(),
+                        amount: on_hand.into(),
+                    }],
+                    accounts: vec![(self.bank, in_bank.into())],
+                };
+                save_opening_balances(&mut self.db, &treasurer, &details, now).unwrap();
+            }
+            ["deposit", date, slip, ref whole @ ..] => {
+                let waiting = undeposited(self.db.connection()).unwrap();
+                let details = DepositDetails {
+                    date: date.into(),
+                    bank_account_id: self.bank,
+                    reference: slip.into(),
+                    sources: waiting
+                        .into_iter()
+                        .map(|item| item.source)
+                        .filter(|source| match source {
+                            DepositSource::Opening { .. } => whole.contains(&"opening"),
+                            DepositSource::Rcd { id, .. } => whole
+                                .iter()
+                                .any(|number| self.rcds.get(*number) == Some(id)),
+                        })
+                        .collect(),
+                };
+                post_deposit(&mut self.db, &treasurer, &details, now).unwrap();
+            }
+            ["credit", date, reference, source, lines] => {
+                let details = BankCreditDetails {
+                    date: date.into(),
+                    bank_account_id: self.bank,
+                    reference: reference.into(),
+                    source: source.into(),
+                    lines: self.lines(lines),
+                };
+                post_bank_credit(&mut self.db, &treasurer, &details, now).unwrap();
+            }
+            ["close", month] => {
+                let id = self.period(month);
+                close_month(&mut self.db, &treasurer, id, now).unwrap();
             }
             _ => panic!("unknown event: {event:?}"),
         }
@@ -262,6 +335,48 @@ impl Month {
     }
 }
 
+impl Month {
+    fn period(&self, start: &str) -> i64 {
+        self.count(&format!(
+            "SELECT id FROM accounting_periods WHERE start_date = '{start}'"
+        ))
+    }
+
+    /// Both books of March, then what April opens with.
+    fn books(&self) -> Vec<String> {
+        let read = |book, month| {
+            get_cashbook(self.db.connection(), book, self.period(month), self.now).unwrap()
+        };
+        let mut lines = Vec::new();
+        for (name, book) in [
+            ("treasury", Book::Treasury),
+            ("bank", Book::Bank(self.bank)),
+        ] {
+            let march = read(book, "2027-03-01");
+            assert!(march.closed_at.is_some());
+            let page = march.page;
+            lines.push(format!("book|{name}|{}", page.opening));
+            lines.extend(page.lines.iter().map(|line| {
+                let entry = &line.entry;
+                let (received, paid) = match entry.movement {
+                    Movement::In => (entry.amount.to_string(), String::new()),
+                    Movement::Out => (String::new(), entry.amount.to_string()),
+                };
+                format!(
+                    "entry|{}|{}|{received}|{paid}|{}",
+                    entry.date, entry.reference, line.balance
+                )
+            }));
+            lines.push(format!(
+                "closing|{}|{}|{}",
+                page.total_in, page.total_out, page.closing
+            ));
+            lines.push(format!("april|{}", read(book, "2027-04-01").page.opening));
+        }
+        lines
+    }
+}
+
 fn booklet_line(booklet: &RcdBooklet) -> String {
     let part = |range: Option<NumberRange>| match range {
         None => "0".to_owned(),
@@ -287,7 +402,9 @@ fn the_golden_month_matches_the_totals_worked_out_by_hand() {
         .iter()
         .map(|fields| fields.join("|"))
         .collect();
-    assert_eq!(month.results(), expected);
+    let mut results = month.results();
+    results.extend(month.books());
+    assert_eq!(results, expected);
 
     // Every number is accounted for, and everything is reported once.
     let booklets = list_booklets(month.db.connection()).unwrap();

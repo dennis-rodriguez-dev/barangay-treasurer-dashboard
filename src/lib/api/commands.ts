@@ -20,6 +20,10 @@ import type {
   CashbookFormInfo,
   CashbookInfo,
   CashbookRequest,
+  ClosePreviewInfo,
+  MonthIdRequest,
+  MonthsInfo,
+  ReopenMonthRequest,
   ChangePasswordRequest,
   ChangeUserRoleRequest,
   CommandError,
@@ -430,6 +434,26 @@ export function getCashbookForm(): Promise<CashbookFormInfo> {
 /** One month of cash in treasury or of a bank account, computed from posted records. */
 export function getCashbook(request: CashbookRequest): Promise<CashbookInfo> {
   return invoke<CashbookInfo>('get_cashbook', { request });
+}
+
+/** The months, and which are closed. */
+export function listMonths(): Promise<MonthsInfo> {
+  return invoke<MonthsInfo>('list_months');
+}
+
+/** What closing a month would save, and what stops it. Saves nothing. */
+export function previewCloseMonth(request: MonthIdRequest): Promise<ClosePreviewInfo> {
+  return invoke<ClosePreviewInfo>('preview_close_month', { request });
+}
+
+/** Close the next month. Only the Treasurer can. */
+export function closeMonth(request: MonthIdRequest): Promise<MonthsInfo> {
+  return invoke<MonthsInfo>('close_month', { request });
+}
+
+/** Reopen the newest closed month, with a reason. Only the Administrator can. */
+export function reopenMonth(request: ReopenMonthRequest): Promise<MonthsInfo> {
+  return invoke<MonthsInfo>('reopen_month', { request });
 }
 
 /** One page of official receipts, newest first. Reading it does not postpone the auto-lock. */

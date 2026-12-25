@@ -4,8 +4,8 @@
 //! its 12 monthly periods, all open, in one transaction with one audit
 //! entry (`fiscal_years.create`) that lists the year and every period.
 //! Years from 2000 to next year (Philippine time) can be created. Years and
-//! periods are never edited or deleted here; closing and reopening months
-//! come in later milestones. Every change needs
+//! periods are never edited or deleted here; months are closed and reopened
+//! in `month_closing`. Every change needs
 //! [`Permission::FiscalYearsManage`] (the Treasurer, decision 0006),
 //! checked here as well as by the command guard.
 

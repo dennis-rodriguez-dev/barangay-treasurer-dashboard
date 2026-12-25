@@ -1730,6 +1730,89 @@ pub struct CashbookInfo {
     /// The receipts that are not in an RCD yet, so not in this book, or
     /// empty.
     pub unreported: String,
+    /// For the printout: the barangay's name.
+    pub barangay_name: String,
+    /// City or municipality.
+    pub municipality: String,
+    /// Province.
+    pub province: String,
+    /// The Treasurer who certifies it.
+    pub treasurer_name: String,
+    /// The bank and branch, or empty for cash in treasury.
+    pub bank: String,
+    /// The name the bank account is under, or empty.
+    pub account_name: String,
+    /// The bank account's number, or empty.
+    pub account_number: String,
+    /// The date the month was closed, in words, or empty while it is open.
+    pub closed_on: String,
+    /// Today, in words.
+    pub printed_on: String,
+}
+
+/// One month of the cashbooks (M3-07).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct MonthInfo {
+    /// The accounting period's id.
+    pub id: i64,
+    /// The month in words.
+    pub label: String,
+    /// `Open` or `Closed`.
+    pub status: String,
+    /// Who closed or reopened it last, when and why, or empty.
+    pub note: String,
+    /// `true` if this user can close it next.
+    pub can_close: bool,
+    /// `true` if this user can reopen it.
+    pub can_reopen: bool,
+}
+
+/// `list_months`, `close_month` and `reopen_month` (M3-07).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct MonthsInfo {
+    /// The months, newest first. Empty before the opening balances.
+    pub months: Vec<MonthInfo>,
+}
+
+/// Which month to preview or close (M3-07).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct MonthIdRequest {
+    /// The accounting period's id.
+    pub id: i64,
+}
+
+/// `preview_close_month`: what closing would save (M3-07).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ClosePreviewInfo {
+    /// The month in words.
+    pub month: String,
+    /// What must be put right first. Empty when it can be closed.
+    pub blocked: Vec<String>,
+    /// What to check. It does not stop the closing.
+    pub warnings: Vec<String>,
+    /// The closing balance of each cashbook.
+    pub balances: Vec<LabelledAmount>,
+    /// The Treasurer's name its printout will show.
+    pub treasurer_name: String,
+}
+
+/// `reopen_month` (M3-07).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ReopenMonthRequest {
+    /// The accounting period's id.
+    pub id: i64,
+    /// Why.
+    pub reason: String,
 }
 
 /// `list_audit_log`: a range of Philippine dates and a page (M1-13).
@@ -2114,6 +2197,11 @@ mod typescript {
             CashbookRequest::decl(&config),
             CashbookLineInfo::decl(&config),
             CashbookInfo::decl(&config),
+            MonthInfo::decl(&config),
+            MonthsInfo::decl(&config),
+            MonthIdRequest::decl(&config),
+            ClosePreviewInfo::decl(&config),
+            ReopenMonthRequest::decl(&config),
             ListAuditLogRequest::decl(&config),
             AuditFieldInfo::decl(&config),
             AuditEntryInfo::decl(&config),

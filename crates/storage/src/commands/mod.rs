@@ -11,6 +11,7 @@ mod cashbook;
 mod collections;
 mod deposits;
 pub mod guard;
+mod month_closing;
 mod rcds;
 pub mod table;
 pub mod types;
@@ -46,6 +47,7 @@ pub use deposits::{
     save_opening_balances, set_bank_account_active, update_bank_account,
 };
 pub use guard::{Access, CommandContext, CommandSpec, Guarded, PublicAccess};
+pub use month_closing::{close_month, list_months, preview_close_month, reopen_month};
 pub use rcds::{cancel_rcd, get_rcd, get_rcd_form, list_rcds, post_rcd, preview_rcd};
 pub use types::{
     AboutInfo, AccountClassOption, AccountInfo, AccountSeedResult, AccountsInfo, AuditEntryInfo,
@@ -54,26 +56,26 @@ pub use types::{
     BankCreditRequest, BankCreditsInfo, BarangayProfileInfo, BookletInfo, BookletsInfo,
     CancelBankCreditRequest, CancelDepositRequest, CancelRcdRequest, CancelReceiptRequest,
     CancelUnusedReceiptRequest, CashbookFormInfo, CashbookInfo, CashbookLineInfo, CashbookRequest,
-    ChangePasswordRequest, ChangeUserRoleRequest, CommandError, CommandErrorKind,
+    ChangePasswordRequest, ChangeUserRoleRequest, ClosePreviewInfo, CommandError, CommandErrorKind,
     CompleteSetupRequest, CorrectReceiptRequest, CreateAccountRequest, CreateBankAccountRequest,
     CreateBookletRequest, CreateFiscalYearRequest, CreateFundRequest, CreateUserRequest,
     DashboardInfo, DepositDetailInfo, DepositFormInfo, DepositIdRequest, DepositInfo,
     DepositItemInfo, DepositPreviewInfo, DepositRequest, DepositsInfo, FeatureSummary,
     FiscalYearInfo, FiscalYearsInfo, FundInfo, FundTemplateResult, FundsInfo, LabelledAmount,
     ListAccountsRequest, ListAuditLogRequest, ListBankCreditsRequest, ListDepositsRequest,
-    ListRcdsRequest, ListReceiptsRequest, LoginRequest, MenuEntry, NumberPatternInfo,
-    OpeningAccountInfo, OpeningBalancesInfo, OpeningBalancesRequest, OpeningLineInfo,
-    OpeningPreviewInfo, PeriodInfo, PostReceiptRequest, PreviewReceiptRequest, RcdBookletInfo,
-    RcdDepositInfo, RcdDetailInfo, RcdFormInfo, RcdIdRequest, RcdInfo, RcdPreviewInfo,
-    RcdQuantityInfo, RcdReceiptInfo, RcdReportInfo, RcdRequest, RcdTotalInfo, RcdsInfo,
-    ReceiptBookletOption, ReceiptFormInfo, ReceiptInfo, ReceiptLineInfo, ReceiptLineRequest,
-    ReceiptOption, ReceiptPreviewInfo, ReceiptPreviewLine, ReceiptRequest, ReceiptsInfo,
-    RecoveryResetRequest, RecoveryResetResponse, RoleOption, SaveBarangayProfileRequest,
-    SaveDisplayRequest, SaveNumberingRequest, SaveSecuritySettingsRequest, SaveSignatoriesRequest,
-    Secret, SecuritySettingsInfo, SessionInfo, SetActiveRequest, SetFeatureEnabledRequest,
-    SettingsInfo, SetupResponse, SignatoriesInfo, UpdateAccountRequest, UpdateBankAccountRequest,
-    UpdateBookletRequest, UpdateFundRequest, UserChangeResult, UserIdRequest, UserInfo,
-    UserSummary, UsersInfo, WidgetEntry,
+    ListRcdsRequest, ListReceiptsRequest, LoginRequest, MenuEntry, MonthIdRequest, MonthInfo,
+    MonthsInfo, NumberPatternInfo, OpeningAccountInfo, OpeningBalancesInfo, OpeningBalancesRequest,
+    OpeningLineInfo, OpeningPreviewInfo, PeriodInfo, PostReceiptRequest, PreviewReceiptRequest,
+    RcdBookletInfo, RcdDepositInfo, RcdDetailInfo, RcdFormInfo, RcdIdRequest, RcdInfo,
+    RcdPreviewInfo, RcdQuantityInfo, RcdReceiptInfo, RcdReportInfo, RcdRequest, RcdTotalInfo,
+    RcdsInfo, ReceiptBookletOption, ReceiptFormInfo, ReceiptInfo, ReceiptLineInfo,
+    ReceiptLineRequest, ReceiptOption, ReceiptPreviewInfo, ReceiptPreviewLine, ReceiptRequest,
+    ReceiptsInfo, RecoveryResetRequest, RecoveryResetResponse, ReopenMonthRequest, RoleOption,
+    SaveBarangayProfileRequest, SaveDisplayRequest, SaveNumberingRequest,
+    SaveSecuritySettingsRequest, SaveSignatoriesRequest, Secret, SecuritySettingsInfo, SessionInfo,
+    SetActiveRequest, SetFeatureEnabledRequest, SettingsInfo, SetupResponse, SignatoriesInfo,
+    UpdateAccountRequest, UpdateBankAccountRequest, UpdateBookletRequest, UpdateFundRequest,
+    UserChangeResult, UserIdRequest, UserInfo, UserSummary, UsersInfo, WidgetEntry,
 };
 
 use crate::accounts::{

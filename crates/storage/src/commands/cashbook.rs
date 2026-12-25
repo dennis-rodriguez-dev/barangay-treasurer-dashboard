@@ -1,8 +1,10 @@
 //! The cashbook commands (M3-06, decision 0017). They only read: no command
 //! can type or change a balance.
 
+use chrono::{DateTime, Utc};
 use treasurer_core::auth::Moment;
 use treasurer_core::cashbook::{BookLine, Movement};
+use treasurer_core::{format_long_date, ph_date_of};
 
 use super::deposits::month_label;
 use super::guard::CommandContext;
@@ -66,6 +68,7 @@ pub fn get_cashbook(
             now.utc,
         )?;
         let page = cashbook.page;
+        let account = cashbook.account.unwrap_or_default();
         Ok(CashbookInfo {
             month: month_label(cashbook.month),
             opening: page.opening.to_string(),
@@ -74,8 +77,32 @@ pub fn get_cashbook(
             total_out: page.total_out.to_string(),
             closing: page.closing.to_string(),
             unreported: unreported_note(cashbook.unreported),
+            barangay_name: cashbook.names.barangay_name,
+            municipality: cashbook.names.municipality,
+            province: cashbook.names.province,
+            treasurer_name: cashbook.names.treasurer_name,
+            bank: if account.branch.is_empty() {
+                account.bank_name
+            } else {
+                format!("{}, {}", account.bank_name, account.branch)
+            },
+            account_name: account.account_name,
+            account_number: account.account_number,
+            closed_on: cashbook
+                .closed_at
+                .map(|at| long_date_of(&at))
+                .unwrap_or_default(),
+            printed_on: format_long_date(ph_date_of(now.utc)),
         })
     })
+}
+
+/// The Philippine date of a stored UTC time, in words.
+pub(super) fn long_date_of(utc: &str) -> String {
+    DateTime::parse_from_rfc3339(utc).map_or_else(
+        |_| utc.to_owned(),
+        |at| format_long_date(ph_date_of(at.with_timezone(&Utc))),
+    )
 }
 
 fn line_info(line: BookLine) -> CashbookLineInfo {

@@ -39,6 +39,7 @@ export interface MockConfig {
   rcdPosted?: boolean;
   startMonth?: number;
   bankCredits?: number;
+  monthsClosed?: number;
   treasurerName?: string;
   setupNeeded?: boolean;
 }
@@ -182,4 +183,18 @@ export async function focused(page: Page): Promise<string> {
 /** A text or password field by its exact label (not its Show button). */
 export function field(page: Page, label: string) {
   return page.getByRole('textbox', { name: label, exact: true });
+}
+
+/** The number of pages in a PDF Chromium made, and whether each is A4 portrait. */
+export function pagesOf(pdf: Buffer): { count: number; a4: boolean } {
+  const text = pdf.toString('latin1');
+  const boxes = [...text.matchAll(/\/MediaBox\s*\[0 0 ([\d.]+) ([\d.]+)\]/g)];
+  return {
+    count: (text.match(/\/Type\s*\/Page\b/g) ?? []).length,
+    a4:
+      boxes.length > 0 &&
+      boxes.every(
+        (box) => Math.abs(Number(box[1]) - 595) < 2 && Math.abs(Number(box[2]) - 842) < 2,
+      ),
+  };
 }

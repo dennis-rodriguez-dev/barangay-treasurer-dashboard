@@ -458,6 +458,20 @@ pub enum StorageError {
         reason: &'static str,
     },
 
+    /// The month cannot be closed (M3-07).
+    #[error("The month was not closed: {reason}. Nothing was changed.")]
+    MonthNotClosable {
+        /// Why, in plain language.
+        reason: String,
+    },
+
+    /// The month cannot be reopened (M3-07).
+    #[error("The month was not reopened: {reason}. Nothing was changed.")]
+    MonthNotReopenable {
+        /// Why, in plain language.
+        reason: &'static str,
+    },
+
     /// A correction is the same as the entry it would replace (M2-04).
     #[error("The correction is the same as the recorded receipt. Nothing was changed.")]
     NothingToCorrect,

@@ -18,20 +18,21 @@ use treasurer_storage::commands::{
     BankCreditRequest, BankCreditsInfo, BookletsInfo, CancelBankCreditRequest,
     CancelDepositRequest, CancelRcdRequest, CancelReceiptRequest, CancelUnusedReceiptRequest,
     CashbookFormInfo, CashbookInfo, CashbookRequest, ChangePasswordRequest, ChangeUserRoleRequest,
-    CommandError, CommandErrorKind, CompleteSetupRequest, CorrectReceiptRequest,
+    ClosePreviewInfo, CommandError, CommandErrorKind, CompleteSetupRequest, CorrectReceiptRequest,
     CreateAccountRequest, CreateBankAccountRequest, CreateBookletRequest, CreateFiscalYearRequest,
     CreateFundRequest, CreateUserRequest, DashboardInfo, DepositDetailInfo, DepositFormInfo,
     DepositIdRequest, DepositPreviewInfo, DepositRequest, DepositsInfo, FiscalYearsInfo,
     FundTemplateResult, FundsInfo, ListAccountsRequest, ListAuditLogRequest,
     ListBankCreditsRequest, ListDepositsRequest, ListRcdsRequest, ListReceiptsRequest,
-    LoginRequest, OpeningBalancesInfo, OpeningBalancesRequest, OpeningPreviewInfo,
-    PostReceiptRequest, PreviewReceiptRequest, RcdDetailInfo, RcdFormInfo, RcdIdRequest,
-    RcdPreviewInfo, RcdRequest, RcdsInfo, ReceiptFormInfo, ReceiptPreviewInfo, ReceiptsInfo,
-    RecoveryResetRequest, RecoveryResetResponse, SaveBarangayProfileRequest, SaveDisplayRequest,
-    SaveNumberingRequest, SaveSecuritySettingsRequest, SaveSignatoriesRequest,
-    SecuritySettingsInfo, SessionInfo, SetActiveRequest, SetFeatureEnabledRequest, SettingsInfo,
-    SetupResponse, UpdateAccountRequest, UpdateBankAccountRequest, UpdateBookletRequest,
-    UpdateFundRequest, UserChangeResult, UserIdRequest, UsersInfo, table,
+    LoginRequest, MonthIdRequest, MonthsInfo, OpeningBalancesInfo, OpeningBalancesRequest,
+    OpeningPreviewInfo, PostReceiptRequest, PreviewReceiptRequest, RcdDetailInfo, RcdFormInfo,
+    RcdIdRequest, RcdPreviewInfo, RcdRequest, RcdsInfo, ReceiptFormInfo, ReceiptPreviewInfo,
+    ReceiptsInfo, RecoveryResetRequest, RecoveryResetResponse, ReopenMonthRequest,
+    SaveBarangayProfileRequest, SaveDisplayRequest, SaveNumberingRequest,
+    SaveSecuritySettingsRequest, SaveSignatoriesRequest, SecuritySettingsInfo, SessionInfo,
+    SetActiveRequest, SetFeatureEnabledRequest, SettingsInfo, SetupResponse, UpdateAccountRequest,
+    UpdateBankAccountRequest, UpdateBookletRequest, UpdateFundRequest, UserChangeResult,
+    UserIdRequest, UsersInfo, table,
 };
 
 use crate::database::{DatabaseState, DatabaseStatus};
@@ -545,6 +546,35 @@ pub fn get_cashbook(
     request: CashbookRequest,
 ) -> Result<CashbookInfo, CommandError> {
     guarded::get_cashbook(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn list_months(state: State<'_, DatabaseState>) -> Result<MonthsInfo, CommandError> {
+    guarded::list_months(&mut *context(&state)?, Moment::now())
+}
+
+#[tauri::command]
+pub fn preview_close_month(
+    state: State<'_, DatabaseState>,
+    request: MonthIdRequest,
+) -> Result<ClosePreviewInfo, CommandError> {
+    guarded::preview_close_month(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn close_month(
+    state: State<'_, DatabaseState>,
+    request: MonthIdRequest,
+) -> Result<MonthsInfo, CommandError> {
+    guarded::close_month(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn reopen_month(
+    state: State<'_, DatabaseState>,
+    request: ReopenMonthRequest,
+) -> Result<MonthsInfo, CommandError> {
+    guarded::reopen_month(&mut *context(&state)?, request, Moment::now())
 }
 
 #[tauri::command]
