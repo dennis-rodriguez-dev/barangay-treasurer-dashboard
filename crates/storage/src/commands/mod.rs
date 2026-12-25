@@ -8,6 +8,7 @@
 
 mod collections;
 pub mod guard;
+mod rcds;
 pub mod table;
 pub mod types;
 
@@ -32,18 +33,21 @@ pub use collections::{
     list_or_booklets, list_receipts, post_receipt, preview_receipt, update_or_booklet,
 };
 pub use guard::{Access, CommandContext, CommandSpec, Guarded, PublicAccess};
+pub use rcds::{cancel_rcd, get_rcd, get_rcd_form, list_rcds, post_rcd, preview_rcd};
 pub use types::{
     AboutInfo, AccountClassOption, AccountInfo, AccountSeedResult, AccountsInfo, AuditEntryInfo,
-    AuditFieldInfo, AuditLogInfo, BarangayProfileInfo, BookletInfo, BookletsInfo,
+    AuditFieldInfo, AuditLogInfo, BarangayProfileInfo, BookletInfo, BookletsInfo, CancelRcdRequest,
     CancelReceiptRequest, CancelUnusedReceiptRequest, ChangePasswordRequest, ChangeUserRoleRequest,
     CommandError, CommandErrorKind, CompleteSetupRequest, CorrectReceiptRequest,
     CreateAccountRequest, CreateBookletRequest, CreateFiscalYearRequest, CreateFundRequest,
     CreateUserRequest, DashboardInfo, FeatureSummary, FiscalYearInfo, FiscalYearsInfo, FundInfo,
-    FundTemplateResult, FundsInfo, ListAccountsRequest, ListAuditLogRequest, ListReceiptsRequest,
-    LoginRequest, MenuEntry, NumberPatternInfo, PeriodInfo, PostReceiptRequest,
-    PreviewReceiptRequest, ReceiptBookletOption, ReceiptFormInfo, ReceiptInfo, ReceiptLineInfo,
-    ReceiptLineRequest, ReceiptOption, ReceiptPreviewInfo, ReceiptPreviewLine, ReceiptRequest,
-    ReceiptsInfo, RecoveryResetRequest, RecoveryResetResponse, RoleOption,
+    FundTemplateResult, FundsInfo, ListAccountsRequest, ListAuditLogRequest, ListRcdsRequest,
+    ListReceiptsRequest, LoginRequest, MenuEntry, NumberPatternInfo, PeriodInfo,
+    PostReceiptRequest, PreviewReceiptRequest, RcdBookletInfo, RcdDetailInfo, RcdFormInfo,
+    RcdIdRequest, RcdInfo, RcdPreviewInfo, RcdQuantityInfo, RcdReceiptInfo, RcdReportInfo,
+    RcdRequest, RcdTotalInfo, RcdsInfo, ReceiptBookletOption, ReceiptFormInfo, ReceiptInfo,
+    ReceiptLineInfo, ReceiptLineRequest, ReceiptOption, ReceiptPreviewInfo, ReceiptPreviewLine,
+    ReceiptRequest, ReceiptsInfo, RecoveryResetRequest, RecoveryResetResponse, RoleOption,
     SaveBarangayProfileRequest, SaveDisplayRequest, SaveNumberingRequest,
     SaveSecuritySettingsRequest, SaveSignatoriesRequest, Secret, SecuritySettingsInfo, SessionInfo,
     SetActiveRequest, SetFeatureEnabledRequest, SettingsInfo, SetupResponse, SignatoriesInfo,

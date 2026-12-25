@@ -715,7 +715,8 @@ pub struct BookletInfo {
     pub remaining: String,
     /// The date received, `YYYY-MM-DD`.
     pub received_on: String,
-    /// `true` once a receipt was recorded, so the booklet is fixed.
+    /// `true` once a receipt was recorded or a posted RCD lists it, so the
+    /// booklet is fixed.
     pub used: bool,
     /// `Unused`, `In use` or `Finished`.
     pub status: String,
@@ -970,7 +971,10 @@ pub struct ReceiptInfo {
     pub status: String,
     /// Why it was cancelled or replaced, or empty.
     pub reason: String,
-    /// `true` while it is in effect and can be cancelled or corrected.
+    /// The posted RCD that reports it, or empty.
+    pub rcd: String,
+    /// `true` while it is in effect and not in a posted RCD, so it can be
+    /// cancelled or corrected.
     pub can_change: bool,
     /// What was collected, as recorded.
     pub lines: Vec<ReceiptLineInfo>,
@@ -991,6 +995,216 @@ pub struct ReceiptsInfo {
     pub pages: u32,
     /// Entries in the filtered list.
     pub total: u32,
+}
+
+/// `preview_rcd` and `post_rcd`: the only choice in an RCD (M2-05).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct RcdRequest {
+    /// Report every unreported receipt up to this date, `YYYY-MM-DD`.
+    pub to: String,
+}
+
+/// `list_rcds`: a page (M2-05).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ListRcdsRequest {
+    /// The page, from 1.
+    pub page: u32,
+}
+
+/// `get_rcd`: which RCD (M2-05).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct RcdIdRequest {
+    /// The RCD's id.
+    pub id: i64,
+}
+
+/// `cancel_rcd`: cancel the newest posted RCD (M2-05).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct CancelRcdRequest {
+    /// The RCD's id.
+    pub id: i64,
+    /// Why.
+    pub reason: String,
+}
+
+/// What the next RCD would start from (M2-05).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct RcdFormInfo {
+    /// What is waiting, for example `12 unreported receipts, the oldest
+    /// from March 2, 2027.`
+    pub waiting: String,
+    /// `true` if there is a receipt to report.
+    pub ready: bool,
+    /// The earliest "up to" date, `YYYY-MM-DD`, or empty.
+    pub earliest: String,
+    /// The latest "up to" date, `YYYY-MM-DD`, or empty.
+    pub latest: String,
+}
+
+/// One RCD in the list, formatted by Rust (M2-05).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct RcdInfo {
+    /// The RCD's id.
+    pub id: i64,
+    /// The number.
+    pub number: String,
+    /// The first date, `YYYY-MM-DD`.
+    pub from: String,
+    /// The last date, `YYYY-MM-DD`.
+    pub to: String,
+    /// How many receipts it holds.
+    pub receipts: String,
+    /// What was collected.
+    pub total: String,
+    /// `Posted` or `Cancelled`.
+    pub status: String,
+    /// Why it was cancelled, or empty.
+    pub reason: String,
+    /// `true` for the newest posted RCD, the only one that can be
+    /// cancelled.
+    pub can_cancel: bool,
+}
+
+/// A page of RCDs (M2-05).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct RcdsInfo {
+    /// The RCDs, newest first.
+    pub rcds: Vec<RcdInfo>,
+    /// The page shown, from 1.
+    pub page: u32,
+    /// Pages in the list.
+    pub pages: u32,
+    /// RCDs in the list.
+    pub total: u32,
+}
+
+/// One receipt in an RCD, formatted by Rust.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct RcdReceiptInfo {
+    /// The receipt entry's id.
+    pub id: i64,
+    /// The date, `YYYY-MM-DD`.
+    pub date: String,
+    /// The number as printed.
+    pub number: String,
+    /// Who paid, or empty.
+    pub payor: String,
+    /// What was collected, or `Cancelled`.
+    pub nature: String,
+    /// How it was paid, or empty.
+    pub payment: String,
+    /// What it counts for.
+    pub amount: String,
+}
+
+/// A total of one fund or account in an RCD.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct RcdTotalInfo {
+    /// The code.
+    pub code: String,
+    /// The name or title.
+    pub name: String,
+    /// The amount.
+    pub amount: String,
+}
+
+/// A quantity of receipts and their numbers, both empty for none.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct RcdQuantityInfo {
+    /// How many.
+    pub quantity: String,
+    /// Which numbers, as printed.
+    pub numbers: String,
+}
+
+/// One booklet's accountability in an RCD.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct RcdBookletInfo {
+    /// The booklet's id.
+    pub id: i64,
+    /// On hand before the RCD.
+    pub beginning: RcdQuantityInfo,
+    /// Received in it.
+    pub received: RcdQuantityInfo,
+    /// Issued in it, cancelled receipts included.
+    pub issued: RcdQuantityInfo,
+    /// Left at the end.
+    pub ending: RcdQuantityInfo,
+}
+
+/// Everything an RCD shows, formatted by Rust (M2-05).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct RcdReportInfo {
+    /// The dates it covers, for example `March 2, 2027 to March 5, 2027`.
+    pub period: String,
+    /// The barangay's name.
+    pub barangay_name: String,
+    /// City or municipality.
+    pub municipality: String,
+    /// Province.
+    pub province: String,
+    /// The Treasurer who certifies it.
+    pub treasurer_name: String,
+    /// The receipts, by date and number.
+    pub receipts: Vec<RcdReceiptInfo>,
+    /// Collected in cash.
+    pub cash: String,
+    /// Collected by check.
+    pub check: String,
+    /// Everything collected.
+    pub total: String,
+    /// By fund.
+    pub funds: Vec<RcdTotalInfo>,
+    /// By income account.
+    pub accounts: Vec<RcdTotalInfo>,
+    /// Accountability for official receipts.
+    pub booklets: Vec<RcdBookletInfo>,
+}
+
+/// `preview_rcd`: what would be posted. Nothing is saved (M2-05).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct RcdPreviewInfo {
+    /// The RCD.
+    pub report: RcdReportInfo,
+    /// What to put right before it can be posted. Empty when it can.
+    pub blocked: Vec<String>,
+}
+
+/// `get_rcd` and `post_rcd`: one RCD exactly as posted (M2-05).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct RcdDetailInfo {
+    /// Its number and status.
+    pub rcd: RcdInfo,
+    /// What it reports.
+    pub report: RcdReportInfo,
 }
 
 /// `list_audit_log`: a range of Philippine dates and a page (M1-13).
@@ -1327,6 +1541,20 @@ mod typescript {
             ReceiptLineInfo::decl(&config),
             ReceiptInfo::decl(&config),
             ReceiptsInfo::decl(&config),
+            RcdRequest::decl(&config),
+            ListRcdsRequest::decl(&config),
+            RcdIdRequest::decl(&config),
+            CancelRcdRequest::decl(&config),
+            RcdFormInfo::decl(&config),
+            RcdInfo::decl(&config),
+            RcdsInfo::decl(&config),
+            RcdReceiptInfo::decl(&config),
+            RcdTotalInfo::decl(&config),
+            RcdQuantityInfo::decl(&config),
+            RcdBookletInfo::decl(&config),
+            RcdReportInfo::decl(&config),
+            RcdPreviewInfo::decl(&config),
+            RcdDetailInfo::decl(&config),
             ListAuditLogRequest::decl(&config),
             AuditFieldInfo::decl(&config),
             AuditEntryInfo::decl(&config),

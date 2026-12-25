@@ -331,7 +331,7 @@ fn booklet_info(booklet: &Booklet) -> BookletInfo {
         missing: booklet.describe(&booklet.numbers.missing),
         remaining: booklet.numbers.remaining.to_string(),
         received_on: booklet.received_on.clone(),
-        used: booklet.is_used,
+        used: booklet.is_used || booklet.is_reported,
         status: if booklet.numbers.remaining == 0 {
             "Finished"
         } else if booklet.is_used {
@@ -423,7 +423,8 @@ fn receipt_info(receipt: Receipt) -> ReceiptInfo {
         .to_string(),
         status: receipt.status.label().to_owned(),
         reason: receipt.reason.unwrap_or_default(),
-        can_change: posted,
+        can_change: posted && receipt.rcd.is_none(),
+        rcd: receipt.rcd.unwrap_or_default(),
         lines: receipt
             .lines
             .into_iter()

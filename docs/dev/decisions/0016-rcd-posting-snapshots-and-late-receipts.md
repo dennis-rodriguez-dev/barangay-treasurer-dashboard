@@ -4,7 +4,7 @@
 - **Date:** 2026-12-25 (RCD plan approved 2026-12-25, R1 to R3 as recommended)
 - **Tasks:** M2-05 (built); M2-06 (the printout) uses the stored copy
 - **Code:** `crates/core/src/rcd.rs`, `crates/storage/migrations/0004_rcd.sql`, `crates/storage/src/{rcds,receipts}.rs`, `crates/storage/src/commands/rcds.rs`, `src/lib/screens/collections/RcdTab.svelte`
-- **Tests:** unit tests in `rcd.rs`; `crates/storage/tests/rcds.rs`, `rcd_commands.rs`, `migrations.rs`; `tests/ui/rcd.spec.ts`
+- **Tests:** unit tests in `rcd.rs`; `crates/storage/tests/rcds.rs`, `collections_commands.rs`, `migrations.rs`; `tests/ui/rcd.spec.ts`
 
 ## Context
 

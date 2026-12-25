@@ -802,6 +802,7 @@ function receiptInfo(receipt: MockReceipt): ReceiptInfo {
     total: pesos(status === 'Posted' ? receipt.centavos : 0),
     status,
     reason: receipt.reason,
+    rcd: '',
     canChange: status === 'Posted',
     lines: (ok?.lines ?? []).map(({ account, fund, amount }) => ({ account, fund, amount })),
     form,
