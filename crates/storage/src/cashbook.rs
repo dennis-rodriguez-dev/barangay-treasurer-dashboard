@@ -11,14 +11,19 @@
 //!
 //! Receipts are not entries, because their RCD is. The ones not in an RCD
 //! yet are returned apart, so nothing is counted twice.
+//!
+//! A month after a closed one opens with the balance that closing kept, and
+//! a closed month shows the names it was closed with (M3-07, decision 0018).
 
 use chrono::{DateTime, NaiveDate, Utc};
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension};
 use treasurer_core::cashbook::{BookEntry, CashbookPage, Movement};
+use treasurer_core::deposits::BankAccountDetails;
 use treasurer_core::{Money, format_iso_date, parse_iso_date, ph_date_of};
 
 use crate::bank_accounts::get_bank_account;
 use crate::error::{StorageError, StorageResult};
+use crate::profile::{PrintedNames, printed_names};
 
 /// Which cashbook.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,6 +53,13 @@ pub struct Cashbook {
     /// Posted receipts dated up to the end of the month that no RCD reports
     /// yet. Always none for a bank account.
     pub unreported: Unreported,
+    /// The names it prints: those kept by the closing, or today's while the
+    /// month is open.
+    pub names: PrintedNames,
+    /// The bank account as printed. `None` for cash in treasury.
+    pub account: Option<BankAccountDetails>,
+    /// When the month was closed, in UTC, or `None` while it is open.
+    pub closed_at: Option<String>,
 }
 
 /// The months that have a cashbook, newest first, as the accounting
@@ -115,13 +127,31 @@ pub fn get_cashbook(
         |row| row.get(0),
     )?;
     let first_day = format_iso_date(month);
-    let (entries, account, start) = match book {
-        Book::Treasury => (TREASURY, None, on_hand_at_start(connection)?),
-        Book::Bank(id) => (BANK, Some(id), get_bank_account(connection, id)?.opening),
+    let (entries, account, start, mut printed_account) = match book {
+        Book::Treasury => (TREASURY, None, on_hand_at_start(connection)?, None),
+        Book::Bank(id) => {
+            let account = get_bank_account(connection, id)?;
+            (BANK, Some(id), account.opening, Some(account.details))
+        }
+    };
+    // The newest closing before this month holds everything up to its end.
+    let kept: Option<(String, i64)> = connection
+        .query_row(
+            "SELECT p.end_date, coalesce((SELECT balance_centavos FROM month_closing_balances b \
+                 WHERE b.closing_id = c.id AND b.bank_account_id IS ?1), 0) \
+             FROM month_closings c JOIN accounting_periods p ON p.id = c.period_id \
+             WHERE c.reopened_at IS NULL AND p.end_date < ?2 ORDER BY p.end_date DESC LIMIT 1",
+            (account, &first_day),
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()?;
+    let (after, start) = match kept {
+        Some((end, balance)) => (end, Money::from_centavos(balance)),
+        None => (String::new(), start),
     };
     let before: i64 = connection.query_row(
-        &format!("SELECT coalesce(sum(amount), 0) FROM ({entries}) WHERE date < ?2"),
-        (account, &first_day),
+        &format!("SELECT coalesce(sum(amount), 0) FROM ({entries}) WHERE date < ?2 AND date > ?3"),
+        (account, &first_day, &after),
         |row| row.get(0),
     )?;
     let opening = start.checked_add(Money::from_centavos(before))?;
@@ -145,8 +175,21 @@ pub fn get_cashbook(
             })
         })?
         .collect::<Result<_, _>>()?;
+    let mut names = printed_names(connection)?.0;
+    let closing = closing_of(connection, period_id, account)?;
+    let closed_at = closing.map(|closing| {
+        names = closing.names;
+        // An account added after the closing has none.
+        if closing.account.is_some() {
+            printed_account = closing.account;
+        }
+        closing.closed_at
+    });
     Ok(Cashbook {
         month,
+        names,
+        account: printed_account,
+        closed_at,
         page: CashbookPage::new(opening, entries)?,
         unreported: match book {
             Book::Treasury => unreported(connection, &last_day)?,
@@ -156,6 +199,51 @@ pub fn get_cashbook(
             },
         },
     })
+}
+
+/// What the closing in effect keeps for the printout.
+struct Closing {
+    names: PrintedNames,
+    account: Option<BankAccountDetails>,
+    closed_at: String,
+}
+
+fn closing_of(
+    connection: &Connection,
+    period_id: i64,
+    account: Option<i64>,
+) -> StorageResult<Option<Closing>> {
+    Ok(connection
+        .query_row(
+            "SELECT c.barangay_name, c.municipality, c.province, c.treasurer_name, c.closed_at, \
+             b.bank_name, b.branch, b.account_name, b.account_number \
+             FROM month_closings c LEFT JOIN month_closing_balances b \
+                 ON b.closing_id = c.id AND b.bank_account_id = ?2 \
+             WHERE c.period_id = ?1 AND c.reopened_at IS NULL",
+            (period_id, account),
+            |row| {
+                let bank_name: Option<String> = row.get(5)?;
+                Ok(Closing {
+                    names: PrintedNames {
+                        barangay_name: row.get(0)?,
+                        municipality: row.get(1)?,
+                        province: row.get(2)?,
+                        treasurer_name: row.get(3)?,
+                    },
+                    closed_at: row.get(4)?,
+                    account: match bank_name {
+                        Some(bank_name) => Some(BankAccountDetails {
+                            bank_name,
+                            branch: row.get(6)?,
+                            account_name: row.get(7)?,
+                            account_number: row.get(8)?,
+                        }),
+                        None => None,
+                    },
+                })
+            },
+        )
+        .optional()?)
 }
 
 /// The undeposited money on hand on the first day of the start month.

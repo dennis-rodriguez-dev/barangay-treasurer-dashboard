@@ -1,4 +1,5 @@
-//! The bank credit and cashbook commands (M3-05 and M3-06, decision 0017)
+//! The bank credit, cashbook and month closing commands (M3-05 to M3-07,
+//! decisions 0017 and 0018)
 //! through the command guard, exactly as the Tauri shell calls them:
 //! session, then feature, then permission, then the service. Synthetic
 //! data, temporary folders and an in-memory key.
@@ -14,9 +15,10 @@ use treasurer_storage::commands::{
     self, BankCreditIdRequest, BankCreditRequest, CancelBankCreditRequest, CancelDepositRequest,
     CancelRcdRequest, CashbookRequest, CommandContext, CommandError, CommandErrorKind,
     CreateBankAccountRequest, CreateBookletRequest, CreateFiscalYearRequest, DepositRequest,
-    ListBankCreditsRequest, LoginRequest, OpeningAccountInfo, OpeningBalancesRequest,
-    OpeningLineInfo, PostReceiptRequest, RcdRequest, ReceiptLineRequest, ReceiptRequest,
-    SaveBarangayProfileRequest, SaveSignatoriesRequest, Secret, table,
+    ListBankCreditsRequest, LoginRequest, MonthIdRequest, OpeningAccountInfo,
+    OpeningBalancesRequest, OpeningLineInfo, PostReceiptRequest, RcdRequest, ReceiptLineRequest,
+    ReceiptRequest, ReopenMonthRequest, SaveBarangayProfileRequest, SaveSignatoriesRequest, Secret,
+    table,
 };
 use treasurer_storage::users::{create_first_administrator, create_user};
 use treasurer_storage::{
@@ -317,13 +319,54 @@ fn every_command(s: &mut Setup, now: Moment) -> Vec<(&'static str, Option<Comman
     ]
 }
 
+fn reopening(id: i64) -> ReopenMonthRequest {
+    ReopenMonthRequest {
+        id,
+        reason: "Wrong slip number".into(),
+    }
+}
+
+/// Calls the four month closing commands and returns each one's error kind,
+/// or `None` where it succeeded.
+fn month_commands(
+    s: &mut Setup,
+    now: Moment,
+    id: i64,
+) -> Vec<(&'static str, Option<CommandErrorKind>)> {
+    let c = &mut s.context;
+    let request = || MonthIdRequest { id };
+    vec![
+        ("list_months", commands::list_months(c, now).err()),
+        (
+            "preview_close_month",
+            commands::preview_close_month(c, request(), now).err(),
+        ),
+        (
+            "close_month",
+            commands::close_month(c, request(), now).err(),
+        ),
+        (
+            "reopen_month",
+            commands::reopen_month(c, reopening(id), now).err(),
+        ),
+    ]
+    .into_iter()
+    .map(|(name, error)| (name, error.map(|error| error.kind)))
+    .collect()
+}
+
+/// More than a month after `now`, so this month has ended.
+fn after_the_month(now: Moment) -> Moment {
+    now.later(std::time::Duration::from_secs(32 * 24 * 60 * 60))
+}
+
 fn stored(s: &mut Setup) -> i64 {
     count(s, "SELECT count(*) FROM bank_credits")
 }
 
 #[test]
 fn every_command_is_in_the_table_with_its_feature_and_permission() {
-    use Permission::{DepositsPost, ReportsView, TransactionsCancel};
+    use Permission::{DepositsPost, PeriodsClose, PeriodsReopen, ReportsView, TransactionsCancel};
     for (spec, permission, activity) in [
         (&table::GET_BANK_CREDIT_FORM, DepositsPost, false),
         (&table::LIST_BANK_CREDITS, DepositsPost, false),
@@ -333,6 +376,10 @@ fn every_command_is_in_the_table_with_its_feature_and_permission() {
         (&table::CANCEL_BANK_CREDIT, TransactionsCancel, true),
         (&table::GET_CASHBOOK_FORM, ReportsView, false),
         (&table::GET_CASHBOOK, ReportsView, false),
+        (&table::LIST_MONTHS, ReportsView, false),
+        (&table::PREVIEW_CLOSE_MONTH, PeriodsClose, false),
+        (&table::CLOSE_MONTH, PeriodsClose, true),
+        (&table::REOPEN_MONTH, PeriodsReopen, true),
     ] {
         assert!(table::COMMANDS.contains(spec), "{}", spec.name);
         assert_eq!(
@@ -582,6 +629,143 @@ fn an_unreported_receipt_is_noted_above_the_book() {
     assert_eq!((book.lines.len(), book.closing.as_str()), (0, "₱1,000.00"));
 }
 
+#[test]
+fn the_treasurer_closes_and_the_administrator_reopens_with_the_ui_bypassed() {
+    use CommandErrorKind::{FeatureUnavailable, NotSignedIn, PermissionDenied};
+    for (name, entitlements) in configurations() {
+        let mut s = setup(entitlements);
+        let now = Moment::now();
+        prepare(&mut s, now);
+        start_books(&mut s, now);
+        let id = this_month(&mut s, now);
+        let now = after_the_month(now);
+        let refused = |outcomes: Vec<(&'static str, Option<CommandErrorKind>)>,
+                       kind: CommandErrorKind,
+                       allowed: &[&str]| {
+            for (command, outcome) in outcomes {
+                if !allowed.contains(&command) {
+                    assert_eq!(outcome, Some(kind), "{name} {command}");
+                }
+            }
+        };
+        refused(month_commands(&mut s, now, id), NotSignedIn, &[]);
+        login(&mut s, "viewer", now);
+        refused(
+            month_commands(&mut s, now, id),
+            PermissionDenied,
+            &["list_months"],
+        );
+        commands::logout(&mut s.context, now).unwrap();
+
+        login(&mut s, "treasurer", now);
+        let months = commands::list_months(&mut s.context, now).unwrap().months;
+        let month = months.last().unwrap();
+        assert!(month.id == id && month.can_close && !month.can_reopen);
+        let outcomes = month_commands(&mut s, now, id);
+        assert!(outcomes[..3].iter().all(|(_, outcome)| outcome.is_none()));
+        assert_eq!(outcomes[3].1, Some(PermissionDenied));
+        commands::logout(&mut s.context, now).unwrap();
+
+        login(&mut s, "admin", now);
+        let months = commands::list_months(&mut s.context, now).unwrap().months;
+        let month = months.last().unwrap();
+        assert!(!month.can_close && month.can_reopen);
+        assert_eq!(month.status, "Closed");
+        assert!(
+            month.note.ends_with("by Synthetic Person"),
+            "{}",
+            month.note
+        );
+        let blank = ReopenMonthRequest {
+            id,
+            reason: " ".into(),
+        };
+        commands::reopen_month(&mut s.context, blank, now).unwrap_err();
+        let outcomes = month_commands(&mut s, now, id);
+        assert_eq!(outcomes[0].1, None);
+        assert_eq!(outcomes[1].1, Some(PermissionDenied));
+        assert_eq!(outcomes[2].1, Some(PermissionDenied));
+        assert_eq!(outcomes[3].1, None);
+        let months = commands::list_months(&mut s.context, now).unwrap().months;
+        let note = &months.last().unwrap().note;
+        assert!(note.ends_with("by Ana Admin: Wrong slip number"), "{note}");
+        assert!(
+            db(&mut s)
+                .verify_audit_chain()
+                .unwrap()
+                .status()
+                .is_intact()
+        );
+    }
+    let mut s = setup(Entitlements::platform_only());
+    let now = Moment::now();
+    login(&mut s, "treasurer", now);
+    for (command, outcome) in month_commands(&mut s, now, 1) {
+        assert_eq!(outcome, Some(FeatureUnavailable), "{command}");
+    }
+}
+
+#[test]
+fn the_treasurer_goes_from_an_rcd_to_a_closed_month() {
+    let mut s = setup(Entitlements::for_edition(Edition::Standard));
+    let start = Moment::now();
+    prepare(&mut s, start);
+    start_books(&mut s, start);
+    let id = this_month(&mut s, start);
+    login(&mut s, "treasurer", start);
+    let c = &mut s.context;
+    let preview = commands::preview_close_month(c, MonthIdRequest { id }, start).unwrap();
+    assert!(preview.blocked[0].starts_with("The month has not ended yet"));
+    let error = commands::close_month(c, MonthIdRequest { id }, start).unwrap_err();
+    assert_eq!(error.kind, CommandErrorKind::Failed);
+    commands::logout(c, start).unwrap();
+
+    let now = after_the_month(start);
+    login(&mut s, "treasurer", now);
+    let c = &mut s.context;
+    let preview = commands::preview_close_month(c, MonthIdRequest { id }, now).unwrap();
+    assert!(preview.blocked.is_empty() && preview.warnings.is_empty());
+    let balances: Vec<_> = preview
+        .balances
+        .iter()
+        .map(|b| (b.label.as_str(), b.amount.as_str()))
+        .collect();
+    assert_eq!(
+        balances,
+        [
+            ("Cash in treasury", "₱0.00"),
+            ("Synthetic Bank 00-1234-5", "₱52,234.50")
+        ]
+    );
+    assert_eq!(preview.treasurer_name, "Tess Treasurer");
+    let read = |c: &mut CommandContext| {
+        let request = CashbookRequest {
+            month_id: id,
+            bank_account_id: Some(1),
+        };
+        commands::get_cashbook(c, request, now).unwrap()
+    };
+    assert_eq!(read(c).closed_on, "");
+    commands::close_month(c, MonthIdRequest { id }, now).unwrap();
+    let book = read(c);
+    assert_eq!(book.closed_on, book.printed_on);
+    assert_eq!(
+        [
+            &book.barangay_name,
+            &book.treasurer_name,
+            &book.bank,
+            &book.account_number
+        ],
+        [
+            "Barangay Synthetic",
+            "Tess Treasurer",
+            "Synthetic Bank",
+            "00-1234-5"
+        ]
+    );
+}
+
+/// Test data set-up only: an Encoder or Viewer account can no longer be
 /// created (decision 0011), so one is made as a Treasurer and given the old
 /// role directly, like an account made before that decision.
 fn give_legacy_role(db: &Database, user_id: i64, role: Role) {

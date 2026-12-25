@@ -47,6 +47,7 @@ pub mod integrity;
 mod json;
 pub mod key;
 pub mod migrations;
+pub mod month_closing;
 pub mod opening_balances;
 pub mod profile;
 pub mod rcds;

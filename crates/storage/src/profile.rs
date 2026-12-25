@@ -53,6 +53,46 @@ pub fn get_profile(connection: &Connection) -> StorageResult<Option<BarangayProf
         .optional()?)
 }
 
+/// The names a report shows and is certified with.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PrintedNames {
+    /// The barangay's name.
+    pub barangay_name: String,
+    /// City or municipality.
+    pub municipality: String,
+    /// Province.
+    pub province: String,
+    /// The Treasurer who certifies it.
+    pub treasurer_name: String,
+}
+
+/// The names in the profile now, and what is missing for a report to keep
+/// them.
+pub(crate) fn printed_names(
+    connection: &Connection,
+) -> StorageResult<(PrintedNames, Option<String>)> {
+    let names = get_profile(connection)?
+        .map(|profile| PrintedNames {
+            barangay_name: profile.details.barangay_name,
+            municipality: profile.details.municipality,
+            province: profile.details.province,
+            treasurer_name: profile.signatories.treasurer_name,
+        })
+        .unwrap_or_default();
+    let missing = if names.barangay_name.trim().is_empty() {
+        Some(
+            "The barangay profile is not set up. Ask the Administrator to fill it in under Settings",
+        )
+    } else if names.treasurer_name.trim().is_empty() {
+        Some(
+            "The Treasurer's name is blank. Ask the Administrator to add it under Settings, Signatories",
+        )
+    } else {
+        None
+    };
+    Ok((names, missing.map(str::to_owned)))
+}
+
 /// Saves the barangay's name and location. Creates the profile if it does
 /// not exist yet (audited as `barangay_profile.create`), otherwise updates
 /// the changed fields (`barangay_profile.update`). Returns `true` if

@@ -217,7 +217,8 @@ fn schema_version_records_each_migration() {
             (3, "official_receipts"),
             (4, "rcd"),
             (5, "deposits"),
-            (6, "bank_credits")
+            (6, "bank_credits"),
+            (7, "month_closing")
         ]
     );
     for ((_, _, checksum, applied_at, app_version), migration) in rows.iter().zip(MIGRATIONS) {
@@ -459,6 +460,72 @@ fn a_version_5_database_gets_the_bank_credit_tables_and_keeps_every_record() {
         assert!(after.contains(row), "changed by the upgrade: {row}");
     }
     for table in ["bank_credits", "bank_credit_lines"] {
+        assert_eq!(count(&db, &format!("SELECT count(*) FROM {table}")), 0);
+    }
+}
+
+#[test]
+fn a_version_6_database_gets_the_month_closing_tables_and_keeps_every_record() {
+    // The state M3 part 2 left: version 6, with a posted deposit and bank
+    // credit.
+    let s = setup();
+    let mut db = open(&s);
+    Migrator::new(&MIGRATIONS[..6], "test")
+        .unwrap()
+        .run(&mut db, &s.copies)
+        .unwrap();
+    insert_audit(&db, 1);
+    db.connection()
+        .execute_batch(
+            "INSERT INTO users (id, username, full_name, role_id, password_hash, created_at, \
+             updated_at) VALUES (1, 'u', 'Synthetic', 1, 'x', 'x', 'x'); \
+             INSERT INTO fiscal_years (id, year, start_date, end_date, created_at) \
+             VALUES (1, 2027, '2027-01-01', '2027-12-31', 'x'); \
+             INSERT INTO accounting_periods (id, fiscal_year_id, month, start_date, end_date, \
+             status) VALUES (1, 1, 1, '2027-01-01', '2027-01-31', 'open'); \
+             INSERT INTO bank_accounts (id, bank_name, branch, account_name, account_number, \
+             opening_centavos, created_by_user_id, created_at, updated_at) \
+             VALUES (1, 'Synthetic Bank', '', 'Synthetic', '00-1', 700, 1, 'x', 'x'); \
+             INSERT INTO opening_balances VALUES (1, '2027-01-01', 1, 'x', 'x'); \
+             INSERT INTO opening_cash_items (id, description, form, amount_centavos, start_date, \
+             created_by_user_id, created_at) VALUES (1, 'Old', 'cash', 500, '2027-01-01', 1, 'x'); \
+             INSERT INTO deposits (id, deposit_date, period_id, bank_account_id, reference, \
+             item_count, total_centavos, status, created_by_user_id, created_at) \
+             VALUES (1, '2027-01-05', 1, 1, 'DS-1', 1, 500, 'posted', 1, 'x'); \
+             INSERT INTO deposit_items (deposit_id, opening_cash_item_id, form, amount_centavos) \
+             VALUES (1, 1, 'cash', 500); \
+             INSERT INTO accounts (id, code, title, account_class, normal_balance, created_at, \
+             updated_at) VALUES (900, '4-9', 'Income', 'income', 'credit', 'x', 'x'); \
+             INSERT INTO funds (id, code, name, created_at, updated_at) \
+             VALUES (900, 'F9', 'Fund', 'x', 'x'); \
+             INSERT INTO bank_credits (id, credit_date, period_id, bank_account_id, reference, \
+             source, total_centavos, status, created_by_user_id, created_at) \
+             VALUES (1, '2027-01-06', 1, 1, 'CM-1', 'Synthetic', 900, 'posted', 1, 'x'); \
+             INSERT INTO bank_credit_lines (credit_id, line_number, account_id, fund_id, \
+             amount_centavos) VALUES (1, 1, 900, 900, 900);",
+        )
+        .unwrap();
+    let records = |db: &Database| -> Vec<String> {
+        dump(db.connection())
+            .into_iter()
+            .filter(|row| !row.contains("schema_version"))
+            .collect()
+    };
+    let before = records(&db);
+    assert!(
+        before
+            .iter()
+            .any(|row| row.starts_with("  bank_credit_lines: "))
+    );
+
+    let report = Migrator::shipped().run(&mut db, &s.copies).unwrap();
+    assert_eq!((report.from_version, report.to_version), (6, SHIPPED));
+    assert!(report.safety_copy.is_some());
+    let after = records(&db);
+    for row in &before {
+        assert!(after.contains(row), "changed by the upgrade: {row}");
+    }
+    for table in ["month_closings", "month_closing_balances"] {
         assert_eq!(count(&db, &format!("SELECT count(*) FROM {table}")), 0);
     }
 }

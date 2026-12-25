@@ -826,6 +826,50 @@ pub const GET_CASHBOOK: CommandSpec = CommandSpec {
     allowed_before_password_change: false,
 };
 
+/// The months, and which are closed.
+pub const LIST_MONTHS: CommandSpec = CommandSpec {
+    name: "list_months",
+    access: Access::Permitted {
+        feature: Feature::CashbookComputation,
+        permission: Permission::ReportsView,
+    },
+    counts_as_activity: false,
+    allowed_before_password_change: false,
+};
+
+/// What closing a month would save. Saves nothing.
+pub const PREVIEW_CLOSE_MONTH: CommandSpec = CommandSpec {
+    name: "preview_close_month",
+    access: Access::Permitted {
+        feature: Feature::CashbookComputation,
+        permission: Permission::PeriodsClose,
+    },
+    counts_as_activity: false,
+    allowed_before_password_change: false,
+};
+
+/// Closes the next month (Treasurer).
+pub const CLOSE_MONTH: CommandSpec = CommandSpec {
+    name: "close_month",
+    access: Access::Permitted {
+        feature: Feature::CashbookComputation,
+        permission: Permission::PeriodsClose,
+    },
+    counts_as_activity: true,
+    allowed_before_password_change: false,
+};
+
+/// Reopens the newest closed month, with a reason (Administrator).
+pub const REOPEN_MONTH: CommandSpec = CommandSpec {
+    name: "reopen_month",
+    access: Access::Permitted {
+        feature: Feature::CashbookComputation,
+        permission: Permission::PeriodsReopen,
+    },
+    counts_as_activity: true,
+    allowed_before_password_change: false,
+};
+
 /// Every command, in the order the shell registers them.
 pub const COMMANDS: &[CommandSpec] = &[
     GET_DATABASE_STATUS,
@@ -895,6 +939,10 @@ pub const COMMANDS: &[CommandSpec] = &[
     CANCEL_BANK_CREDIT,
     GET_CASHBOOK_FORM,
     GET_CASHBOOK,
+    LIST_MONTHS,
+    PREVIEW_CLOSE_MONTH,
+    CLOSE_MONTH,
+    REOPEN_MONTH,
     LIST_USERS,
     CREATE_USER,
     CHANGE_USER_ROLE,

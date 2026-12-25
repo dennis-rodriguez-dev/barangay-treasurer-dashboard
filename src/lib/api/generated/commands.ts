@@ -1961,7 +1961,113 @@ closing: string,
  * The receipts that are not in an RCD yet, so not in this book, or
  * empty.
  */
-unreported: string, };
+unreported: string, 
+/**
+ * For the printout: the barangay's name.
+ */
+barangayName: string, 
+/**
+ * City or municipality.
+ */
+municipality: string, 
+/**
+ * Province.
+ */
+province: string, 
+/**
+ * The Treasurer who certifies it.
+ */
+treasurerName: string, 
+/**
+ * The bank and branch, or empty for cash in treasury.
+ */
+bank: string, 
+/**
+ * The name the bank account is under, or empty.
+ */
+accountName: string, 
+/**
+ * The bank account's number, or empty.
+ */
+accountNumber: string, 
+/**
+ * The date the month was closed, in words, or empty while it is open.
+ */
+closedOn: string, 
+/**
+ * Today, in words.
+ */
+printedOn: string, };
+
+export type MonthInfo = { 
+/**
+ * The accounting period's id.
+ */
+id: number, 
+/**
+ * The month in words.
+ */
+label: string, 
+/**
+ * `Open` or `Closed`.
+ */
+status: string, 
+/**
+ * Who closed or reopened it last, when and why, or empty.
+ */
+note: string, 
+/**
+ * `true` if this user can close it next.
+ */
+canClose: boolean, 
+/**
+ * `true` if this user can reopen it.
+ */
+canReopen: boolean, };
+
+export type MonthsInfo = { 
+/**
+ * The months, newest first. Empty before the opening balances.
+ */
+months: Array<MonthInfo>, };
+
+export type MonthIdRequest = { 
+/**
+ * The accounting period's id.
+ */
+id: number, };
+
+export type ClosePreviewInfo = { 
+/**
+ * The month in words.
+ */
+month: string, 
+/**
+ * What must be put right first. Empty when it can be closed.
+ */
+blocked: Array<string>, 
+/**
+ * What to check. It does not stop the closing.
+ */
+warnings: Array<string>, 
+/**
+ * The closing balance of each cashbook.
+ */
+balances: Array<LabelledAmount>, 
+/**
+ * The Treasurer's name its printout will show.
+ */
+treasurerName: string, };
+
+export type ReopenMonthRequest = { 
+/**
+ * The accounting period's id.
+ */
+id: number, 
+/**
+ * Why.
+ */
+reason: string, };
 
 export type ListAuditLogRequest = { 
 /**

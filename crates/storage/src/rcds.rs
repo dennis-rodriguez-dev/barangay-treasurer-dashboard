@@ -29,7 +29,7 @@ use crate::booklets::list_booklets;
 use crate::database::Database;
 use crate::error::{StorageError, StorageResult};
 use crate::json::{JsonObject, array};
-use crate::profile::get_profile;
+use crate::profile::printed_names;
 use crate::receipts::{Receipt, ReceiptStatus, unreported_receipts};
 use crate::settings::setting_value;
 use crate::users::{Actor, utc_text};
@@ -137,8 +137,8 @@ pub struct RcdSummary {
     pub reason: Option<String>,
     /// `true` while a posted deposit covers its cash or checks (M3-04).
     pub is_deposited: bool,
-    /// `true` for the newest posted RCD if it is not deposited, the only
-    /// one that can be cancelled.
+    /// `true` for the newest posted RCD if it is not deposited and its month
+    /// is open, the only one that can be cancelled.
     pub can_cancel: bool,
 }
 
@@ -309,11 +309,11 @@ pub fn cancel_rcd(
         if rcd.is_deposited {
             return refuse("it was deposited. Cancel its deposit first");
         }
-        if !rcd.can_cancel {
-            return refuse("only the newest posted RCD can be cancelled");
-        }
         if !period_of(c, &rcd.to)?.is_some_and(|period| period.is_open) {
             return refuse("its month is closed");
+        }
+        if !rcd.can_cancel {
+            return refuse("only the newest posted RCD can be cancelled");
         }
         c.execute(
             "UPDATE rcds SET status = 'cancelled', status_reason = ?1, status_at = ?2, \
@@ -390,22 +390,8 @@ fn build(connection: &Connection, to: &str, now: DateTime<Utc>) -> StorageResult
         }
     }
 
-    let profile = get_profile(connection)?;
-    let (details, signatories) = match profile {
-        Some(profile) => (profile.details, profile.signatories),
-        None => Default::default(),
-    };
-    if details.barangay_name.trim().is_empty() {
-        blocked.push(
-            "The barangay profile is not set up. Ask the Administrator to fill it in under Settings"
-                .to_owned(),
-        );
-    } else if signatories.treasurer_name.trim().is_empty() {
-        blocked.push(
-            "The Treasurer's name is blank. Ask the Administrator to add it under Settings, Signatories"
-                .to_owned(),
-        );
-    }
+    let (names, missing_name) = printed_names(connection)?;
+    blocked.extend(missing_name);
     let period = period_of(connection, &to_text)?;
     if !period.as_ref().is_some_and(|period| period.is_open) {
         blocked.push("The month is closed".to_owned());
@@ -419,10 +405,10 @@ fn build(connection: &Connection, to: &str, now: DateTime<Utc>) -> StorageResult
             report: RcdReport {
                 from: format_iso_date(start.oldest),
                 to: to_text,
-                barangay_name: details.barangay_name,
-                municipality: details.municipality,
-                province: details.province,
-                treasurer_name: signatories.treasurer_name,
+                barangay_name: names.barangay_name,
+                municipality: names.municipality,
+                province: names.province,
+                treasurer_name: names.treasurer_name,
                 receipts,
                 totals: RcdTotals::of(&collections)?,
                 booklets,
@@ -648,7 +634,9 @@ fn insert_parts(connection: &Connection, id: i64, report: &RcdReport) -> Storage
 
 const SUMMARY: &str = "SELECT id, number, from_date, to_date, receipt_count, total_centavos, \
      status = 'cancelled', status_reason, \
-     id = (SELECT max(id) FROM rcds WHERE status = 'posted'), \
+     id = (SELECT max(id) FROM rcds WHERE status = 'posted') \
+         AND EXISTS (SELECT 1 FROM accounting_periods p WHERE p.id = rcds.period_id \
+             AND p.status = 'open'), \
      EXISTS (SELECT 1 FROM deposit_items i JOIN deposits d ON d.id = i.deposit_id \
          WHERE i.rcd_id = rcds.id AND d.status = 'posted') FROM rcds";
 

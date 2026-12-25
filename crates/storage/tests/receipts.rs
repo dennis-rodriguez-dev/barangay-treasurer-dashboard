@@ -413,12 +413,12 @@ fn the_date_must_fit_the_booklet_the_sequence_and_an_open_month() {
     // The same day as a neighbour is fine.
     s.post(&s.cash("53", "2027-03-10", "50")).unwrap();
 
-    // Closing months comes in M3; the rule is already checked.
+    // Test set-up only: closing itself is tested in month_closing.rs.
     s.db.connection()
-        .execute(
-            "UPDATE accounting_periods SET status = 'closed', closed_at = '2027-03-31T00:00:00Z' \
+        .execute_batch(
+            "DROP TRIGGER accounting_periods_closed_by_closing; \
+             UPDATE accounting_periods SET status = 'closed', closed_at = '2027-03-31T00:00:00Z' \
              WHERE month = 3",
-            [],
         )
         .unwrap();
     refused(&mut s, "56", "2027-03-12", "its month is closed");

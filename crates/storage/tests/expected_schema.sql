@@ -164,6 +164,36 @@ CREATE TABLE license (
     installed_at  TEXT NOT NULL
 ) STRICT;
 
+CREATE TABLE month_closing_balances (
+    id                INTEGER PRIMARY KEY,
+    closing_id        INTEGER NOT NULL REFERENCES month_closings (id),
+    -- NULL for cash in treasury.
+    bank_account_id   INTEGER REFERENCES bank_accounts (id),
+    -- The bank account as printed; empty for cash in treasury.
+    bank_name         TEXT NOT NULL,
+    branch            TEXT NOT NULL,
+    account_name      TEXT NOT NULL,
+    account_number    TEXT NOT NULL,
+    balance_centavos  INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE month_closings (
+    id                   INTEGER PRIMARY KEY,
+    period_id            INTEGER NOT NULL REFERENCES accounting_periods (id),
+    -- The names on the printed cashbook.
+    barangay_name        TEXT NOT NULL CHECK (length(trim(barangay_name)) > 0),
+    municipality         TEXT NOT NULL,
+    province             TEXT NOT NULL,
+    treasurer_name       TEXT NOT NULL CHECK (length(trim(treasurer_name)) > 0),
+    closed_by_user_id    INTEGER NOT NULL REFERENCES users (id),
+    closed_at            TEXT NOT NULL,
+    reopened_by_user_id  INTEGER REFERENCES users (id),
+    reopened_at          TEXT,
+    reopen_reason        TEXT CHECK (length(trim(reopen_reason)) > 0),
+    CHECK ((reopened_at IS NULL) = (reopened_by_user_id IS NULL)),
+    CHECK ((reopened_at IS NULL) = (reopen_reason IS NULL))
+) STRICT;
+
 CREATE TABLE official_receipt_lines (
     id               INTEGER PRIMARY KEY,
     receipt_id       INTEGER NOT NULL REFERENCES official_receipts (id),
@@ -388,6 +418,12 @@ CREATE INDEX deposits_bank_account ON deposits (bank_account_id);
 
 CREATE INDEX deposits_date ON deposits (deposit_date);
 
+CREATE UNIQUE INDEX month_closing_balances_once
+    ON month_closing_balances (closing_id, coalesce(bank_account_id, 0));
+
+CREATE UNIQUE INDEX month_closings_in_effect ON month_closings (period_id)
+    WHERE reopened_at IS NULL;
+
 CREATE INDEX official_receipt_lines_account ON official_receipt_lines (account_id);
 
 CREATE INDEX official_receipt_lines_fund ON official_receipt_lines (fund_id);
@@ -404,6 +440,29 @@ CREATE INDEX rcd_booklets_booklet ON rcd_booklets (booklet_id);
 CREATE INDEX rcd_receipts_receipt ON rcd_receipts (receipt_id);
 
 CREATE INDEX sessions_user ON sessions (user_id);
+
+CREATE TRIGGER accounting_periods_closed_by_closing
+BEFORE UPDATE ON accounting_periods
+WHEN NEW.id IS NOT OLD.id
+    OR NEW.fiscal_year_id IS NOT OLD.fiscal_year_id
+    OR NEW.month IS NOT OLD.month
+    OR NEW.start_date IS NOT OLD.start_date
+    OR NEW.end_date IS NOT OLD.end_date
+    OR (NEW.status = 'closed') IS NOT EXISTS (
+        SELECT 1 FROM month_closings c
+        WHERE c.period_id = OLD.id AND c.reopened_at IS NULL
+            AND (SELECT count(*) FROM month_closing_balances WHERE closing_id = c.id)
+                = 1 + (SELECT count(*) FROM bank_accounts)
+    )
+BEGIN
+    SELECT RAISE(ABORT, 'a month is closed and reopened only with its closing record');
+END;
+
+CREATE TRIGGER accounting_periods_no_delete
+BEFORE DELETE ON accounting_periods
+BEGIN
+    SELECT RAISE(ABORT, 'accounting periods cannot be deleted');
+END;
 
 CREATE TRIGGER audit_log_no_delete
 BEFORE DELETE ON audit_log
@@ -431,6 +490,26 @@ CREATE TRIGGER bank_accounts_no_delete
 BEFORE DELETE ON bank_accounts
 BEGIN
     SELECT RAISE(ABORT, 'bank accounts cannot be deleted');
+END;
+
+CREATE TRIGGER bank_accounts_opening_closed_insert
+BEFORE INSERT ON bank_accounts
+WHEN NEW.opening_centavos <> 0 AND EXISTS (
+    SELECT 1 FROM accounting_periods
+    WHERE status = 'closed' AND ((SELECT start_date FROM opening_balances) BETWEEN start_date AND end_date)
+)
+BEGIN
+    SELECT RAISE(ABORT, 'the start month is closed');
+END;
+
+CREATE TRIGGER bank_accounts_opening_closed_update
+BEFORE UPDATE ON bank_accounts
+WHEN NEW.opening_centavos IS NOT OLD.opening_centavos AND EXISTS (
+    SELECT 1 FROM accounting_periods
+    WHERE status = 'closed' AND ((SELECT start_date FROM opening_balances) BETWEEN start_date AND end_date)
+)
+BEGIN
+    SELECT RAISE(ABORT, 'the start month is closed');
 END;
 
 CREATE TRIGGER bank_accounts_opening_locked_insert
@@ -486,6 +565,26 @@ WHEN NEW.amount_centavos > (
 )
 BEGIN
     SELECT RAISE(ABORT, 'the lines add up to more than the bank credit');
+END;
+
+CREATE TRIGGER bank_credits_closed_insert
+BEFORE INSERT ON bank_credits
+WHEN EXISTS (
+    SELECT 1 FROM accounting_periods
+    WHERE status = 'closed' AND (NEW.credit_date BETWEEN start_date AND end_date OR id = NEW.period_id)
+)
+BEGIN
+    SELECT RAISE(ABORT, 'the month is closed');
+END;
+
+CREATE TRIGGER bank_credits_closed_update
+BEFORE UPDATE ON bank_credits
+WHEN EXISTS (
+    SELECT 1 FROM accounting_periods
+    WHERE status = 'closed' AND (OLD.credit_date BETWEEN start_date AND end_date OR id = OLD.period_id)
+)
+BEGIN
+    SELECT RAISE(ABORT, 'the month is closed');
 END;
 
 CREATE TRIGGER bank_credits_final
@@ -568,6 +667,26 @@ BEGIN
     SELECT RAISE(ABORT, 'the deposit is complete');
 END;
 
+CREATE TRIGGER deposits_closed_insert
+BEFORE INSERT ON deposits
+WHEN EXISTS (
+    SELECT 1 FROM accounting_periods
+    WHERE status = 'closed' AND (NEW.deposit_date BETWEEN start_date AND end_date OR id = NEW.period_id)
+)
+BEGIN
+    SELECT RAISE(ABORT, 'the month is closed');
+END;
+
+CREATE TRIGGER deposits_closed_update
+BEFORE UPDATE ON deposits
+WHEN EXISTS (
+    SELECT 1 FROM accounting_periods
+    WHERE status = 'closed' AND (OLD.deposit_date BETWEEN start_date AND end_date OR id = OLD.period_id)
+)
+BEGIN
+    SELECT RAISE(ABORT, 'the month is closed');
+END;
+
 CREATE TRIGGER deposits_final
 BEFORE UPDATE ON deposits
 WHEN OLD.status <> 'posted'
@@ -598,6 +717,83 @@ BEGIN
     SELECT RAISE(ABORT, 'the deposit is dated before the start month');
 END;
 
+CREATE TRIGGER month_closing_balances_before_close
+BEFORE INSERT ON month_closing_balances
+WHEN NOT EXISTS (
+    SELECT 1 FROM month_closings c JOIN accounting_periods p ON p.id = c.period_id
+    WHERE c.id = NEW.closing_id AND c.reopened_at IS NULL AND p.status = 'open'
+)
+BEGIN
+    SELECT RAISE(ABORT, 'the month closing is complete');
+END;
+
+CREATE TRIGGER month_closing_balances_no_delete BEFORE DELETE ON month_closing_balances
+BEGIN SELECT RAISE(ABORT, 'month closings cannot be deleted'); END;
+
+CREATE TRIGGER month_closing_balances_no_update BEFORE UPDATE ON month_closing_balances
+BEGIN SELECT RAISE(ABORT, 'month closings cannot be changed'); END;
+
+CREATE TRIGGER month_closings_all_reported
+BEFORE INSERT ON month_closings
+WHEN EXISTS (
+    SELECT 1 FROM official_receipts r
+    WHERE r.status <> 'replaced'
+        AND r.receipt_date <= (SELECT end_date FROM accounting_periods WHERE id = NEW.period_id)
+        AND NOT EXISTS (
+            SELECT 1 FROM rcd_receipts x JOIN rcds d ON d.id = x.rcd_id
+            WHERE x.receipt_id = r.id AND d.status = 'posted'
+        )
+)
+BEGIN
+    SELECT RAISE(ABORT, 'a receipt of the month is not in an RCD');
+END;
+
+CREATE TRIGGER month_closings_final
+BEFORE UPDATE ON month_closings
+WHEN OLD.reopened_at IS NOT NULL
+    OR NEW.reopened_at IS NULL
+    OR NEW.id IS NOT OLD.id
+    OR NEW.period_id IS NOT OLD.period_id
+    OR NEW.barangay_name IS NOT OLD.barangay_name
+    OR NEW.municipality IS NOT OLD.municipality
+    OR NEW.province IS NOT OLD.province
+    OR NEW.treasurer_name IS NOT OLD.treasurer_name
+    OR NEW.closed_by_user_id IS NOT OLD.closed_by_user_id
+    OR NEW.closed_at IS NOT OLD.closed_at
+BEGIN
+    SELECT RAISE(ABORT, 'month closings cannot be changed');
+END;
+
+CREATE TRIGGER month_closings_in_order
+BEFORE INSERT ON month_closings
+WHEN NEW.reopened_at IS NOT NULL
+    OR (SELECT start_date FROM accounting_periods WHERE id = NEW.period_id) IS NOT coalesce(
+        (SELECT date(max(p.end_date), '+1 day')
+            FROM month_closings c JOIN accounting_periods p ON p.id = c.period_id
+            WHERE c.reopened_at IS NULL),
+        (SELECT start_date FROM opening_balances)
+    )
+BEGIN
+    SELECT RAISE(ABORT, 'months are closed in order');
+END;
+
+CREATE TRIGGER month_closings_newest_reopened
+BEFORE UPDATE ON month_closings
+WHEN EXISTS (
+    SELECT 1 FROM month_closings c JOIN accounting_periods p ON p.id = c.period_id
+    WHERE c.reopened_at IS NULL
+        AND p.start_date > (SELECT start_date FROM accounting_periods WHERE id = OLD.period_id)
+)
+BEGIN
+    SELECT RAISE(ABORT, 'only the newest closed month can be reopened');
+END;
+
+CREATE TRIGGER month_closings_no_delete
+BEFORE DELETE ON month_closings
+BEGIN
+    SELECT RAISE(ABORT, 'month closings cannot be deleted');
+END;
+
 CREATE TRIGGER official_receipt_lines_no_delete
 BEFORE DELETE ON official_receipt_lines
 BEGIN
@@ -620,6 +816,26 @@ WHEN NEW.amount_centavos > (
 )
 BEGIN
     SELECT RAISE(ABORT, 'the lines add up to more than the receipt');
+END;
+
+CREATE TRIGGER official_receipts_closed_insert
+BEFORE INSERT ON official_receipts
+WHEN EXISTS (
+    SELECT 1 FROM accounting_periods
+    WHERE status = 'closed' AND (NEW.receipt_date BETWEEN start_date AND end_date OR id = NEW.period_id)
+)
+BEGIN
+    SELECT RAISE(ABORT, 'the month is closed');
+END;
+
+CREATE TRIGGER official_receipts_closed_update
+BEFORE UPDATE ON official_receipts
+WHEN EXISTS (
+    SELECT 1 FROM accounting_periods
+    WHERE status = 'closed' AND (OLD.receipt_date BETWEEN start_date AND end_date OR id = OLD.period_id)
+)
+BEGIN
+    SELECT RAISE(ABORT, 'the month is closed');
 END;
 
 CREATE TRIGGER official_receipts_final
@@ -684,6 +900,16 @@ BEGIN
     SELECT RAISE(ABORT, 'the receipt is in a posted RCD');
 END;
 
+CREATE TRIGGER opening_balances_closed
+BEFORE UPDATE ON opening_balances
+WHEN EXISTS (
+    SELECT 1 FROM accounting_periods
+    WHERE status = 'closed' AND ((SELECT start_date FROM opening_balances) BETWEEN start_date AND end_date)
+)
+BEGIN
+    SELECT RAISE(ABORT, 'the start month is closed');
+END;
+
 CREATE TRIGGER opening_balances_locked
 BEFORE UPDATE ON opening_balances
 WHEN EXISTS (
@@ -719,6 +945,26 @@ BEFORE UPDATE ON opening_balances
 WHEN NEW.start_date > (SELECT min(receipt_date) FROM official_receipts WHERE status <> 'replaced')
 BEGIN
     SELECT RAISE(ABORT, 'a receipt is dated before the start month');
+END;
+
+CREATE TRIGGER opening_cash_items_closed_insert
+BEFORE INSERT ON opening_cash_items
+WHEN EXISTS (
+    SELECT 1 FROM accounting_periods
+    WHERE status = 'closed' AND ((SELECT start_date FROM opening_balances) BETWEEN start_date AND end_date)
+)
+BEGIN
+    SELECT RAISE(ABORT, 'the start month is closed');
+END;
+
+CREATE TRIGGER opening_cash_items_closed_update
+BEFORE UPDATE ON opening_cash_items
+WHEN EXISTS (
+    SELECT 1 FROM accounting_periods
+    WHERE status = 'closed' AND ((SELECT start_date FROM opening_balances) BETWEEN start_date AND end_date)
+)
+BEGIN
+    SELECT RAISE(ABORT, 'the start month is closed');
 END;
 
 CREATE TRIGGER opening_cash_items_final
@@ -836,6 +1082,26 @@ WHEN NEW.amount_centavos + (
 ) > (SELECT total_centavos FROM rcds WHERE id = NEW.rcd_id)
 BEGIN
     SELECT RAISE(ABORT, 'the RCD is complete');
+END;
+
+CREATE TRIGGER rcds_closed_insert
+BEFORE INSERT ON rcds
+WHEN EXISTS (
+    SELECT 1 FROM accounting_periods
+    WHERE status = 'closed' AND (NEW.to_date BETWEEN start_date AND end_date OR id = NEW.period_id)
+)
+BEGIN
+    SELECT RAISE(ABORT, 'the month is closed');
+END;
+
+CREATE TRIGGER rcds_closed_update
+BEFORE UPDATE ON rcds
+WHEN EXISTS (
+    SELECT 1 FROM accounting_periods
+    WHERE status = 'closed' AND (OLD.to_date BETWEEN start_date AND end_date OR id = OLD.period_id)
+)
+BEGIN
+    SELECT RAISE(ABORT, 'the month is closed');
 END;
 
 CREATE TRIGGER rcds_deposited

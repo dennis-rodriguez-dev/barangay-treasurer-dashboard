@@ -578,11 +578,12 @@ fn a_deposit_of_an_rcd_leaves_the_opening_balances_correctable() {
     assert_eq!(records(&s), before);
     assert!(s.chain_is_intact());
     // A closed start month locks them.
+    // Test set-up only: closing itself is tested in month_closing.rs.
     s.db.connection()
-        .execute(
-            "UPDATE accounting_periods SET status = 'closed', closed_at = 'x' \
+        .execute_batch(
+            "DROP TRIGGER accounting_periods_closed_by_closing; \
+             UPDATE accounting_periods SET status = 'closed', closed_at = 'x' \
              WHERE start_date = '2027-02-01'",
-            [],
         )
         .unwrap();
     let details = s.opening("2027-02-01", &[], "7");
@@ -657,11 +658,12 @@ fn what_stops_a_deposit() {
     set_bank_account_active(&mut s.db, &treasurer, bank, true, now).unwrap();
 
     let id = s.deposit("2027-03-06", &[cash(first)]).unwrap();
+    // Test set-up only: closing itself is tested in month_closing.rs.
     s.db.connection()
-        .execute(
-            "UPDATE accounting_periods SET status = 'closed', closed_at = 'x' \
+        .execute_batch(
+            "DROP TRIGGER accounting_periods_closed_by_closing; \
+             UPDATE accounting_periods SET status = 'closed', closed_at = 'x' \
              WHERE start_date = '2027-03-01'",
-            [],
         )
         .unwrap();
     let error = s.refused(|s| s.deposit("2027-03-06", &[cash(second)]));

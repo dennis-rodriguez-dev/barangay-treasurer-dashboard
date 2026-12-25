@@ -399,7 +399,8 @@ fn a_blank_profile_or_treasurer_name_and_a_closed_month_block_posting() {
         "Treasurer's name",
     );
     check(
-        "UPDATE accounting_periods SET status = 'closed', closed_at = 'x' WHERE month = 3",
+        "DROP TRIGGER accounting_periods_closed_by_closing; \
+         UPDATE accounting_periods SET status = 'closed', closed_at = 'x' WHERE month = 3",
         "UPDATE accounting_periods SET status = 'open', closed_at = NULL WHERE month = 3",
         "closed",
     );
@@ -461,10 +462,11 @@ fn an_rcd_of_a_closed_month_cannot_be_cancelled() {
     let mut s = setup();
     s.receipt("51", "2027-03-02", "50");
     let id = s.post("2027-03-02").unwrap();
+    // Test set-up only: closing itself is tested in month_closing.rs.
     s.db.connection()
-        .execute(
-            "UPDATE accounting_periods SET status = 'closed', closed_at = 'x'",
-            [],
+        .execute_batch(
+            "DROP TRIGGER accounting_periods_closed_by_closing; \
+             UPDATE accounting_periods SET status = 'closed', closed_at = 'x'",
         )
         .unwrap();
     let error = s.refused(|s| s.cancel(id));
