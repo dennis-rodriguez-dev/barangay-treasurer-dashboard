@@ -25,6 +25,7 @@
   import TextField from '../../components/TextField.svelte';
   import { notifyDataChanged } from '../../dashboard/refresh.svelte';
   import { messageOf, session } from '../../session.svelte';
+  import RcdPrintout from './RcdPrintout.svelte';
   import RcdReport from './RcdReport.svelte';
 
   let form = $state<RcdFormInfo | null>(null);
@@ -210,11 +211,15 @@
     <Button variant="secondary" disabled={busy} onclick={() => backToList()}>
       Back to the list
     </Button>
+    {#if !detail.rcd.reason}
+      <Button disabled={busy} onclick={() => window.print()}>Print</Button>
+    {/if}
     {#if detail.rcd.canCancel}
       <Button variant="secondary" disabled={busy} onclick={askCancel}>Cancel this RCD</Button>
     {/if}
   </div>
   <RcdReport report={detail.report} />
+  <RcdPrintout {detail} />
 {:else if !form || !info}
   {#if !error}<p role="status">Loading the RCDs…</p>{/if}
 {:else}

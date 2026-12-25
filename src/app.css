@@ -166,7 +166,38 @@ a {
   color: var(--info);
 }
 
+/* Reports print on A4 portrait, with the page number at the foot. */
+@page {
+  size: A4 portrait;
+  margin: 12mm 12mm 16mm;
+
+  @bottom-right {
+    content: 'Page ' counter(page) ' of ' counter(pages);
+    font: 8pt sans-serif;
+  }
+}
+
 @media print {
+  /*
+   * While a page holds a .printout, only that is printed. Everything around it is hidden, and
+   * whatever contains it stops being a fixed-height scroll area, so long reports flow over as
+   * many pages as they need.
+   */
+  body:has(.printout) :not(:has(.printout)):not(.printout):not(.printout *) {
+    display: none !important;
+  }
+  html:has(.printout),
+  body:has(.printout),
+  body :has(.printout) {
+    display: block !important;
+    position: static !important;
+    height: auto !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    background: none !important;
+  }
+
   .no-print {
     display: none !important;
   }

@@ -1,0 +1,57 @@
+# Worked out by hand from events.txt; see README.md. Never paste the app's
+# output here.
+#   rcd     | number | status | first date | last date | receipts | cash | checks | total
+#   fund    | code | amount
+#   account | code | amount
+#   booklet | beginning | received | issued | ending   (quantity: numbers)
+
+rcd|2027-03-0001|posted|2027-03-01|2027-03-05|6|₱2,100.00|₱1,250.75|₱3,350.75
+fund|GF|₱3,200.75
+fund|SK|₱150.00
+account|4-02-010|₱100.00
+account|4-02-020|₱500.00
+account|4-02-030|₱1,250.75
+account|4-03-010|₱1,500.00
+booklet|15: 0001001 to 0001015|0|6: 0001001 to 0001006|9: 0001007 to 0001015
+
+rcd|2027-03-0002|cancelled|2027-03-08|2027-03-12|4|₱108.60|₱10,000.00|₱10,108.60
+fund|GF|₱10,108.60
+account|4-02-010|₱33.35
+account|4-02-040|₱75.25
+account|4-04-020|₱10,000.00
+booklet|9: 0001007 to 0001015|0|4: 0001007 to 0001010|5: 0001011 to 0001015
+
+rcd|2027-03-0003|posted|2027-03-08|2027-03-12|5|₱308.70|₱10,000.00|₱10,308.70
+fund|GF|₱10,308.70
+account|4-02-010|₱33.35
+account|4-02-030|₱200.10
+account|4-02-040|₱75.25
+account|4-04-020|₱10,000.00
+booklet|9: 0001007 to 0001015|0|5: 0001007 to 0001011|4: 0001012 to 0001015
+
+rcd|2027-03-0004|posted|2027-03-15|2027-03-19|5|₱920.40|₱2,000.00|₱2,920.40
+fund|GF|₱2,600.00
+fund|SK|₱320.40
+account|4-02-010|₱100.00
+account|4-02-020|₱500.00
+account|4-03-010|₱2,000.00
+account|4-05-010|₱320.40
+booklet|4: 0001012 to 0001015|0|4: 0001012 to 0001015|0
+booklet|0|50: 0000501 A to 0000550 A|1: 0000501 A|49: 0000502 A to 0000550 A
+
+rcd|2027-03-0005|posted|2027-03-22|2027-03-31|5|₱212.50|₱1,237,901.22|₱1,238,113.72
+fund|DF|₱246,913.58
+fund|GF|₱991,200.13
+fund|SK|₱0.01
+account|4-02-010|₱50.00
+account|4-02-030|₱3,483.32
+account|4-02-040|₱12.50
+account|4-04-010|₱1,234,567.89
+account|4-05-010|₱0.01
+booklet|49: 0000502 A to 0000550 A|0|5: 0000502 A to 0000506 A|44: 0000507 A to 0000550 A
+
+# The month: posted RCDs only.
+month|₱3,541.60|₱1,251,151.97|₱1,254,693.57
+month-fund|DF|₱246,913.58
+month-fund|GF|₱1,007,309.58
+month-fund|SK|₱470.41
