@@ -1,0 +1,48 @@
+# What the Treasurer does, in order. Fields are separated by "|".
+#   booklet    | series | first | last | date received
+#   receipt    | booklet | number | date | payor | payment | lines
+#   correct    | booklet | number | date | payor | payment | lines | reason
+#   cancel     | booklet | number | reason
+#   unused     | booklet | number | date | reason
+#   rcd        | up to
+#   cancel-rcd | number | reason
+# A booklet is named by its first number. A payment is "cash", or "check"
+# with its bank, number and date after commas. Lines are "account fund
+# amount", separated by ";".
+
+booklet|  |0001001|0001015|2027-02-25
+
+receipt|0001001|0001001|2027-03-01|Synthetic Payor 01|cash|4-02-010 GF 50.00
+receipt|0001001|0001002|2027-03-01|Synthetic Store A |cash|4-02-020 GF 500.00
+receipt|0001001|0001003|2027-03-02|Synthetic Store B |check, Sample Bank, 000101, 2027-03-02|4-02-030 GF 1,250.75
+receipt|0001001|0001004|2027-03-03|Synthetic Payor 02|cash|4-02-010 GF 50.00
+cancel |0001001|0001004|Payor left without paying
+receipt|0001001|0001005|2027-03-03|Synthetic Renter  |cash|4-03-010 GF 1,350.00; 4-03-010 SK 150.00
+receipt|0001001|0001006|2027-03-05|Synthetic Payor 03|cash|4-02-010 GF 500.00
+correct|0001001|0001006|2027-03-05|Synthetic Payor 03|cash|4-02-010 GF 50.00|Typed 500 instead of 50
+rcd|2027-03-05
+
+receipt|0001001|0001007|2027-03-08|Synthetic Payor 04|cash|4-02-040 GF 75.25
+unused |0001001|0001008|2027-03-09|Torn form
+receipt|0001001|0001009|2027-03-10|Synthetic City    |check, Sample Bank, 000102, 2027-03-09|4-04-020 GF 10,000.00
+receipt|0001001|0001010|2027-03-12|Synthetic Payor 05|cash|4-02-010 GF 33.35
+rcd|2027-03-12
+cancel-rcd|2027-03-0002|Receipt 0001011 was left out
+receipt|0001001|0001011|2027-03-12|Synthetic Payor 06|cash|4-02-030 GF 200.10
+rcd|2027-03-12
+
+receipt|0001001|0001012|2027-03-15|Synthetic Payor 07|cash|4-02-010 GF 50.00
+booklet|A |0000501|0000550|2027-03-15
+receipt|0001001|0001013|2027-03-16|Synthetic Store C |cash|4-02-020 GF 500.00
+receipt|0001001|0001014|2027-03-17|Synthetic Donor   |cash|4-05-010 SK 320.40
+receipt|0001001|0001015|2027-03-18|Synthetic Renter  |check, Sample Bank, 000103, 2027-03-18|4-03-010 GF 2,000.00
+receipt|0000501|0000501|2027-03-19|Synthetic Payor 08|cash|4-02-010 GF 50.00
+rcd|2027-03-19
+
+receipt|0000501|0000502|2027-03-22|Synthetic Payor 09|cash|4-02-010 GF 50.00; 4-02-030 GF 149.99; 4-05-010 SK 0.01
+receipt|0000501|0000504|2027-03-24|Synthetic Store D |check, Sample Bank, 000104, 2027-03-24|4-02-030 GF 3,333.33
+receipt|0000501|0000503|2027-03-23|Synthetic Payor 10|cash|4-02-040 GF 12.50
+receipt|0000501|0000505|2027-03-30|Synthetic Agency  |check, Sample Bank, 000105, 2027-03-29|4-04-010 GF 987,654.31; 4-04-010 DF 246,913.58
+receipt|0000501|0000506|2027-03-31|Synthetic Payor 11|cash|4-02-010 GF 50.00
+cancel |0000501|0000506|Void
+rcd|2027-03-31
