@@ -23,6 +23,11 @@ import type {
   FundsInfo,
   MenuEntry,
   NumberPatternInfo,
+  RcdInfo,
+  RcdPreviewInfo,
+  RcdQuantityInfo,
+  RcdReportInfo,
+  RcdsInfo,
   ReceiptFormInfo,
   ReceiptInfo,
   ReceiptPreviewInfo,
@@ -84,6 +89,8 @@ export interface MockConfig {
   collectionsReady?: boolean;
   /** Synthetic receipts already recorded from that booklet. */
   receipts?: number;
+  /** The Treasurer's name under Settings. Blank by default, which blocks posting an RCD. */
+  treasurerName?: string;
   /** A new installation: no account exists, so the setup wizard runs. */
   setupNeeded?: boolean;
 }
@@ -159,7 +166,7 @@ let profile: SettingsInfo['profile'] = config.barangayName
       contact: '',
     }
   : null;
-let signatories = { punongBarangayName: '', treasurerName: '' };
+let signatories = { punongBarangayName: '', treasurerName: config.treasurerName ?? '' };
 let rcd = { pattern: '{YYYY}-{MM}-{SERIAL}', digits: '4' };
 let dv = { pattern: '{YYYY}-{MM}-{SERIAL}', digits: '4' };
 let textSize = config.textSize ?? 'normal';
@@ -202,7 +209,7 @@ function databaseStatus(): DatabaseStatus {
     openMicroseconds: error ? null : 41_000,
     checkMicroseconds: error ? null : 3_000,
     problemCount: 0,
-    schemaVersion: error ? null : 3,
+    schemaVersion: error ? null : 4,
     upgradedFrom: null,
     safetyCopy: null,
     audit: {
@@ -802,8 +809,8 @@ function receiptInfo(receipt: MockReceipt): ReceiptInfo {
     total: pesos(status === 'Posted' ? receipt.centavos : 0),
     status,
     reason: receipt.reason,
-    rcd: '',
-    canChange: status === 'Posted',
+    rcd: reportedIn(receipt)?.number ?? '',
+    canChange: status === 'Posted' && !reportedIn(receipt),
     lines: (ok?.lines ?? []).map(({ account, fund, amount }) => ({ account, fund, amount })),
     form,
   };
@@ -829,6 +836,144 @@ function receiptsInfo(query: string, from: string, to: string, page: number): Re
     pages,
     total: matching.length,
   };
+}
+
+// The RCD (M2-05). The real rules are tested in Rust (crates/storage/tests/rcds.rs).
+interface MockRcd {
+  id: number;
+  number: string;
+  from: string;
+  to: string;
+  receiptIds: number[];
+  report: RcdReportInfo;
+  reason: string | null;
+}
+const rcds: MockRcd[] = [];
+
+function reportedIn(receipt: MockReceipt): MockRcd | undefined {
+  return rcds.find((rcd) => rcd.reason === null && rcd.receiptIds.includes(receipt.id));
+}
+
+function unreported(to: string): MockReceipt[] {
+  return receipts.filter(
+    (r) => r.status !== 'Replaced' && !reportedIn(r) && (!to || r.form.date <= to),
+  );
+}
+
+function oldestUnreported(): string {
+  return unreported('')
+    .map((r) => r.form.date)
+    .sort()[0]!;
+}
+
+function prepareRcd(to: string): { list: MockReceipt[]; preview: RcdPreviewInfo } {
+  const list = unreported(to);
+  if (list.length === 0 || to > MOCK_TODAY) {
+    throw refuse(
+      'failed',
+      'The "up to" date is not valid: no unreported receipt is dated on or before it. Nothing was changed.',
+    );
+  }
+  let cash = 0;
+  let check = 0;
+  const fundTotals = new Map<number, number>();
+  const accountTotals = new Map<number, number>();
+  const add = (map: Map<number, number>, id: number, amount: number) =>
+    map.set(id, (map.get(id) ?? 0) + amount);
+  for (const receipt of list.filter((r) => r.status === 'Posted')) {
+    if (receipt.form.paymentMode === 'check') check += receipt.centavos;
+    else cash += receipt.centavos;
+    for (const line of receipt.form.lines) {
+      const amount = Math.round(Number(line.amount.replaceAll(',', '')) * 100);
+      add(fundTotals, line.fundId, amount);
+      add(accountTotals, line.accountId, amount);
+    }
+  }
+  const quantity = (booklet: MockBooklet, from: number, last: number): RcdQuantityInfo =>
+    from > last
+      ? { quantity: '', numbers: '' }
+      : { quantity: String(last - from + 1), numbers: rangeText(booklet, from, last) };
+  const blocked = booklets
+    .filter((b) => numbersOf(b).missing)
+    .map(
+      (b) =>
+        `These receipt numbers have no record: ${numbersOf(b).missing}. Record or cancel them first`,
+    );
+  if (!signatories.treasurerName) {
+    blocked.push(
+      "The Treasurer's name is blank. Ask the Administrator to add it under Settings, Signatories",
+    );
+  }
+  const from = oldestUnreported();
+  return {
+    list,
+    preview: {
+      blocked,
+      report: {
+        period: from === to ? from : `${from} to ${to}`,
+        barangayName: profile?.barangayName ?? '',
+        municipality: profile?.municipality ?? '',
+        province: profile?.province ?? '',
+        treasurerName: signatories.treasurerName,
+        receipts: list.map((receipt) => {
+          const shown = receiptInfo(receipt);
+          return {
+            id: receipt.id,
+            date: shown.date,
+            number: shown.number,
+            payor: shown.payor,
+            nature:
+              receipt.status === 'Posted'
+                ? shown.lines.map((line) => `${line.account} (${line.fund})`).join('; ')
+                : 'Cancelled',
+            payment: shown.payment,
+            amount: shown.total,
+          };
+        }),
+        cash: pesos(cash),
+        check: pesos(check),
+        total: pesos(cash + check),
+        funds: [...fundTotals].map(([id, amount]) => {
+          const fund = funds.find((f) => f.id === id)!;
+          return { code: fund.code, name: fund.name, amount: pesos(amount) };
+        }),
+        accounts: [...accountTotals].map(([id, amount]) => {
+          const account = accounts.find((a) => a.id === id)!;
+          return { code: account.code, name: account.title, amount: pesos(amount) };
+        }),
+        booklets: booklets.map((b) => {
+          const numbers = list.filter((r) => r.form.bookletId === b.id).map((r) => r.number);
+          const first = Math.min(...numbers, b.last + 1);
+          const last = Math.max(...numbers, first - 1);
+          return {
+            id: b.id,
+            beginning: quantity(b, first, b.last),
+            received: { quantity: '', numbers: '' },
+            issued: quantity(b, first, last),
+            ending: quantity(b, last + 1, b.last),
+          };
+        }),
+      },
+    },
+  };
+}
+
+function rcdInfo(rcd: MockRcd): RcdInfo {
+  return {
+    id: rcd.id,
+    number: rcd.number,
+    from: rcd.from,
+    to: rcd.to,
+    receipts: String(rcd.receiptIds.length),
+    total: rcd.report.total,
+    status: rcd.reason === null ? 'Posted' : 'Cancelled',
+    reason: rcd.reason ?? '',
+    canCancel: rcd === rcds.filter((r) => r.reason === null).at(-1),
+  };
+}
+
+function rcdsInfo(): RcdsInfo {
+  return { rcds: rcds.map(rcdInfo).reverse(), page: 1, pages: 1, total: rcds.length };
 }
 
 if (config.collectionsReady) {
@@ -1341,6 +1486,58 @@ function handle(command: string, args: Args): unknown {
       checkReceipt(fix.receipt, fix.id);
       endReceipt(fix.id, fix.reason, 'Replaced');
       addReceipt(fix.receipt, null, fix.allowSkipped);
+      return null;
+    }
+    case 'get_rcd_form': {
+      guardFor('treasurer', false);
+      const count = unreported('').length;
+      const oldest = count ? oldestUnreported() : '';
+      return {
+        waiting: count
+          ? `${count} unreported receipts, the oldest from ${oldest}.`
+          : 'Every recorded receipt is already reported.',
+        ready: count > 0,
+        earliest: oldest,
+        latest: count ? MOCK_TODAY : '',
+      };
+    }
+    case 'list_rcds':
+      guardFor('treasurer', false);
+      return rcdsInfo();
+    case 'preview_rcd':
+      guardFor('treasurer', false);
+      return prepareRcd(request.to ?? '').preview;
+    case 'get_rcd': {
+      guardFor('treasurer', false);
+      const rcd = rcds[(args?.request as { id: number }).id - 1]!;
+      return { rcd: rcdInfo(rcd), report: rcd.report };
+    }
+    case 'post_rcd': {
+      guardFor('treasurer', true);
+      const to = request.to ?? '';
+      const { list, preview } = prepareRcd(to);
+      if (preview.blocked.length) {
+        throw refuse('failed', `The RCD cannot be posted yet. ${preview.blocked[0]}.`);
+      }
+      const rcd: MockRcd = {
+        id: rcds.length + 1,
+        number: `2026-12-${String(rcds.length + 1).padStart(4, '0')}`,
+        from: oldestUnreported(),
+        to,
+        receiptIds: list.map((r) => r.id),
+        report: preview.report,
+        reason: null,
+      };
+      rcds.push(rcd);
+      return { rcd: rcdInfo(rcd), report: rcd.report };
+    }
+    case 'cancel_rcd': {
+      guardFor('treasurer', true);
+      const cancel = args?.request as { id: number; reason: string };
+      if (!cancel.reason.trim()) {
+        throw refuse('failed', 'The reason is not valid: it is required. Nothing was changed.');
+      }
+      rcds[cancel.id - 1]!.reason = cancel.reason.trim();
       return null;
     }
     case 'list_users':

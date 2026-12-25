@@ -276,9 +276,16 @@
         · {detail.payment}{/if}
     </p>
     {#if detail.reason}<p class="message warning">Reason: {detail.reason}</p>{/if}
+    {#if detail.rcd}
+      <p class="message info">
+        Reported in RCD {detail.rcd}. To change this receipt, cancel that RCD first.
+      </p>
+    {/if}
     {#if detail.lines.length > 0}
       <DataTable
-        caption={detail.canChange ? 'Collected for' : 'As first recorded (no longer counted)'}
+        caption={detail.status === 'Posted'
+          ? 'Collected for'
+          : 'As first recorded (no longer counted)'}
         columns={[
           { key: 'account', label: 'Account', wrap: true },
           { key: 'fund', label: 'Fund' },

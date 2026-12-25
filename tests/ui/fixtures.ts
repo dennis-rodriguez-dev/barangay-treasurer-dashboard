@@ -35,6 +35,7 @@ export interface MockConfig {
   auditEntries?: number;
   collectionsReady?: boolean;
   receipts?: number;
+  treasurerName?: string;
   setupNeeded?: boolean;
 }
 
