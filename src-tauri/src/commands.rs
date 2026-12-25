@@ -14,14 +14,15 @@ use treasurer_core::auth::Moment;
 use treasurer_storage::CommandContext;
 use treasurer_storage::commands::{
     self as guarded, AboutInfo, AccountSeedResult, AccountsInfo, AuditLogInfo, BookletsInfo,
-    CancelReceiptRequest, CancelUnusedReceiptRequest, ChangePasswordRequest, ChangeUserRoleRequest,
-    CommandError, CommandErrorKind, CompleteSetupRequest, CorrectReceiptRequest,
-    CreateAccountRequest, CreateBookletRequest, CreateFiscalYearRequest, CreateFundRequest,
-    CreateUserRequest, DashboardInfo, FiscalYearsInfo, FundTemplateResult, FundsInfo,
-    ListAccountsRequest, ListAuditLogRequest, ListReceiptsRequest, LoginRequest,
-    PostReceiptRequest, PreviewReceiptRequest, ReceiptFormInfo, ReceiptPreviewInfo, ReceiptsInfo,
-    RecoveryResetRequest, RecoveryResetResponse, SaveBarangayProfileRequest, SaveDisplayRequest,
-    SaveNumberingRequest, SaveSecuritySettingsRequest, SaveSignatoriesRequest,
+    CancelRcdRequest, CancelReceiptRequest, CancelUnusedReceiptRequest, ChangePasswordRequest,
+    ChangeUserRoleRequest, CommandError, CommandErrorKind, CompleteSetupRequest,
+    CorrectReceiptRequest, CreateAccountRequest, CreateBookletRequest, CreateFiscalYearRequest,
+    CreateFundRequest, CreateUserRequest, DashboardInfo, FiscalYearsInfo, FundTemplateResult,
+    FundsInfo, ListAccountsRequest, ListAuditLogRequest, ListRcdsRequest, ListReceiptsRequest,
+    LoginRequest, PostReceiptRequest, PreviewReceiptRequest, RcdDetailInfo, RcdFormInfo,
+    RcdIdRequest, RcdPreviewInfo, RcdRequest, RcdsInfo, ReceiptFormInfo, ReceiptPreviewInfo,
+    ReceiptsInfo, RecoveryResetRequest, RecoveryResetResponse, SaveBarangayProfileRequest,
+    SaveDisplayRequest, SaveNumberingRequest, SaveSecuritySettingsRequest, SaveSignatoriesRequest,
     SecuritySettingsInfo, SessionInfo, SetActiveRequest, SetFeatureEnabledRequest, SettingsInfo,
     SetupResponse, UpdateAccountRequest, UpdateBookletRequest, UpdateFundRequest, UserChangeResult,
     UserIdRequest, UsersInfo, table,
@@ -332,6 +333,51 @@ pub fn correct_receipt(
     request: CorrectReceiptRequest,
 ) -> Result<(), CommandError> {
     guarded::correct_receipt(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn get_rcd_form(state: State<'_, DatabaseState>) -> Result<RcdFormInfo, CommandError> {
+    guarded::get_rcd_form(&mut *context(&state)?, Moment::now())
+}
+
+#[tauri::command]
+pub fn list_rcds(
+    state: State<'_, DatabaseState>,
+    request: ListRcdsRequest,
+) -> Result<RcdsInfo, CommandError> {
+    guarded::list_rcds(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn preview_rcd(
+    state: State<'_, DatabaseState>,
+    request: RcdRequest,
+) -> Result<RcdPreviewInfo, CommandError> {
+    guarded::preview_rcd(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn get_rcd(
+    state: State<'_, DatabaseState>,
+    request: RcdIdRequest,
+) -> Result<RcdDetailInfo, CommandError> {
+    guarded::get_rcd(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn post_rcd(
+    state: State<'_, DatabaseState>,
+    request: RcdRequest,
+) -> Result<RcdDetailInfo, CommandError> {
+    guarded::post_rcd(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn cancel_rcd(
+    state: State<'_, DatabaseState>,
+    request: CancelRcdRequest,
+) -> Result<(), CommandError> {
+    guarded::cancel_rcd(&mut *context(&state)?, request, Moment::now())
 }
 
 #[tauri::command]

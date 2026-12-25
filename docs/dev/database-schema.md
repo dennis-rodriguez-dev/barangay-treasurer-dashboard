@@ -2,7 +2,7 @@
 
 The tables in the encrypted database and the migration that created them. The SQL in `crates/storage/migrations/` is the source of truth; `crates/storage/tests/expected_schema.sql` is the full current schema, checked by CI. Rules for changing the schema: [decision 0003](decisions/0003-migrations-and-safety-copies.md).
 
-**Current version: 3** (migration 0003, M2-01).
+**Current version: 4** (migration 0004, M2-05).
 
 ## Conventions
 
@@ -47,6 +47,19 @@ Rules: [decision 0015](decisions/0015-collections-and-official-receipts.md). Tri
 | `official_receipts` | One row per entry: booklet, number, date, period, payor, payment, total, status | Status `posted`, `cancelled` or `replaced`; a posted entry can only move to one of the other two, with a reason, time and user. One entry per number that is not replaced. A correction points to the entry it replaced (`replaces_id`) | M2-03, M2-04 |
 | `official_receipt_lines` | What was collected: income account, fund and amount | 1 to 10 per receipt; the lines cannot add up to more than the receipt's total; never changed | M2-03 |
 
+## Tables (migration 0004)
+
+Rules and reasons: [decision 0016](decisions/0016-rcd-posting-snapshots-and-late-receipts.md).
+
+| Table | Purpose | Notes | Used from |
+| --- | --- | --- | --- |
+| `rcds` | One row per Report of Collections and Deposits: number, yearly serial, dates, totals, the names as printed, status | Never deleted; only the newest posted one can change, once, to `cancelled`, with a reason, time and user. The number and the yearly serial are unique, cancelled ones included | M2-05 |
+| `rcd_receipts` | The receipts in each RCD, with the printed description, amount and cancelled mark | A receipt is in at most one posted RCD, and cannot be cancelled or corrected while it is | M2-05 |
+| `rcd_totals` | Totals by fund and by account, with their names as printed | Later renames do not change them | M2-05 |
+| `rcd_booklets` | Numbers on hand, received, issued and left for each booklet | A booklet in a posted RCD cannot be edited | M2-05 |
+
+No receipt can be dated before the last day of the newest posted RCD; a trigger on `official_receipts` enforces it.
+
 ## Change history
 
 | Version | Migration | Task | Change |
@@ -54,3 +67,4 @@ Rules: [decision 0015](decisions/0015-collections-and-official-receipts.md). Tri
 | 1 | `0001_baseline.sql` | M1-03 | Baseline M1 tables, four roles, append-only audit log |
 | 2 | `0002_role_permissions.sql` | M1-05 + M1-06 | Rows only, no schema change: the role permission matrix in `role_permissions` |
 | 3 | `0003_official_receipts.sql` | M2-01 | Official receipt booklets, receipts and their lines, with triggers that keep them final |
+| 4 | `0004_rcd.sql` | M2-05 | RCDs with a copy of everything they print, and triggers that keep a posted RCD, its receipts and its booklets unchanged |

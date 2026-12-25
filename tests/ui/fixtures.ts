@@ -35,6 +35,7 @@ export interface MockConfig {
   auditEntries?: number;
   collectionsReady?: boolean;
   receipts?: number;
+  treasurerName?: string;
   setupNeeded?: boolean;
 }
 
@@ -101,6 +102,17 @@ export async function calls(page: Page): Promise<string[]> {
 export async function expireSession(page: Page) {
   await page.evaluate(() =>
     (window as unknown as { __btdMock: { expireSession(): void } }).__btdMock.expireSession(),
+  );
+}
+
+/** Makes the next call of `command` fail with `message`, once. */
+export async function failNext(page: Page, command: string, message: string) {
+  await page.evaluate(
+    ([name, text]) =>
+      (
+        window as unknown as { __btdMock: { failNext(c: string, m: string): void } }
+      ).__btdMock.failNext(name!, text!),
+    [command, message],
   );
 }
 

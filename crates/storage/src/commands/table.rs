@@ -528,6 +528,72 @@ pub const CORRECT_RECEIPT: CommandSpec = CommandSpec {
     allowed_before_password_change: false,
 };
 
+/// What the next RCD would start from (M2-05, decision 0016).
+pub const GET_RCD_FORM: CommandSpec = CommandSpec {
+    name: "get_rcd_form",
+    access: Access::Permitted {
+        feature: Feature::CollectionsReceipts,
+        permission: Permission::CollectionsPost,
+    },
+    counts_as_activity: false,
+    allowed_before_password_change: false,
+};
+
+/// One page of RCDs.
+pub const LIST_RCDS: CommandSpec = CommandSpec {
+    name: "list_rcds",
+    access: Access::Permitted {
+        feature: Feature::CollectionsReceipts,
+        permission: Permission::CollectionsPost,
+    },
+    counts_as_activity: false,
+    allowed_before_password_change: false,
+};
+
+/// Work out an RCD, without saving it.
+pub const PREVIEW_RCD: CommandSpec = CommandSpec {
+    name: "preview_rcd",
+    access: Access::Permitted {
+        feature: Feature::CollectionsReceipts,
+        permission: Permission::CollectionsPost,
+    },
+    counts_as_activity: false,
+    allowed_before_password_change: false,
+};
+
+/// One RCD exactly as posted.
+pub const GET_RCD: CommandSpec = CommandSpec {
+    name: "get_rcd",
+    access: Access::Permitted {
+        feature: Feature::CollectionsReceipts,
+        permission: Permission::CollectionsPost,
+    },
+    counts_as_activity: false,
+    allowed_before_password_change: false,
+};
+
+/// Post an RCD. It is final: there is no edit and no delete.
+pub const POST_RCD: CommandSpec = CommandSpec {
+    name: "post_rcd",
+    access: Access::Permitted {
+        feature: Feature::CollectionsReceipts,
+        permission: Permission::CollectionsPost,
+    },
+    counts_as_activity: true,
+    allowed_before_password_change: false,
+};
+
+/// Cancel the newest posted RCD.
+pub const CANCEL_RCD: CommandSpec = CommandSpec {
+    name: "cancel_rcd",
+    access: Access::Permitted {
+        feature: Feature::CollectionsReceipts,
+        permission: Permission::TransactionsCancel,
+    },
+    counts_as_activity: true,
+    allowed_before_password_change: false,
+};
+
 /// Every command, in the order the shell registers them.
 pub const COMMANDS: &[CommandSpec] = &[
     GET_DATABASE_STATUS,
@@ -570,6 +636,12 @@ pub const COMMANDS: &[CommandSpec] = &[
     CANCEL_RECEIPT,
     CANCEL_UNUSED_RECEIPT,
     CORRECT_RECEIPT,
+    GET_RCD_FORM,
+    LIST_RCDS,
+    PREVIEW_RCD,
+    GET_RCD,
+    POST_RCD,
+    CANCEL_RCD,
     LIST_USERS,
     CREATE_USER,
     CHANGE_USER_ROLE,

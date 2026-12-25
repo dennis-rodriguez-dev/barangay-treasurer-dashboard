@@ -723,7 +723,8 @@ remaining: string,
  */
 receivedOn: string, 
 /**
- * `true` once a receipt was recorded, so the booklet is fixed.
+ * `true` once a receipt was recorded or a posted RCD lists it, so the
+ * booklet is fixed.
  */
 used: boolean, 
 /**
@@ -1039,7 +1040,12 @@ status: string,
  */
 reason: string, 
 /**
- * `true` while it is in effect and can be cancelled or corrected.
+ * The posted RCD that reports it, or empty.
+ */
+rcd: string, 
+/**
+ * `true` while it is in effect and not in a posted RCD, so it can be
+ * cancelled or corrected.
  */
 canChange: boolean, 
 /**
@@ -1068,6 +1074,256 @@ pages: number,
  * Entries in the filtered list.
  */
 total: number, };
+
+export type RcdRequest = { 
+/**
+ * Report every unreported receipt up to this date, `YYYY-MM-DD`.
+ */
+to: string, };
+
+export type ListRcdsRequest = { 
+/**
+ * The page, from 1.
+ */
+page: number, };
+
+export type RcdIdRequest = { 
+/**
+ * The RCD's id.
+ */
+id: number, };
+
+export type CancelRcdRequest = { 
+/**
+ * The RCD's id.
+ */
+id: number, 
+/**
+ * Why.
+ */
+reason: string, };
+
+export type RcdFormInfo = { 
+/**
+ * What is waiting, for example `12 unreported receipts, the oldest
+ * from March 2, 2027.`
+ */
+waiting: string, 
+/**
+ * `true` if there is a receipt to report.
+ */
+ready: boolean, 
+/**
+ * The earliest "up to" date, `YYYY-MM-DD`, or empty.
+ */
+earliest: string, 
+/**
+ * The latest "up to" date, `YYYY-MM-DD`, or empty.
+ */
+latest: string, };
+
+export type RcdInfo = { 
+/**
+ * The RCD's id.
+ */
+id: number, 
+/**
+ * The number.
+ */
+number: string, 
+/**
+ * The first date, `YYYY-MM-DD`.
+ */
+from: string, 
+/**
+ * The last date, `YYYY-MM-DD`.
+ */
+to: string, 
+/**
+ * How many receipts it holds.
+ */
+receipts: string, 
+/**
+ * What was collected.
+ */
+total: string, 
+/**
+ * `Posted` or `Cancelled`.
+ */
+status: string, 
+/**
+ * Why it was cancelled, or empty.
+ */
+reason: string, 
+/**
+ * `true` for the newest posted RCD, the only one that can be
+ * cancelled.
+ */
+canCancel: boolean, };
+
+export type RcdsInfo = { 
+/**
+ * The RCDs, newest first.
+ */
+rcds: Array<RcdInfo>, 
+/**
+ * The page shown, from 1.
+ */
+page: number, 
+/**
+ * Pages in the list.
+ */
+pages: number, 
+/**
+ * RCDs in the list.
+ */
+total: number, };
+
+export type RcdReceiptInfo = { 
+/**
+ * The receipt entry's id.
+ */
+id: number, 
+/**
+ * The date, `YYYY-MM-DD`.
+ */
+date: string, 
+/**
+ * The number as printed.
+ */
+number: string, 
+/**
+ * Who paid, or empty.
+ */
+payor: string, 
+/**
+ * What was collected, or `Cancelled`.
+ */
+nature: string, 
+/**
+ * How it was paid, or empty.
+ */
+payment: string, 
+/**
+ * What it counts for.
+ */
+amount: string, };
+
+export type RcdTotalInfo = { 
+/**
+ * The code.
+ */
+code: string, 
+/**
+ * The name or title.
+ */
+name: string, 
+/**
+ * The amount.
+ */
+amount: string, };
+
+export type RcdQuantityInfo = { 
+/**
+ * How many.
+ */
+quantity: string, 
+/**
+ * Which numbers, as printed.
+ */
+numbers: string, };
+
+export type RcdBookletInfo = { 
+/**
+ * The booklet's id.
+ */
+id: number, 
+/**
+ * On hand before the RCD.
+ */
+beginning: RcdQuantityInfo, 
+/**
+ * Received in it.
+ */
+received: RcdQuantityInfo, 
+/**
+ * Issued in it, cancelled receipts included.
+ */
+issued: RcdQuantityInfo, 
+/**
+ * Left at the end.
+ */
+ending: RcdQuantityInfo, };
+
+export type RcdReportInfo = { 
+/**
+ * The dates it covers, for example `March 2, 2027 to March 5, 2027`.
+ */
+period: string, 
+/**
+ * The barangay's name.
+ */
+barangayName: string, 
+/**
+ * City or municipality.
+ */
+municipality: string, 
+/**
+ * Province.
+ */
+province: string, 
+/**
+ * The Treasurer who certifies it.
+ */
+treasurerName: string, 
+/**
+ * The receipts, by date and number.
+ */
+receipts: Array<RcdReceiptInfo>, 
+/**
+ * Collected in cash.
+ */
+cash: string, 
+/**
+ * Collected by check.
+ */
+check: string, 
+/**
+ * Everything collected.
+ */
+total: string, 
+/**
+ * By fund.
+ */
+funds: Array<RcdTotalInfo>, 
+/**
+ * By income account.
+ */
+accounts: Array<RcdTotalInfo>, 
+/**
+ * Accountability for official receipts.
+ */
+booklets: Array<RcdBookletInfo>, };
+
+export type RcdPreviewInfo = { 
+/**
+ * The RCD.
+ */
+report: RcdReportInfo, 
+/**
+ * What to put right before it can be posted. Empty when it can.
+ */
+blocked: Array<string>, };
+
+export type RcdDetailInfo = { 
+/**
+ * Its number and status.
+ */
+rcd: RcdInfo, 
+/**
+ * What it reports.
+ */
+report: RcdReportInfo, };
 
 export type ListAuditLogRequest = { 
 /**

@@ -1,6 +1,6 @@
 # Milestone 2: Collections and official receipts, task plan
 
-Approved 2026-12-24. **Goal:** the Treasurer registers a booklet, records each receipt as it is issued, cancels a spoiled one, and posts and prints an RCD whose totals come from those receipts. Scope: the M2 row of the [roadmap](roadmap.md). Rules: [decision 0015](../dev/decisions/0015-collections-and-official-receipts.md).
+Approved 2026-12-24. **Goal:** the Treasurer registers a booklet, records each receipt as it is issued, cancels a spoiled one, and posts and prints an RCD whose totals come from those receipts. Scope: the M2 row of the [roadmap](roadmap.md). Rules: decisions [0015](../dev/decisions/0015-collections-and-official-receipts.md) and [0016](../dev/decisions/0016-rcd-posting-snapshots-and-late-receipts.md).
 
 | ID | Deliverables | Done when | Status |
 | --- | --- | --- | --- |
@@ -8,7 +8,7 @@ Approved 2026-12-24. **Goal:** the Treasurer registers a booklet, records each r
 | M2-02 | Collections page, OR booklets tab: register a booklet, see its next number and remaining receipts | Overlapping ranges are refused; a used booklet's range cannot change | Done ([PR #21](https://github.com/dennis-rodriguez-dev/barangay-treasurer-dashboard/pull/21)) |
 | M2-03 | Receipts tab: record a receipt, list, search by number or payor, filter by date | A receipt saves with its audit entry or not at all; a duplicate number is refused; a skipped number gives a warning | Done ([PR #21](https://github.com/dennis-rodriguez-dev/barangay-treasurer-dashboard/pull/21)) |
 | M2-04 | Cancel a spoiled receipt; correct an encoding mistake | The number stays used; the original entry stays readable; both changes need a reason and are audited | Done ([PR #21](https://github.com/dennis-rodriguez-dev/barangay-treasurer-dashboard/pull/21)) |
-| M2-05 | RCD tab: preview, post, list, cancel the newest RCD; migration 0004 | RCD totals equal the sum of its receipts to the centavo; no receipt is in two active RCDs | Not started |
+| M2-05 | RCD tab: preview, post, list, cancel the newest RCD; migration 0004 | RCD totals equal the sum of its receipts to the centavo; no receipt is in two active RCDs | In review |
 | M2-06 | RCD printout | Prints correctly in A4 portrait; a reprint shows the same content as the first print | Not started |
 | M2-07 | Synthetic golden month, milestone verification, documentation | Every total matches the hand-computed expected values; the exit gate is ticked | Not started |
 
@@ -17,7 +17,10 @@ Approved 2026-12-24. **Goal:** the Treasurer registers a booklet, records each r
 | PR | Tasks | Manual Windows check |
 | --- | --- | --- |
 | 1. Official receipts, merged 2026-12-25 ([PR #21](https://github.com/dennis-rodriguez-dev/barangay-treasurer-dashboard/pull/21)) | M2-01 to M2-04 | None |
-| 2. RCD | M2-05 to M2-07 | The one M2 session, before merge: the Collections page in the real window, and the RCD on paper or Print to PDF |
+| 2. Record the RCD, in review | M2-05 and the two findings below | None |
+| 3. Print the RCD and close M2 | M2-06, M2-07 | The one M2 session, before merge: the Collections page in the real window, and the RCD on paper or Print to PDF |
+
+The RCD was split into two PRs on 2026-12-25, because PR 1 came out larger than estimated.
 
 ## Exit gate
 
@@ -34,7 +37,7 @@ Approved 2026-12-24. **Goal:** the Treasurer registers a booklet, records each r
 
 ## Carried into PR 2
 
-Small findings from the PR #21 review:
+Small findings from the PR #21 review, fixed in PR 2:
 
 - The payor and check number fields accept more characters than Rust does; match the limits.
 - If a cancellation saves but the list then fails to reload, show the error on the page.

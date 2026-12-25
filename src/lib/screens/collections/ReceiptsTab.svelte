@@ -102,6 +102,16 @@
     );
   }
 
+  /** After a change was saved: a failure here is shown on the page, not in the closed dialog. */
+  async function reload() {
+    error = '';
+    try {
+      await load(info?.page ?? 1);
+    } catch (failure) {
+      if (!session.handle(failure)) error = messageOf(failure);
+    }
+  }
+
   $effect(() => {
     untrack(() => void show(1));
   });
@@ -155,7 +165,7 @@
         cancelling = null;
         notice = `Receipt ${receipt.number} was cancelled.`;
         notifyDataChanged();
-        await load(info?.page ?? 1);
+        await reload();
       },
       (message) => (dialogError = message),
     );
@@ -200,7 +210,7 @@
         unusedForm = null;
         notice = `Receipt ${unusedNumber} was recorded as cancelled.`;
         notifyDataChanged();
-        await load(info?.page ?? 1);
+        await reload();
       },
       (message) => (dialogError = message),
     );
@@ -276,9 +286,16 @@
         · {detail.payment}{/if}
     </p>
     {#if detail.reason}<p class="message warning">Reason: {detail.reason}</p>{/if}
+    {#if detail.rcd}
+      <p class="message info">
+        Reported in RCD {detail.rcd}. To change this receipt, cancel that RCD first.
+      </p>
+    {/if}
     {#if detail.lines.length > 0}
       <DataTable
-        caption={detail.canChange ? 'Collected for' : 'As first recorded (no longer counted)'}
+        caption={detail.status === 'Posted'
+          ? 'Collected for'
+          : 'As first recorded (no longer counted)'}
         columns={[
           { key: 'account', label: 'Account', wrap: true },
           { key: 'fund', label: 'Fund' },

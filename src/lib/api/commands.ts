@@ -5,6 +5,7 @@ import type {
   AccountsInfo,
   AuditLogInfo,
   BookletsInfo,
+  CancelRcdRequest,
   CancelReceiptRequest,
   CancelUnusedReceiptRequest,
   ChangePasswordRequest,
@@ -23,10 +24,17 @@ import type {
   FundsInfo,
   ListAccountsRequest,
   ListAuditLogRequest,
+  ListRcdsRequest,
   ListReceiptsRequest,
   LoginRequest,
   PostReceiptRequest,
   PreviewReceiptRequest,
+  RcdDetailInfo,
+  RcdFormInfo,
+  RcdIdRequest,
+  RcdPreviewInfo,
+  RcdRequest,
+  RcdsInfo,
   ReceiptFormInfo,
   ReceiptPreviewInfo,
   ReceiptsInfo,
@@ -260,6 +268,36 @@ export function updateOrBooklet(request: UpdateBookletRequest): Promise<Booklets
 /** What the receipt form offers, or what to set up first. */
 export function getReceiptForm(): Promise<ReceiptFormInfo> {
   return invoke<ReceiptFormInfo>('get_receipt_form');
+}
+
+/** How many receipts wait to be reported, and the dates the next RCD can end on. */
+export function getRcdForm(): Promise<RcdFormInfo> {
+  return invoke<RcdFormInfo>('get_rcd_form');
+}
+
+/** One page of RCDs, newest first. */
+export function listRcds(request: ListRcdsRequest): Promise<RcdsInfo> {
+  return invoke<RcdsInfo>('list_rcds', { request });
+}
+
+/** Works out the RCD up to a date, and what blocks it. Saves nothing. */
+export function previewRcd(request: RcdRequest): Promise<RcdPreviewInfo> {
+  return invoke<RcdPreviewInfo>('preview_rcd', { request });
+}
+
+/** One RCD exactly as it was posted. */
+export function getRcd(request: RcdIdRequest): Promise<RcdDetailInfo> {
+  return invoke<RcdDetailInfo>('get_rcd', { request });
+}
+
+/** Posts an RCD and returns it with its number. It can't be edited or deleted afterwards. */
+export function postRcd(request: RcdRequest): Promise<RcdDetailInfo> {
+  return invoke<RcdDetailInfo>('post_rcd', { request });
+}
+
+/** Cancels the newest posted RCD (`transactions.cancel`). Its number stays used. */
+export function cancelRcd(request: CancelRcdRequest): Promise<void> {
+  return invoke<void>('cancel_rcd', { request });
 }
 
 /** One page of official receipts, newest first. Reading it does not postpone the auto-lock. */

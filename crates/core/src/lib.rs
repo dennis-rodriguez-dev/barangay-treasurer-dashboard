@@ -15,7 +15,8 @@
 //! ([`settings`]) and the fiscal year and period model ([`periods`]). M1-11 adds
 //! percentages and the fund template ([`funds`]), and M1-12 the flat chart of
 //! accounts with its bundled standard list ([`accounts`]). M2-01 adds official
-//! receipts and their booklets ([`receipts`]).
+//! receipts and their booklets ([`receipts`]), and M2-05 the Report of Collections
+//! and Deposits ([`rcd`]).
 
 pub mod accounts;
 pub mod auth;
@@ -29,6 +30,7 @@ pub mod money;
 pub mod navigation;
 pub mod periods;
 pub mod permissions;
+pub mod rcd;
 pub mod receipts;
 pub mod settings;
 

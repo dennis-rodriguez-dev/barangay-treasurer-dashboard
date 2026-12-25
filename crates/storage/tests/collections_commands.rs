@@ -1,4 +1,4 @@
-//! The Collections commands (M2, decision 0015) through the command guard,
+//! The Collections commands (M2, decisions 0015 and 0016) through the command guard,
 //! exactly as the Tauri shell calls them: session, then feature, then
 //! permission, then the service. Each rule runs with the default
 //! entitlements and with every feature on. Synthetic data, temporary folders
@@ -12,10 +12,12 @@ use treasurer_core::{
     Edition, Entitlements, Feature, Permission, Role, format_iso_date, ph_date_of,
 };
 use treasurer_storage::commands::{
-    self, CancelReceiptRequest, CancelUnusedReceiptRequest, CommandContext, CommandError,
-    CommandErrorKind, CorrectReceiptRequest, CreateBookletRequest, CreateFiscalYearRequest,
-    ListReceiptsRequest, LoginRequest, PostReceiptRequest, PreviewReceiptRequest,
-    ReceiptLineRequest, ReceiptRequest, Secret, UpdateBookletRequest, table,
+    self, CancelRcdRequest, CancelReceiptRequest, CancelUnusedReceiptRequest, CommandContext,
+    CommandError, CommandErrorKind, CorrectReceiptRequest, CreateBookletRequest,
+    CreateFiscalYearRequest, ListRcdsRequest, ListReceiptsRequest, LoginRequest,
+    PostReceiptRequest, PreviewReceiptRequest, RcdIdRequest, RcdRequest, ReceiptLineRequest,
+    ReceiptRequest, SaveBarangayProfileRequest, SaveSignatoriesRequest, Secret,
+    UpdateBookletRequest, table,
 };
 use treasurer_storage::users::{create_first_administrator, create_user};
 use treasurer_storage::{
@@ -146,6 +148,17 @@ fn receipt(number: &str, amount: &str, now: Moment) -> ReceiptRequest {
     }
 }
 
+fn up_to(now: Moment) -> RcdRequest {
+    RcdRequest { to: today(now) }
+}
+
+fn cancel_first_rcd() -> CancelRcdRequest {
+    CancelRcdRequest {
+        id: 1,
+        reason: "Wrong date".into(),
+    }
+}
+
 fn everything() -> ListReceiptsRequest {
     ListReceiptsRequest {
         query: String::new(),
@@ -155,8 +168,25 @@ fn everything() -> ListReceiptsRequest {
     }
 }
 
-/// The Treasurer's set-up steps: fiscal year, funds and accounts.
+/// The Administrator's profile, then the Treasurer's set-up steps: fiscal
+/// year, funds and accounts.
 fn prepare(s: &mut Setup, now: Moment) {
+    login(s, "admin", now);
+    let profile = SaveBarangayProfileRequest {
+        barangay_name: "Barangay Synthetic".into(),
+        municipality: "Synthetic Town".into(),
+        province: "Synthetic Province".into(),
+        region: "Synthetic Region".into(),
+        address: String::new(),
+        contact: String::new(),
+    };
+    commands::save_barangay_profile(&mut s.context, profile, now).unwrap();
+    let names = SaveSignatoriesRequest {
+        punong_barangay_name: String::new(),
+        treasurer_name: "Tess Treasurer".into(),
+    };
+    commands::save_signatories(&mut s.context, names, now).unwrap();
+    commands::logout(&mut s.context, now).unwrap();
     login(s, "treasurer", now);
     let year = today(now)[..4].parse().unwrap();
     commands::create_fiscal_year(&mut s.context, CreateFiscalYearRequest { year }, now).unwrap();
@@ -265,13 +295,32 @@ fn every_command(s: &mut Setup, now: Moment) -> Vec<(&'static str, Option<Comman
             "list_receipts",
             outcome(commands::list_receipts(c, everything(), now)),
         ),
+        ("get_rcd_form", outcome(commands::get_rcd_form(c, now))),
+        (
+            "preview_rcd",
+            outcome(commands::preview_rcd(c, up_to(now), now)),
+        ),
+        ("post_rcd", outcome(commands::post_rcd(c, up_to(now), now))),
+        (
+            "get_rcd",
+            outcome(commands::get_rcd(c, RcdIdRequest { id: 1 }, now)),
+        ),
+        (
+            "list_rcds",
+            outcome(commands::list_rcds(c, ListRcdsRequest { page: 1 }, now)),
+        ),
+        (
+            "cancel_rcd",
+            outcome(commands::cancel_rcd(c, cancel_first_rcd(), now)),
+        ),
     ]
 }
 
 fn stored(s: &mut Setup) -> i64 {
     count(
         s,
-        "SELECT (SELECT count(*) FROM or_booklets) + (SELECT count(*) FROM official_receipts)",
+        "SELECT (SELECT count(*) FROM or_booklets) + (SELECT count(*) FROM official_receipts) \
+         + (SELECT count(*) FROM rcds)",
     )
 }
 
@@ -296,6 +345,12 @@ fn every_command_is_in_the_table_with_its_feature_and_permission() {
             Permission::TransactionsCancel,
             true,
         ),
+        (&table::GET_RCD_FORM, Permission::CollectionsPost, false),
+        (&table::LIST_RCDS, Permission::CollectionsPost, false),
+        (&table::PREVIEW_RCD, Permission::CollectionsPost, false),
+        (&table::GET_RCD, Permission::CollectionsPost, false),
+        (&table::POST_RCD, Permission::CollectionsPost, true),
+        (&table::CANCEL_RCD, Permission::TransactionsCancel, true),
     ] {
         assert!(table::COMMANDS.contains(spec), "{}", spec.name);
         assert_eq!(
@@ -409,14 +464,17 @@ fn a_read_only_session_reads_and_saves_nothing() {
     let now = Moment::now();
     prepare(&mut s, now);
     login(&mut s, "treasurer", now);
-    // Booklet 1 has receipt 0051; booklet 2 is unused.
+    // Booklet 1 has receipt 0051, in RCD 1, and 0052, not reported yet;
+    // booklet 2 is unused.
     commands::create_or_booklet(&mut s.context, booklet("", now), now).unwrap();
-    commands::create_or_booklet(&mut s.context, booklet("B", now), now).unwrap();
     let post = |number: &str| PostReceiptRequest {
         receipt: receipt(number, "50", now),
         allow_skipped: false,
     };
     commands::post_receipt(&mut s.context, post("51"), now).unwrap();
+    commands::post_rcd(&mut s.context, up_to(now), now).unwrap();
+    commands::post_receipt(&mut s.context, post("52"), now).unwrap();
+    commands::create_or_booklet(&mut s.context, booklet("B", now), now).unwrap();
     commands::logout(&mut s.context, now).unwrap();
     db(&mut s)
         .connection()
@@ -435,12 +493,16 @@ fn a_read_only_session_reads_and_saves_nothing() {
     commands::preview_receipt(
         c,
         PreviewReceiptRequest {
-            receipt: receipt("52", "50", now),
+            receipt: receipt("53", "50", now),
             replaces: None,
         },
         now,
     )
     .unwrap();
+
+    commands::get_rcd_form(c, now).unwrap();
+    commands::list_rcds(c, ListRcdsRequest { page: 1 }, now).unwrap();
+    commands::preview_rcd(c, up_to(now), now).unwrap();
 
     let update = UpdateBookletRequest {
         id: 2,
@@ -451,18 +513,18 @@ fn a_read_only_session_reads_and_saves_nothing() {
         received_on: today(now),
     };
     let correct = CorrectReceiptRequest {
-        id: 1,
-        receipt: receipt("51", "60", now),
+        id: 2,
+        receipt: receipt("52", "60", now),
         reason: "Typing mistake".into(),
         allow_skipped: false,
     };
     let cancel = CancelReceiptRequest {
-        id: 1,
+        id: 2,
         reason: "Payor left".into(),
     };
     let unused = CancelUnusedReceiptRequest {
         booklet_id: 1,
-        number: "52".into(),
+        number: "53".into(),
         date: today(now),
         reason: "Torn form".into(),
         allow_skipped: false,
@@ -478,7 +540,7 @@ fn a_read_only_session_reads_and_saves_nothing() {
         ),
         (
             "post_receipt",
-            kind(commands::post_receipt(c, post("52"), now)),
+            kind(commands::post_receipt(c, post("53"), now)),
         ),
         (
             "correct_receipt",
@@ -492,15 +554,24 @@ fn a_read_only_session_reads_and_saves_nothing() {
             "cancel_unused_receipt",
             kind(commands::cancel_unused_receipt(c, unused, now)),
         ),
+        ("post_rcd", kind(commands::post_rcd(c, up_to(now), now))),
+        (
+            "cancel_rcd",
+            kind(commands::cancel_rcd(c, cancel_first_rcd(), now)),
+        ),
     ] {
         assert_eq!(kind, CommandErrorKind::ReadOnly, "{name}");
     }
-    assert_eq!(stored(&mut s), 3);
+    assert_eq!(stored(&mut s), 5);
     assert_eq!(
         count(
             &mut s,
             "SELECT count(*) FROM official_receipts WHERE status = 'posted'"
         ),
+        2
+    );
+    assert_eq!(
+        count(&mut s, "SELECT count(*) FROM rcds WHERE status = 'posted'"),
         1
     );
 }
@@ -617,6 +688,75 @@ fn the_treasurer_sees_formatted_receipts_and_booklets() {
 }
 
 #[test]
+fn the_treasurer_sees_a_formatted_rcd() {
+    let mut s = setup(Entitlements::for_edition(Edition::Standard));
+    let now = Moment::now();
+    prepare(&mut s, now);
+    login(&mut s, "treasurer", now);
+    let c = &mut s.context;
+    commands::create_or_booklet(c, booklet("", now), now).unwrap();
+    let form = commands::get_rcd_form(c, now).unwrap();
+    assert!(!form.ready && form.latest.is_empty());
+    let post = PostReceiptRequest {
+        receipt: receipt("51", "1,234.5", now),
+        allow_skipped: false,
+    };
+    commands::post_receipt(c, post, now).unwrap();
+    let form = commands::get_rcd_form(c, now).unwrap();
+    assert!(form.ready && form.waiting.starts_with("1 unreported receipt,"));
+    assert_eq!((&form.earliest, &form.latest), (&today(now), &today(now)));
+
+    let preview = commands::preview_rcd(c, up_to(now), now).unwrap();
+    assert!(preview.blocked.is_empty());
+    let posted = commands::post_rcd(c, up_to(now), now).unwrap();
+    assert_eq!(posted.report, preview.report);
+    assert_eq!(
+        commands::get_rcd(c, RcdIdRequest { id: posted.rcd.id }, now).unwrap(),
+        posted
+    );
+    assert_eq!(
+        (posted.rcd.status.as_str(), posted.rcd.total.as_str()),
+        ("Posted", "₱1,234.50")
+    );
+    assert!(posted.rcd.can_cancel && posted.rcd.number.ends_with("-0001"));
+    let report = &posted.report;
+    assert_eq!(report.treasurer_name, "Tess Treasurer");
+    assert_eq!(
+        (report.cash.as_str(), report.check.as_str()),
+        ("₱1,234.50", "₱0.00")
+    );
+    let balance = &report.booklets[0];
+    assert_eq!(balance.beginning.quantity, "");
+    assert_eq!(
+        (
+            balance.received.quantity.as_str(),
+            balance.issued.numbers.as_str(),
+            balance.ending.numbers.as_str()
+        ),
+        ("50", "0051", "0052 to 0100")
+    );
+
+    // The receipt shows its RCD and can't be changed any more.
+    let row = commands::list_receipts(c, everything(), now)
+        .unwrap()
+        .receipts
+        .remove(0);
+    assert_eq!((row.can_change, &row.rcd), (false, &posted.rcd.number));
+
+    commands::cancel_rcd(c, cancel_first_rcd(), now).unwrap();
+    let list = commands::list_rcds(c, ListRcdsRequest { page: 1 }, now).unwrap();
+    assert_eq!(
+        (list.rcds[0].status.as_str(), list.rcds[0].can_cancel),
+        ("Cancelled", false)
+    );
+    let row = commands::list_receipts(c, everything(), now)
+        .unwrap()
+        .receipts
+        .remove(0);
+    assert!(row.can_change && row.rcd.is_empty());
+}
+
+#[test]
 fn reading_collections_does_not_postpone_the_auto_lock() {
     let mut s = setup(Entitlements::for_edition(Edition::Standard));
     let start = Moment::now();
@@ -626,6 +766,8 @@ fn reading_collections_does_not_postpone_the_auto_lock() {
         commands::list_receipts(&mut s.context, everything(), at(minute)).unwrap();
         commands::list_or_booklets(&mut s.context, at(minute)).unwrap();
         commands::get_receipt_form(&mut s.context, at(minute)).unwrap();
+        commands::get_rcd_form(&mut s.context, at(minute)).unwrap();
+        commands::list_rcds(&mut s.context, ListRcdsRequest { page: 1 }, at(minute)).unwrap();
     }
     assert_eq!(
         commands::list_or_booklets(&mut s.context, at(11))
