@@ -599,6 +599,113 @@ fn a_wrongly_typed_number_can_be_corrected_and_is_free_again() {
     s.post(&s.cash("52", "2027-03-02", "50")).unwrap();
 }
 
+/// The safeguards on a corrected number: the wrong number stays on record
+/// and in the audit log for good, and it can only be recorded again as a new
+/// receipt that passes every check.
+#[test]
+fn a_wrong_number_stays_on_record_and_is_not_reused_improperly() {
+    let mut s = setup();
+    let treasurer = s.treasurer;
+    let entries = |s: &Setup| -> Vec<(String, ReceiptStatus)> {
+        let mut all = list_receipts(s.db.connection(), &ReceiptFilter::default(), 1)
+            .unwrap()
+            .receipts;
+        all.sort_by_key(|receipt| receipt.id);
+        all.into_iter().map(|r| (r.number, r.status)).collect()
+    };
+    s.post(&s.cash("51", "2027-03-02", "50")).unwrap();
+    let wrong = s.cash("54", "2027-03-05", "70");
+    let wrong_id = post_receipt(&mut s.db, &treasurer, &wrong, true, now()).unwrap();
+    let posted_entry = last_entry(&s.db);
+    let right = s.cash("52", "2027-03-05", "70");
+    let right_id = correct_receipt(
+        &mut s.db,
+        &treasurer,
+        wrong_id,
+        &right,
+        "Number typed as 54 instead of 52",
+        false,
+        now(),
+    )
+    .unwrap();
+
+    // The wrong entry keeps its number, amount and reason.
+    let old = s.receipt(wrong_id);
+    assert_eq!(old.number, "0000054");
+    assert_eq!(old.status, ReceiptStatus::Replaced);
+    assert_eq!(old.total, Money::from_centavos(7_000));
+    assert_eq!(
+        old.reason.as_deref(),
+        Some("Number typed as 54 instead of 52")
+    );
+    // Both audit entries name it, and the correction links the two.
+    assert!(posted_entry.4.contains("0000054"));
+    let (action, user, entity, before, after) = last_entry(&s.db);
+    assert_eq!(action, "receipts.correct");
+    assert_eq!((user, entity), (treasurer.user_id, right_id.to_string()));
+    assert!(before.unwrap().contains("0000054"));
+    let after: serde_json::Value = serde_json::from_str(&after).unwrap();
+    assert_eq!(after["number"], "0000052");
+    assert_eq!(after["replaces_entry"], wrong_id);
+    assert_eq!(after["reason"], "Number typed as 54 instead of 52");
+
+    // The replaced entry can't be brought back, changed or removed.
+    let again = s.cash("55", "2027-03-05", "70");
+    let error =
+        s.refused(|s| correct_receipt(&mut s.db, &treasurer, wrong_id, &again, "x", true, now()));
+    assert!(matches!(error, StorageError::ReceiptNotPosted));
+    let error = s.refused(|s| cancel_receipt(&mut s.db, &treasurer, wrong_id, "x", now()));
+    assert!(matches!(error, StorageError::ReceiptNotPosted));
+    for sql in [
+        format!("DELETE FROM official_receipts WHERE id = {wrong_id}"),
+        format!("UPDATE official_receipts SET receipt_number = 55 WHERE id = {wrong_id}"),
+        format!(
+            "UPDATE official_receipts SET status = 'posted', status_reason = NULL, \
+             status_at = NULL, status_by_user_id = NULL WHERE id = {wrong_id}"
+        ),
+    ] {
+        assert!(s.db.connection().execute(&sql, []).is_err(), "{sql}");
+    }
+
+    // Recording 54 later is an ordinary new receipt: not out of sequence
+    // without a confirmation, not out of date order, and only once.
+    let real = s.cash("54", "2027-03-06", "90");
+    let error = s.refused(|s| s.post(&real));
+    assert!(matches!(error, StorageError::ReceiptNumbersSkipped { .. }));
+    s.post(&s.cash("53", "2027-03-06", "80")).unwrap();
+    let early = s.cash("54", "2027-03-05", "90");
+    let error = s.refused(|s| s.post(&early));
+    assert!(matches!(error, StorageError::ReceiptDateRefused { .. }));
+    let real_id = s.post(&real).unwrap();
+    let error = s.refused(|s| s.post(&real));
+    assert!(matches!(error, StorageError::ReceiptNumberTaken { .. }));
+
+    // A cancelled number is never free again, by correction or otherwise.
+    cancel_receipt(&mut s.db, &treasurer, real_id, "Void", now()).unwrap();
+    let onto = s.cash("54", "2027-03-06", "80");
+    let id_53 = id_where(
+        &s.db,
+        "SELECT id FROM official_receipts WHERE receipt_number = 53",
+    );
+    let error =
+        s.refused(|s| correct_receipt(&mut s.db, &treasurer, id_53, &onto, "x", true, now()));
+    assert!(matches!(error, StorageError::ReceiptNumberTaken { .. }));
+    let error = s.refused(|s| s.post(&onto));
+    assert!(matches!(error, StorageError::ReceiptNumberTaken { .. }));
+
+    let expected: Vec<(String, ReceiptStatus)> = [
+        ("0000051", ReceiptStatus::Posted),
+        ("0000054", ReceiptStatus::Replaced),
+        ("0000052", ReceiptStatus::Posted),
+        ("0000053", ReceiptStatus::Posted),
+        ("0000054", ReceiptStatus::Cancelled),
+    ]
+    .map(|(number, status)| (number.to_owned(), status))
+    .into();
+    assert_eq!(entries(&s), expected);
+    assert!(s.db.verify_audit_chain().unwrap().status().is_intact());
+}
+
 // ----- Who, and what the database refuses ------------------------------------------
 
 #[test]
