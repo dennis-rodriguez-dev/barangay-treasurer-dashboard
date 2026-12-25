@@ -1,6 +1,6 @@
 # Milestone 3: Cashbook, deposits and month close, task plan
 
-Approved 2026-12-25, D1 to D8 as recommended. **In progress.** **Goal:** the Treasurer records where collections are deposited, sees both cashbooks computed from posted records, and closes and prints each month. Scope: the M3 row of the [roadmap](roadmap.md), plus money the bank credits directly, such as the National Tax Allotment (approved with the plan). Rules: decision [0017](../dev/decisions/0017-bank-accounts-opening-balances-and-deposits.md); closing gets its own record in part 3.
+Approved 2026-12-25, D1 to D8 as recommended. **In progress.** **Goal:** the Treasurer records where collections are deposited, sees both cashbooks computed from posted records, and closes and prints each month. Scope: the M3 row of the [roadmap](roadmap.md), plus money the bank credits directly, such as the National Tax Allotment (approved with the plan). Rules: decisions [0017](../dev/decisions/0017-bank-accounts-opening-balances-and-deposits.md) and [0018](../dev/decisions/0018-closing-and-reopening-months.md) (closing and reopening).
 
 | ID | Deliverables | Done when | Status |
 | --- | --- | --- | --- |
@@ -10,9 +10,9 @@ Approved 2026-12-25, D1 to D8 as recommended. **In progress.** **Goal:** the Tre
 | M3-04 | RCD link: a deposited RCD is locked; the RCD's deposits part is filled in | A deposited RCD cannot be cancelled, even with direct SQL | Done ([PR #26](https://github.com/dennis-rodriguez-dev/barangay-treasurer-dashboard/pull/26)) |
 | M3-05 | Direct bank credits: record, list, cancel | A credit appears in cash in bank only, and never in cash in treasury or an RCD | Done ([PR #28](https://github.com/dennis-rodriguez-dev/barangay-treasurer-dashboard/pull/28)) |
 | M3-06 | Cash in treasury and cash in bank books for any month | Every line comes from a posted record; each balance equals opening plus receipts minus payments, to the centavo | Done ([PR #28](https://github.com/dennis-rodriguez-dev/barangay-treasurer-dashboard/pull/28)) |
-| M3-07 | Close month (Treasurer) and reopen (Administrator) | No receipt, RCD, deposit or credit can be posted or cancelled in a closed month, even with direct SQL; closing again with no changes gives identical balances | Planned |
-| M3-08 | Cashbook printout | Prints correctly in A4 portrait; a closed month reprints with the same content | Planned |
-| M3-09 | Golden month extended; milestone verification; documentation | Both books match the hand-computed values to the centavo; the exit gate is ticked | Planned |
+| M3-07 | Close month (Treasurer) and reopen (Administrator) | No receipt, RCD, deposit or credit can be posted or cancelled in a closed month, even with direct SQL; closing again with no changes gives identical balances | In review |
+| M3-08 | Cashbook printout | Prints correctly in A4 portrait; a closed month reprints with the same content | In review |
+| M3-09 | Golden month extended; milestone verification; documentation | Both books match the hand-computed values to the centavo; the exit gate is ticked | In review |
 
 ## Pull requests
 
@@ -25,6 +25,8 @@ Approved 2026-12-25, D1 to D8 as recommended. **In progress.** **Goal:** the Tre
 Each part starts only when the owner asks for it.
 
 ## Exit gate
+
+Ticked once the Windows session has passed and part 3 is merged.
 
 - [ ] Every "Done when" line above
 - [ ] Cancelling a deposit makes its collections available again, and the cancelled deposit stays readable

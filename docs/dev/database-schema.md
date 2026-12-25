@@ -2,7 +2,7 @@
 
 The tables in the encrypted database and the migration that created them. The SQL in `crates/storage/migrations/` is the source of truth; `crates/storage/tests/expected_schema.sql` is the full current schema, checked by CI. Rules for changing the schema: [decision 0003](decisions/0003-migrations-and-safety-copies.md).
 
-**Current version: 6** (migration 0006, M3-05).
+**Current version: 7** (migration 0007, M3-07).
 
 ## Conventions
 
@@ -83,7 +83,18 @@ Rules and reasons: [decision 0017](decisions/0017-bank-accounts-opening-balances
 | `bank_credits` | Money the bank credited directly: date, period, bank account, bank reference, source, amount, status | A posted one can change once, to `cancelled`, with a reason, time and user. The same account, date and reference is posted at most once | M3-05 |
 | `bank_credit_lines` | Income account, fund and amount of each line | Never changed; never more than the credit's total | M3-05 |
 
-The cashbooks (M3-06) have no table. They are computed from `rcds`, `deposits`, `bank_credits` and the opening balances.
+The cashbooks (M3-06) have no table. They are computed from `rcds`, `deposits`, `bank_credits` and the opening balances, or from the newest closing before the month.
+
+## Tables (migration 0007)
+
+Rules and reasons: [decision 0018](decisions/0018-closing-and-reopening-months.md). Triggers refuse every delete.
+
+| Table | Purpose | Notes | Used from |
+| --- | --- | --- | --- |
+| `month_closings` | One row each time a month is closed: who, when and the names it prints; then who reopened it, when and why | A month has at most one closing in effect. It changes once, when it is reopened, and only the newest can be | M3-07 |
+| `month_closing_balances` | The closing balance of cash in treasury (no bank account) and of every bank account, with the account as printed | Never changed. May be below zero, for later bank charges | M3-07 |
+
+New triggers on `accounting_periods` allow `status` to change only together with a closing or a reopening. New triggers on `official_receipts`, `rcds`, `deposits`, `bank_credits`, `opening_balances`, `opening_cash_items` and the opening balance in `bank_accounts` refuse every change in a closed month.
 
 ## Change history
 
@@ -95,3 +106,4 @@ The cashbooks (M3-06) have no table. They are computed from `rcds`, `deposits`, 
 | 4 | `0004_rcd.sql` | M2-05 | RCDs with a copy of everything they print, and triggers that keep a posted RCD, its receipts and its booklets unchanged |
 | 5 | `0005_deposits.sql` | M3-01 to M3-04 | Bank accounts, opening balances and deposits, with triggers that keep a posted deposit final and lock its RCDs |
 | 6 | `0006_bank_credits.sql` | M3-05 | Direct bank credits and their lines, with triggers that keep a posted credit final |
+| 7 | `0007_month_closing.sql` | M3-07 | Month closings and their balances, with triggers that keep closed months unchanged |
