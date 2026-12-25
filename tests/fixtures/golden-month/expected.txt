@@ -3,6 +3,10 @@
 #   rcd     | number | status | first date | last date | receipts | cash | checks | total
 #   fund    | code | amount
 #   account | code | amount
+#   book    | cash book | opening balance of March
+#   entry   | date | reference | received | paid out | balance
+#   closing | total received | total paid out | closing balance
+#   april   | opening balance of April
 #   booklet | beginning | received | issued | ending   (quantity: numbers)
 
 rcd|2027-03-0001|posted|2027-03-01|2027-03-05|6|₱2,100.00|₱1,250.75|₱3,350.75
@@ -55,3 +59,23 @@ month|₱3,541.60|₱1,251,151.97|₱1,254,693.57
 month-fund|DF|₱246,913.58
 month-fund|GF|₱1,007,309.58
 month-fund|SK|₱470.41
+
+# The cashbooks (M3-09).
+book|treasury|₱1,000.00
+entry|2027-03-05|2027-03-0001|₱3,350.75||₱4,350.75
+entry|2027-03-08|DS-001||₱4,350.75|₱0.00
+entry|2027-03-12|2027-03-0003|₱10,308.70||₱10,308.70
+entry|2027-03-15|DS-002||₱10,308.70|₱0.00
+entry|2027-03-19|2027-03-0004|₱2,920.40||₱2,920.40
+entry|2027-03-22|DS-003||₱2,920.40|₱0.00
+entry|2027-03-31|2027-03-0005|₱1,238,113.72||₱1,238,113.72
+closing|₱1,254,693.57|₱17,579.85|₱1,238,113.72
+april|₱1,238,113.72
+
+book|bank|₱50,000.00
+entry|2027-03-08|DS-001|₱4,350.75||₱54,350.75
+entry|2027-03-10|CM-001|₱100,000.00||₱154,350.75
+entry|2027-03-15|DS-002|₱10,308.70||₱164,659.45
+entry|2027-03-22|DS-003|₱2,920.40||₱167,579.85
+closing|₱117,579.85|₱0.00|₱167,579.85
+april|₱167,579.85
