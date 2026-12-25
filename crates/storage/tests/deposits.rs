@@ -529,8 +529,8 @@ fn a_deposit_of_the_money_on_hand_locks_the_opening_balances_until_cancelled() {
     for sql in [
         "UPDATE opening_balances SET start_date = '2027-01-01'",
         "UPDATE opening_cash_items SET replaced_at = 'x'",
-        "INSERT INTO opening_cash_items (description, form, amount_centavos, \
-         created_by_user_id, created_at) VALUES ('x', 'cash', 1, 1, 'x')",
+        "INSERT INTO opening_cash_items (description, form, amount_centavos, start_date, \
+         created_by_user_id, created_at) VALUES ('x', 'cash', 1, '2027-03-01', 1, 'x')",
         "UPDATE bank_accounts SET opening_centavos = 1",
         "INSERT INTO bank_accounts (bank_name, branch, account_name, account_number, \
          opening_centavos, created_by_user_id, created_at, updated_at) \
@@ -539,6 +539,7 @@ fn a_deposit_of_the_money_on_hand_locks_the_opening_balances_until_cancelled() {
         s.sqlite_refuses(sql, "uses the opening balances");
     }
 
+    let covered = get_deposit(s.db.connection(), id).unwrap().1;
     s.cancel(id).unwrap();
     s.save(&corrected).unwrap();
     assert_eq!(s.waiting().len(), 1);
@@ -550,6 +551,9 @@ fn a_deposit_of_the_money_on_hand_locks_the_opening_balances_until_cancelled() {
     let (deposit, items) = get_deposit(s.db.connection(), id).unwrap();
     assert_eq!(deposit.reason.as_deref(), Some("Wrong account"));
     assert_eq!(items[0].amount, Money::from_centavos(100_000));
+    // Its date too, although the start month was corrected.
+    assert_eq!(items, covered);
+    assert_eq!(items[0].date, "2027-03-01");
     assert!(s.chain_is_intact());
 }
 
@@ -557,9 +561,22 @@ fn a_deposit_of_the_money_on_hand_locks_the_opening_balances_until_cancelled() {
 fn a_deposit_of_an_rcd_leaves_the_opening_balances_correctable() {
     let mut s = setup();
     let (rcd, _) = s.two_rcds();
-    s.deposit("2027-03-06", &[cash(rcd)]).unwrap();
+    let id = s.deposit("2027-03-06", &[cash(rcd)]).unwrap();
+    let records = |s: &Setup| {
+        let c = s.db.connection();
+        (
+            get_deposit(c, id).unwrap(),
+            get_rcd(c, rcd).unwrap(),
+            deposits_of_rcd(c, rcd).unwrap(),
+        )
+    };
+    let before = records(&s);
     let details = s.opening("2027-02-01", &[line("Old", "cash", "5")], "7");
     assert!(s.save(&details).unwrap());
+    // The correction is audited, and changes no deposit or RCD.
+    assert_eq!(s.last_audit().0, "opening_balances.save");
+    assert_eq!(records(&s), before);
+    assert!(s.chain_is_intact());
     // A closed start month locks them.
     s.db.connection()
         .execute(

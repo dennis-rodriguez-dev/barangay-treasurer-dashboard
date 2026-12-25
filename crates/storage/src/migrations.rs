@@ -461,5 +461,5 @@ mod tests {
     }
 
     const FROZEN_0005_CHECKSUM: &str =
-        "38395d3b2199e4be52afe5fd7c4c561eeaca713141d40f9f89829237dd9ee914";
+        "63e01c1d6dc7f34138889785817c135062fb19c550facf452e12bac687fb2e27";
 }

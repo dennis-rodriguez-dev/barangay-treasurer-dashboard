@@ -95,7 +95,7 @@ pub fn undeposited(connection: &Connection) -> StorageResult<Vec<DepositItem>> {
     let mut statement = connection.prepare(
         "WITH money AS ( \
              SELECT NULL AS rcd_id, o.id AS opening_id, o.description AS description, \
-                 (SELECT start_date FROM opening_balances) AS date, o.form AS form, \
+                 o.start_date AS date, o.form AS form, \
                  o.amount_centavos AS amount \
              FROM opening_cash_items o WHERE o.replaced_at IS NULL \
              UNION ALL \
@@ -344,7 +344,7 @@ pub fn get_deposit(connection: &Connection, id: i64) -> StorageResult<(Deposit, 
     let deposit = summary(connection, id)?;
     let mut statement = connection.prepare(
         "SELECT i.rcd_id, i.opening_cash_item_id, coalesce(r.number, o.description), \
-         coalesce(r.to_date, (SELECT start_date FROM opening_balances)), i.form, \
+         coalesce(r.to_date, o.start_date), i.form, \
          i.amount_centavos FROM deposit_items i LEFT JOIN rcds r ON r.id = i.rcd_id \
          LEFT JOIN opening_cash_items o ON o.id = i.opening_cash_item_id \
          WHERE i.deposit_id = ?1 ORDER BY i.id",

@@ -218,7 +218,7 @@ pub fn save_opening_balances(
              updated_at = excluded.updated_at",
             (&start, actor.user_id, &at),
         )?;
-        if old.is_none_or(|old| old.lines != new.lines) {
+        if old.is_none_or(|old| old.lines != new.lines || old.start_date != start) {
             c.execute(
                 "UPDATE opening_cash_items SET replaced_at = ?1 WHERE replaced_at IS NULL",
                 [&at],
@@ -226,11 +226,12 @@ pub fn save_opening_balances(
             for line in &new.lines {
                 c.execute(
                     "INSERT INTO opening_cash_items (description, form, amount_centavos, \
-                     created_by_user_id, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+                     start_date, created_by_user_id, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
                     (
                         &line.description,
                         line.form.key(),
                         line.amount.centavos(),
+                        &start,
                         actor.user_id,
                         &at,
                     ),

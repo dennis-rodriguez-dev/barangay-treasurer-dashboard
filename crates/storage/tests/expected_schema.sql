@@ -189,6 +189,8 @@ CREATE TABLE opening_cash_items (
     description         TEXT NOT NULL CHECK (length(trim(description)) > 0),
     form                TEXT NOT NULL CHECK (form IN ('cash', 'check')),
     amount_centavos     INTEGER NOT NULL CHECK (amount_centavos > 0),
+    -- The start date it was saved with, so a deposit of it never changes.
+    start_date          TEXT NOT NULL CHECK (start_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-01'),
     replaced_at         TEXT,
     created_by_user_id  INTEGER NOT NULL REFERENCES users (id),
     created_at          TEXT NOT NULL
@@ -617,6 +619,7 @@ WHEN OLD.replaced_at IS NOT NULL
     OR NEW.description IS NOT OLD.description
     OR NEW.form IS NOT OLD.form
     OR NEW.amount_centavos IS NOT OLD.amount_centavos
+    OR NEW.start_date IS NOT OLD.start_date
     OR NEW.created_by_user_id IS NOT OLD.created_by_user_id
     OR NEW.created_at IS NOT OLD.created_at
 BEGIN
