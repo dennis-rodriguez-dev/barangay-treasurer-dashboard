@@ -2,7 +2,7 @@
 
 An offline-first Windows desktop application for Philippine barangay treasurers. It records collections, official receipts, deposits, disbursements, budget, bank reconciliation and property, and computes cashbooks, fund balances and standard reports from that single record.
 
-> **Status:** pre-release, in active development. **M1 - Foundation is complete**: every task and exit-gate item is done ([M1 plan](docs/milestones/M1-foundation-plan.md)). M2 (Collections and official receipts) is in progress: official receipts and booklets (M2-01 to M2-04) are done, and the RCD (M2-05 to M2-07) has not started ([M2 plan](docs/milestones/M2-collections-plan.md)). Not ready for use with real barangay data.
+> **Status:** pre-release, in active development. **M1 - Foundation is complete**: every task and exit-gate item is done ([M1 plan](docs/milestones/M1-foundation-plan.md)). M2 (Collections and official receipts) is in progress: official receipts and booklets (M2-01 to M2-04) are done, posting an RCD (M2-05) is in review, and its printout and the milestone check (M2-06, M2-07) have not started ([M2 plan](docs/milestones/M2-collections-plan.md)). Not ready for use with real barangay data.
 
 ## Project overview
 
@@ -125,6 +125,7 @@ npx tauri build    # Windows installer (unsigned during MVP development)
 - **Settings are a fixed list.** The Administrator edits the barangay profile, signatories, auto-lock time, provisional RCD and DV number formats and text size; only an allow-list of settings can be changed, and each change is audited with its value before and after. The Treasurer creates fiscal years, each with 12 open monthly periods. See [decision 0010](docs/dev/decisions/0010-settings-fiscal-years-and-periods.md).
 - **Funds and accounts are never deleted.** The Treasurer loads the standard funds and a provisional account list, and can add, edit and deactivate them. Funds are monitoring categories, not bank accounts; their set-aside percentages are shown with their legal basis but never enforced. Once another record refers to a fund or account, its code cannot change. See [decision 0013](docs/dev/decisions/0013-funds-and-chart-of-accounts.md).
 - **Every official receipt number is accounted for.** Receipts come from registered booklets; a number is used once, skipped numbers stay listed as missing, and a saved receipt is never edited or deleted, only cancelled or corrected with a reason. See [decision 0015](docs/dev/decisions/0015-collections-and-official-receipts.md).
+- **A posted RCD never changes.** It takes every unreported receipt up to one date, keeps its own copy of what it shows, and fixes its receipts. Only the newest one can be cancelled, and its number is never reused. See [decision 0016](docs/dev/decisions/0016-rcd-posting-snapshots-and-late-receipts.md).
 - **Locked-down web view.** A strict Content Security Policy and minimal Tauri capabilities: the UI can only reach the Rust core through the app's own commands.
 
 ## Roadmap
