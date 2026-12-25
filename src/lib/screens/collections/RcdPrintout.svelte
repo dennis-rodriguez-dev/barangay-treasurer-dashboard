@@ -2,9 +2,9 @@
   /**
    * The RCD on paper (M2-06): A4 portrait, one line per receipt. It is hidden on the screen and
    * is the only thing printed while an RCD is open (`.printout` in app.css). It shows only what
-   * Rust stored when the RCD was posted, with no print date, so a reprint is always the same.
-   * The layout is provisional (docs/dev/open-questions.md, 4 and 8). The deposits part is blank
-   * until M3.
+   * Rust stored when the RCD was posted, with no print date, so a reprint is always the same,
+   * except part B, which lists the deposits recorded so far (decision 0017) and leaves blank rows
+   * to write on. The layout is provisional (docs/dev/open-questions.md, 4 and 8).
    */
   import type { RcdDetailInfo } from '../../api/commands';
 
@@ -112,7 +112,15 @@
         </tr>
       </thead>
       <tbody>
-        {#each [1, 2, 3] as row (row)}
+        {#each detail.deposits as deposit (deposit.id)}
+          <tr>
+            <td>{deposit.account}</td>
+            <td>{deposit.reference}</td>
+            <td>{deposit.date}</td>
+            <td class="amount">{deposit.amount}</td>
+          </tr>
+        {/each}
+        {#each [1, 2, 3].slice(detail.deposits.length) as row (row)}
           <tr><td></td><td></td><td></td><td></td></tr>
         {/each}
       </tbody>

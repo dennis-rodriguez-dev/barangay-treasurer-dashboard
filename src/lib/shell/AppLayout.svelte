@@ -7,6 +7,7 @@
   import ChangePasswordPage from '../screens/ChangePasswordPage.svelte';
   import CollectionsPage from '../screens/CollectionsPage.svelte';
   import DashboardPage from '../screens/DashboardPage.svelte';
+  import DepositsPage from '../screens/DepositsPage.svelte';
   import FiscalYearsPage from '../screens/FiscalYearsPage.svelte';
   import FundsPage from '../screens/FundsPage.svelte';
   import NotAvailablePage from '../screens/NotAvailablePage.svelte';
@@ -57,6 +58,8 @@
         <DashboardPage />
       {:else if page === 'collections'}
         <CollectionsPage />
+      {:else if page === 'deposits'}
+        <DepositsPage />
       {:else if page === 'settings'}
         <SettingsPage />
       {:else if page === 'fiscal-years'}

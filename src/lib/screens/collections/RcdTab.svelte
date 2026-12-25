@@ -2,7 +2,7 @@
   /**
    * The Report of Collections and Deposits (M2-05, decision 0016). The Treasurer chooses only a
    * date; Rust picks the receipts, adds them up and says what blocks posting. A posted RCD is
-   * never edited or deleted, and only the newest one can be cancelled.
+   * never edited or deleted, and only the newest one can be cancelled, if it is not deposited.
    */
   import { untrack } from 'svelte';
   import {
@@ -207,6 +207,9 @@
   {#if detail.rcd.reason}
     <p class="message warning">Cancelled. Reason: {detail.rcd.reason}</p>
   {/if}
+  {#if detail.deposits.length > 0}
+    <p>This RCD was deposited. To cancel it, cancel its deposit first, on the Deposits page.</p>
+  {/if}
   <div class="toolbar">
     <Button variant="secondary" disabled={busy} onclick={() => backToList()}>
       Back to the list
@@ -219,6 +222,22 @@
     {/if}
   </div>
   <RcdReport report={detail.report} />
+  {#if !detail.rcd.reason}
+    <div class="deposits">
+      <DataTable
+        caption="Deposits of this RCD"
+        columns={[
+          { key: 'date', label: 'Date' },
+          { key: 'account', label: 'Bank account', wrap: true },
+          { key: 'reference', label: 'Slip reference', wrap: true },
+          { key: 'amount', label: 'Amount', align: 'end' },
+        ]}
+        rows={detail.deposits.map((deposit) => ({ ...deposit, id: String(deposit.id) }))}
+        rowKey="id"
+        empty="Not deposited yet."
+      />
+    </div>
+  {/if}
   <RcdPrintout {detail} />
 {:else if !form || !info}
   {#if !error}<p role="status">Loading the RCDs…</p>{/if}
@@ -314,6 +333,9 @@
   }
   .prepare :global(.field) {
     margin-bottom: 0;
+  }
+  .deposits {
+    margin-top: 1rem;
   }
   .pager {
     align-items: center;
