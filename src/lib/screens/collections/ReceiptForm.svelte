@@ -18,11 +18,11 @@
   import Button from '../../components/Button.svelte';
   import ConfirmPost from '../../components/ConfirmPost.svelte';
   import DateField from '../../components/DateField.svelte';
-  import PesoField from '../../components/PesoField.svelte';
   import SelectField from '../../components/SelectField.svelte';
   import TextField from '../../components/TextField.svelte';
   import { notifyDataChanged } from '../../dashboard/refresh.svelte';
   import { messageOf, session } from '../../session.svelte';
+  import AccountLines, { lineRequests, startLines } from './AccountLines.svelte';
 
   interface Props {
     form: ReceiptFormInfo;
@@ -35,24 +35,10 @@
 
   let { form, correcting, oncorrected, onback }: Props = $props();
 
-  interface Line {
-    key: number;
-    accountId: number;
-    fundId: number;
-    amount: string;
-  }
-
-  let nextKey = 1;
   // The form starts from the props once; it is recreated for each correction.
   let options = $state(untrack(() => form));
   let receipt = $state(untrack(() => (correcting ? { ...correcting.form } : blank(form))));
-  let lines = $state<Line[]>(
-    untrack(() =>
-      correcting
-        ? correcting.form.lines.map((line) => ({ key: nextKey++, ...line }))
-        : [newLine(form)],
-    ),
-  );
+  let lines = $state(untrack(() => startLines(form, correcting?.form.lines)));
   let reason = $state('');
   let notice = $state('');
   let error = $state('');
@@ -97,10 +83,6 @@
       : [],
   );
 
-  function newLine(from: ReceiptFormInfo): Line {
-    return { key: nextKey++, accountId: 0, fundId: from.defaultFundId ?? 0, amount: '' };
-  }
-
   function blank(from: ReceiptFormInfo, date = from.today, bookletId = 0): ReceiptRequest {
     const booklet =
       from.booklets.find((item) => item.id === bookletId) ?? from.booklets[0] ?? undefined;
@@ -131,7 +113,7 @@
     postError = '';
     const request: ReceiptRequest = {
       ...$state.snapshot(receipt),
-      lines: lines.map(({ accountId, fundId, amount }) => ({ accountId, fundId, amount })),
+      lines: lineRequests(lines),
     };
     try {
       preview = await previewReceipt({ receipt: request, replaces: correcting?.id ?? null });
@@ -181,7 +163,7 @@
       return;
     }
     receipt = blank(options, posted.date, posted.bookletId);
-    lines = [newLine(options)];
+    lines = startLines(options);
   }
 </script>
 
@@ -229,29 +211,7 @@
         <DateField label="Check date" bind:value={receipt.checkDate} max={options.today} />
       </div>
     {/if}
-    {#each lines as line, index (line.key)}
-      <div class="line" role="group" aria-label={`Line ${index + 1}`}>
-        <SelectField
-          label="Collected for"
-          bind:value={line.accountId}
-          options={options.accounts}
-          placeholder="Choose an income account"
-        />
-        <SelectField label="Fund" bind:value={line.fundId} options={options.funds} />
-        <PesoField label="Amount" bind:value={line.amount} />
-        {#if lines.length > 1}
-          <Button
-            variant="link"
-            onclick={() => (lines = lines.filter((item) => item.key !== line.key))}
-          >
-            Remove<span class="visually-hidden"> line {index + 1}</span>
-          </Button>
-        {/if}
-      </div>
-    {/each}
-    {#if lines.length < options.maxLines}
-      <Button variant="link" onclick={() => lines.push(newLine(options))}>Add another line</Button>
-    {/if}
+    <AccountLines bind:lines {options} accountLabel="Collected for" />
     {#if correcting}
       <TextField
         label="Reason for the correction"
@@ -283,16 +243,11 @@
   form {
     max-width: 60rem;
   }
-  .row,
-  .line {
+  .row {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 0 1rem;
     align-items: start;
-  }
-  .line {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1.5fr) minmax(0, 1fr) 4.5rem;
-    align-items: center;
   }
   fieldset {
     display: flex;

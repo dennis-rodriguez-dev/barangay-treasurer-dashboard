@@ -37,6 +37,8 @@ export interface MockConfig {
   receipts?: number;
   depositsReady?: boolean;
   rcdPosted?: boolean;
+  startMonth?: number;
+  bankCredits?: number;
   treasurerName?: string;
   setupNeeded?: boolean;
 }

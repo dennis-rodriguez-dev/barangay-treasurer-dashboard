@@ -46,6 +46,7 @@ test('logging in opens the shell with the header and the menu from Rust', async 
     'Dashboard',
     'Collections',
     'Deposits',
+    'Cashbook',
     'Fiscal years',
     'Funds',
     'Chart of accounts',
@@ -69,6 +70,7 @@ test('the sidebar shows exactly the menu entries Rust returned', async ({ page, 
   await logIn(page, ADMIN);
   await expect(page.getByRole('navigation', { name: 'Main menu' }).getByRole('link')).toHaveText([
     'Dashboard',
+    'Cashbook',
     'Users',
     'Audit log',
     'Settings',

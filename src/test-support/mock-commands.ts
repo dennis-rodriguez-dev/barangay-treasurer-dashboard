@@ -19,6 +19,12 @@ import type {
   CommandError,
   CommandErrorKind,
   DashboardInfo,
+  BankCreditDetailInfo,
+  BankCreditFormInfo,
+  BankCreditPreviewInfo,
+  BankCreditRequest,
+  CashbookInfo,
+  CashbookRequest,
   DepositDetailInfo,
   DepositFormInfo,
   DepositItemInfo,
@@ -103,6 +109,10 @@ export interface MockConfig {
   receipts?: number;
   /** With `collectionsReady`: a bank account, and opening balances with ₱1,000.00 on hand. */
   depositsReady?: boolean;
+  /** The month the opening balances start in, December (12) by default. */
+  startMonth?: number;
+  /** With `depositsReady`: bank credits of ₱100.00 already posted, on 10 December. */
+  bankCredits?: number;
   /** Posts an RCD of the receipts recorded, before the page opens. The first is by check. */
   rcdPosted?: boolean;
   /** The Treasurer's name under Settings. Blank by default, which blocks posting an RCD. */
@@ -227,7 +237,7 @@ function databaseStatus(): DatabaseStatus {
     openMicroseconds: error ? null : 41_000,
     checkMicroseconds: error ? null : 3_000,
     problemCount: 0,
-    schemaVersion: error ? null : 5,
+    schemaVersion: error ? null : 6,
     upgradedFrom: null,
     safetyCopy: null,
     audit: {
@@ -250,11 +260,13 @@ function sessionInfo(user: MockUser): SessionInfo {
   if (user.role === 'treasurer') {
     menu.push({ key: 'collections', label: 'Collections' });
     menu.push({ key: 'deposits', label: 'Deposits' });
+    menu.push({ key: 'cashbook', label: 'Cashbook' });
     menu.push({ key: 'fiscal-years', label: 'Fiscal years' });
     menu.push({ key: 'funds', label: 'Funds' });
     menu.push({ key: 'chart-of-accounts', label: 'Chart of accounts' });
   }
   if (user.role === 'administrator') {
+    menu.push({ key: 'cashbook', label: 'Cashbook' });
     menu.push({ key: 'users', label: 'Users' });
   }
   if (user.role === 'administrator' || user.role === 'treasurer') {
@@ -751,8 +763,16 @@ function contentsOf(form: ReceiptRequest) {
   if (!form.payor.trim()) {
     throw refuse('failed', 'The payor is not valid: it is required. Nothing was changed.');
   }
+  const payment =
+    form.paymentMode === 'check'
+      ? `Check ${form.checkNumber}, ${form.checkBank}, ${form.checkDate}`
+      : 'Cash';
+  return { ...linesOf(form.lines), payment };
+}
+
+function linesOf(typed: ReceiptRequest['lines']) {
   let centavos = 0;
-  const lines = form.lines.map((line) => {
+  const lines = typed.map((line) => {
     const account = accounts.find((a) => a.id === line.accountId);
     const fund = funds.find((f) => f.id === line.fundId);
     if (!account || !fund) {
@@ -773,11 +793,7 @@ function contentsOf(form: ReceiptRequest) {
       amount: pesos(amount),
     };
   });
-  const payment =
-    form.paymentMode === 'check'
-      ? `Check ${form.checkNumber}, ${form.checkBank}, ${form.checkDate}`
-      : 'Cash';
-  return { centavos, lines, payment };
+  return { centavos, lines };
 }
 
 function previewOf(form: ReceiptRequest, replaces: number | null): ReceiptPreviewInfo {
@@ -1044,7 +1060,16 @@ interface MockDeposit {
 }
 const bankAccounts: BankAccountInfo[] = [];
 const deposits: MockDeposit[] = [];
+interface MockCredit {
+  request: BankCreditRequest;
+  reason: string;
+}
+const credits: MockCredit[] = [];
 let opening: OpeningBalancesRequest | null = null;
+
+function monthStart(month: number): string {
+  return `2026-${String(month).padStart(2, '0')}-01`;
+}
 
 function centavosOf(text: string): number {
   const match = /^₱?(\d[\d,]*)(?:\.(\d{1,2}))?$/.exec(text);
@@ -1076,6 +1101,7 @@ function bankAccountsInfo(): BankAccountsInfo {
         status: account.active ? 'Active' : 'Inactive',
         used:
           deposits.some((deposit) => deposit.request.bankAccountId === account.id) ||
+          credits.some((credit) => credit.request.bankAccountId === account.id) ||
           (opening?.accounts ?? []).some((a) => a.id === account.id && centavosOf(a.amount) > 0),
       }))
       .sort((a, b) => Number(b.active) - Number(a.active)),
@@ -1162,7 +1188,7 @@ function undepositedItems(): DepositItemInfo[] {
   const onHand = (opening?.lines ?? []).map((line, index) => ({
     key: `opening-${index + 1}`,
     description: line.description,
-    date: '2026-12-01',
+    date: monthStart(opening!.startMonthId),
     form: line.form === 'cash' ? 'Cash' : 'Checks',
     amount: pesos(centavosOf(line.amount)),
   }));
@@ -1194,7 +1220,7 @@ function depositForm(): DepositFormInfo {
         ? ''
         : 'Save the opening balances first, on the Opening balances tab.',
     today: MOCK_TODAY,
-    earliest: opening ? '2026-12-01' : '',
+    earliest: opening ? monthStart(opening.startMonthId) : '',
     accounts: active.map(({ id }) => ({ id, label: accountLabel(id) })),
     items: undepositedItems(),
   };
@@ -1256,6 +1282,171 @@ function depositsInfo(): DepositsInfo {
   };
 }
 
+// Bank credits and cashbooks (M3-05, M3-06). The real rules are tested in Rust
+// (crates/storage/tests/cashbook.rs and cashbook_commands.rs).
+function bankCreditForm(): BankCreditFormInfo {
+  const { notReady, today, earliest, accounts: bankAccountOptions } = depositForm();
+  const { accounts, funds, defaultFundId, maxLines } = receiptForm();
+  return {
+    notReady,
+    today,
+    earliest,
+    bankAccounts: bankAccountOptions,
+    accounts,
+    funds,
+    defaultFundId,
+    maxLines,
+  };
+}
+
+function previewCredit(request: BankCreditRequest): BankCreditPreviewInfo {
+  if (!request.reference.trim()) {
+    throw refuse('failed', 'The bank reference is not valid: it is required. Nothing was changed.');
+  }
+  const { centavos, lines } = linesOf(request.lines);
+  if (
+    credits.some(
+      ({ request: other, reason }) =>
+        !reason &&
+        other.date === request.date &&
+        other.bankAccountId === request.bankAccountId &&
+        other.reference === request.reference.trim(),
+    )
+  ) {
+    throw refuse(
+      'failed',
+      'The bank credit was not posted: a credit with this bank account, date and reference is already recorded. Nothing was changed.',
+    );
+  }
+  return {
+    date: request.date,
+    account: accountLabel(request.bankAccountId),
+    reference: request.reference.trim(),
+    source: request.source.trim(),
+    lines: lines.map(({ label, amount }) => ({ label, amount })),
+    total: pesos(centavos),
+  };
+}
+
+function creditDetail(id: number): BankCreditDetailInfo {
+  const { request, reason } = credits[id - 1]!;
+  const { centavos, lines } = linesOf(request.lines);
+  return {
+    credit: {
+      id,
+      date: request.date,
+      account: accountLabel(request.bankAccountId),
+      reference: request.reference,
+      source: request.source,
+      total: pesos(centavos),
+      status: reason ? 'Cancelled' : 'Posted',
+      reason,
+      canCancel: !reason,
+    },
+    lines: lines.map(({ label, amount }) => ({ label, amount })),
+  };
+}
+
+function cashbookMonths() {
+  const start = opening?.startMonthId ?? 13;
+  return MONTHS.map((name, index) => ({ id: index + 1, label: `${name} 2026` }))
+    .filter(({ id }) => id >= start)
+    .reverse();
+}
+
+function cashbook({ monthId, bankAccountId }: CashbookRequest): CashbookInfo {
+  const month = cashbookMonths().find(({ id }) => id === monthId);
+  if (!month || !opening) throw refuse('failed', 'The month was not found.');
+  const total = (deposit: MockDeposit) =>
+    deposit.items.reduce((sum, item) => sum + centavosOf(item.amount), 0);
+  const entry = (date: string, particulars: string, reference: string, centavos: number) => ({
+    date,
+    particulars,
+    reference,
+    centavos,
+  });
+  const all =
+    bankAccountId === null
+      ? [
+          ...rcds
+            .filter((rcd) => rcd.reason === null)
+            .map((rcd) =>
+              entry(
+                rcd.to,
+                `Collections of ${rcd.from} to ${rcd.to}`,
+                rcd.number,
+                centavosOf(rcd.report.total),
+              ),
+            ),
+          ...posted().map((deposit) =>
+            entry(
+              deposit.request.date,
+              `Deposit to ${accountLabel(deposit.request.bankAccountId)}`,
+              deposit.request.reference,
+              -total(deposit),
+            ),
+          ),
+        ]
+      : [
+          ...posted()
+            .filter((deposit) => deposit.request.bankAccountId === bankAccountId)
+            .map((deposit) =>
+              entry(
+                deposit.request.date,
+                'Deposit of collections',
+                deposit.request.reference,
+                total(deposit),
+              ),
+            ),
+          ...credits
+            .filter(({ request, reason }) => !reason && request.bankAccountId === bankAccountId)
+            .map(({ request }) =>
+              entry(
+                request.date,
+                request.source,
+                request.reference,
+                linesOf(request.lines).centavos,
+              ),
+            ),
+        ];
+  const from = monthStart(monthId);
+  const inMonth = all
+    .filter(({ date }) => date.slice(0, 7) === from.slice(0, 7))
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const start =
+    bankAccountId === null
+      ? opening.lines.reduce((sum, line) => sum + centavosOf(line.amount), 0)
+      : centavosOf(opening.accounts.find(({ id }) => id === bankAccountId)?.amount ?? '0');
+  const before = all
+    .filter(({ date }) => date < from)
+    .reduce((sum, { centavos }) => sum + centavos, start);
+  const sumOf = (amounts: number[]) => amounts.reduce((sum, amount) => sum + amount, 0);
+  const received = sumOf(inMonth.map(({ centavos }) => Math.max(centavos, 0)));
+  const paid = sumOf(inMonth.map(({ centavos }) => Math.max(-centavos, 0)));
+  let balance = before;
+  const waiting = unreported('').filter((receipt) => receipt.status === 'Posted');
+  return {
+    month: month.label,
+    opening: pesos(before),
+    lines: inMonth.map(({ centavos, ...line }) => {
+      balance += centavos;
+      return {
+        ...line,
+        received: centavos > 0 ? pesos(centavos) : '',
+        paid: centavos < 0 ? pesos(-centavos) : '',
+        balance: pesos(balance),
+      };
+    }),
+    totalIn: pesos(received),
+    totalOut: pesos(paid),
+    closing: pesos(balance),
+    unreported:
+      bankAccountId === null && waiting.length > 0
+        ? `${waiting.length} receipts, ${pesos(sumOf(waiting.map((r) => r.centavos)))} in all, are not in an RCD yet, so they are not in this book.`
+        : '',
+  };
+}
+
 if (config.collectionsReady) {
   saveBooklet({ first: '0000051', last: '0000200', receivedOn: '2026-12-01' }, null);
   for (let i = 0; i < (config.receipts ?? 0); i++) {
@@ -1290,10 +1481,22 @@ if (config.collectionsReady) {
       null,
     );
     opening = {
-      startMonthId: 12,
+      startMonthId: config.startMonth ?? 12,
       lines: [{ description: 'Old collections', form: 'cash', amount: '1,000.00' }],
       accounts: [{ id: 1, amount: '50,000.00' }],
     };
+    for (let i = 1; i <= (config.bankCredits ?? 0); i++) {
+      credits.push({
+        request: {
+          date: '2026-12-10',
+          bankAccountId: 1,
+          reference: `CM-${100 + i}`,
+          source: 'National Tax Allotment',
+          lines: [{ accountId: 2, fundId: 1, amount: '100.00' }],
+        },
+        reason: '',
+      });
+    }
   }
   if (config.rcdPosted) postRcd(MOCK_TODAY);
 }
@@ -1886,6 +2089,56 @@ function handle(command: string, args: Args): unknown {
       deposits[cancel.id - 1]!.reason = cancel.reason.trim();
       return null;
     }
+    case 'get_bank_credit_form':
+      guardFor('treasurer', false);
+      return bankCreditForm();
+    case 'list_bank_credits': {
+      guardFor('treasurer', false);
+      const { page } = args?.request as { page: number };
+      const pages = Math.max(1, Math.ceil(credits.length / 50));
+      const shown = credits.map((_, index) => creditDetail(index + 1).credit).reverse();
+      return {
+        credits: shown.slice((page - 1) * 50, page * 50),
+        page,
+        pages,
+        total: credits.length,
+      };
+    }
+    case 'preview_bank_credit':
+      guardFor('treasurer', false);
+      return previewCredit(args?.request as BankCreditRequest);
+    case 'get_bank_credit':
+      guardFor('treasurer', false);
+      return creditDetail((args?.request as { id: number }).id);
+    case 'post_bank_credit': {
+      guardFor('treasurer', true);
+      const credit = args?.request as BankCreditRequest;
+      previewCredit(credit);
+      credits.push({ request: credit, reason: '' });
+      return creditDetail(credits.length);
+    }
+    case 'cancel_bank_credit': {
+      guardFor('treasurer', true);
+      const cancel = args?.request as { id: number; reason: string };
+      if (!cancel.reason.trim()) {
+        throw refuse('failed', 'The reason is not valid: it is required. Nothing was changed.');
+      }
+      credits[cancel.id - 1]!.reason = cancel.reason.trim();
+      return null;
+    }
+    case 'get_cashbook_form':
+      // Both roles read the cashbooks (D6 of the M3 plan).
+      guard(false);
+      return {
+        notReady: opening
+          ? ''
+          : 'There is no cashbook yet. The Treasurer saves the opening balances first, on the Deposits page.',
+        months: cashbookMonths(),
+        accounts: bankAccounts.map(({ id }) => ({ id, label: accountLabel(id) })),
+      };
+    case 'get_cashbook':
+      guard(false);
+      return cashbook(args?.request as CashbookRequest);
     case 'list_users':
       guardFor('administrator', false);
       return usersInfo(signedIn!);
