@@ -2,7 +2,7 @@
 
 An offline-first Windows desktop application for Philippine barangay treasurers. It records collections, official receipts, deposits, disbursements, budget, bank reconciliation and property, and computes cashbooks, fund balances and standard reports from that single record.
 
-> **Status:** pre-release, in active development. **M1 - Foundation is complete**: every task and exit-gate item is done ([M1 plan](docs/milestones/M1-foundation-plan.md)). M2 (Collections and official receipts) is in progress: official receipts, booklets and posting an RCD (M2-01 to M2-05) are done, and the RCD printout and the golden month (M2-06, M2-07) are in review ([M2 plan](docs/milestones/M2-collections-plan.md)). Not ready for use with real barangay data.
+> **Status:** pre-release, in active development. **M1 - Foundation is complete**: every task and exit-gate item is done ([M1 plan](docs/milestones/M1-foundation-plan.md)). **M2 - Collections and official receipts is complete**: receipts, booklets, and posting and printing an RCD ([M2 plan](docs/milestones/M2-collections-plan.md)). M3 (Cashbook, deposits and month close) has not started. Not ready for use with real barangay data.
 
 ## Project overview
 
@@ -133,7 +133,7 @@ npx tauri build    # Windows installer (unsigned during MVP development)
 | Milestone | Scope | Status |
 | --- | --- | --- |
 | M1 | Foundation: encrypted database, users, roles, audit log, funds, chart of accounts, setup wizard | **Complete** |
-| M2 | Collections and official receipts | In progress |
+| M2 | Collections and official receipts | **Complete** |
 | M3 | Cashbook, deposits and month close | Planned |
 | M4 | Backup and restore | Planned |
 | M5 | Budget monitoring | Planned |
@@ -144,7 +144,7 @@ npx tauri build    # Windows installer (unsigned during MVP development)
 | M10 | Licensing and update | Planned |
 | M11 | User manual, first-login checklist and release | Planned |
 
-What each milestone builds and keeps simple: [version 1.0 roadmap](docs/milestones/roadmap.md) (revised 2026-12-21). The current milestone plan is [M2 - Collections and official receipts](docs/milestones/M2-collections-plan.md).
+What each milestone builds and keeps simple: [version 1.0 roadmap](docs/milestones/roadmap.md) (revised 2026-12-21). The latest milestone plan is [M2 - Collections and official receipts](docs/milestones/M2-collections-plan.md).
 
 ## Deferred commercial release items
 
