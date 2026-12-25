@@ -2,7 +2,7 @@
 
 An offline-first Windows desktop application for Philippine barangay treasurers. It records collections, official receipts, deposits, disbursements, budget, bank reconciliation and property, and computes cashbooks, fund balances and standard reports from that single record.
 
-> **Status:** pre-release, in active development. **M1 - Foundation is complete**: every task and exit-gate item is done ([M1 plan](docs/milestones/M1-foundation-plan.md)). **M2 - Collections and official receipts is complete**: receipts, booklets, and posting and printing an RCD ([M2 plan](docs/milestones/M2-collections-plan.md)). **M3 - Cashbook, deposits and month close is in progress** ([M3 plan](docs/milestones/M3-cashbook-plan.md)): bank accounts, opening balances and deposits are done; the cashbooks and month close are not built yet. Not ready for use with real barangay data.
+> **Status:** pre-release, in active development. **M1 - Foundation is complete**: every task and exit-gate item is done ([M1 plan](docs/milestones/M1-foundation-plan.md)). **M2 - Collections and official receipts is complete**: receipts, booklets, and posting and printing an RCD ([M2 plan](docs/milestones/M2-collections-plan.md)). **M3 - Cashbook, deposits and month close is in progress** ([M3 plan](docs/milestones/M3-cashbook-plan.md)): bank accounts, opening balances and deposits are done; bank credits and the cashbooks are in review; month close is not built yet. Not ready for use with real barangay data.
 
 ## Project overview
 
@@ -103,7 +103,7 @@ npx tauri build    # Windows installer (unsigned during MVP development)
 | `docs/` | Project documentation (see the index below) |
 | `public/` | Static assets served with the UI |
 | `.github/workflows/` | Continuous integration: Linux and Windows tests (`ci.yml`), Windows app smoke test (`windows-app.yml`) |
-| `tests/ui/` | Playwright UI tests (keyboard only, 1366 × 768 layout, sign-in screens, dashboard, settings, fiscal years, funds, chart of accounts, collections, deposits) against a synthetic stand-in for the commands in `src/test-support/` |
+| `tests/ui/` | Playwright UI tests (keyboard only, 1366 × 768 layout, sign-in screens, dashboard, settings, fiscal years, funds, chart of accounts, collections, deposits, cashbook) against a synthetic stand-in for the commands in `src/test-support/` |
 | `scripts/` | `windows-check.ps1` for manual Windows checks; `ci/` scripts used only by CI |
 | `CLAUDE.md`, `.claude/skills/` | Project instructions and workflow skills for Claude (planning, implementing, reviewing, Windows verification, documentation) |
 | `Cargo.toml`, `rust-toolchain.toml` | Rust workspace definition and pinned toolchain |
@@ -127,6 +127,7 @@ npx tauri build    # Windows installer (unsigned during MVP development)
 - **Every official receipt number is accounted for.** Receipts come from registered booklets; a number is used once, skipped numbers stay listed as missing, and a saved receipt is never edited or deleted, only cancelled or corrected with a reason. See [decision 0015](docs/dev/decisions/0015-collections-and-official-receipts.md).
 - **A posted RCD never changes.** It takes every unreported receipt up to one date, keeps its own copy of what it shows, and fixes its receipts. Only the newest one can be cancelled, and its number is never reused. See [decision 0016](docs/dev/decisions/0016-rcd-posting-snapshots-and-late-receipts.md).
 - **Deposits are computed, not typed.** A deposit covers the whole cash or checks of posted RCDs, once, and its amount comes from them. A posted deposit is only ever cancelled with a reason, and a deposited RCD is locked until then. See [decision 0017](docs/dev/decisions/0017-bank-accounts-opening-balances-and-deposits.md).
+- **Cashbooks are computed, not kept.** Cash in treasury and cash in bank are worked out from posted RCDs, deposits and bank credits each time they are opened. No table, screen or command holds a balance to edit (same decision, rule 13).
 - **Locked-down web view.** A strict Content Security Policy and minimal Tauri capabilities: the UI can only reach the Rust core through the app's own commands.
 
 ## Roadmap

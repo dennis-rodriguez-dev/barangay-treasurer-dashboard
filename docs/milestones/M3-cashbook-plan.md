@@ -8,8 +8,8 @@ Approved 2026-12-25, D1 to D8 as recommended. **In progress.** **Goal:** the Tre
 | M3-02 | Opening balances: start month, money on hand, balance per bank account | Nothing can be dated before the start month; every change is audited | Done ([PR #26](https://github.com/dennis-rodriguez-dev/barangay-treasurer-dashboard/pull/26)) |
 | M3-03 | Deposits: tick undeposited collections, post, list, open, cancel | The deposit equals what it covers to the centavo; nothing is deposited twice | Done ([PR #26](https://github.com/dennis-rodriguez-dev/barangay-treasurer-dashboard/pull/26)) |
 | M3-04 | RCD link: a deposited RCD is locked; the RCD's deposits part is filled in | A deposited RCD cannot be cancelled, even with direct SQL | Done ([PR #26](https://github.com/dennis-rodriguez-dev/barangay-treasurer-dashboard/pull/26)) |
-| M3-05 | Direct bank credits: record, list, cancel | A credit appears in cash in bank only, and never in cash in treasury or an RCD | Planned |
-| M3-06 | Cash in treasury and cash in bank books for any month | Every line comes from a posted record; each balance equals opening plus receipts minus payments, to the centavo | Planned |
+| M3-05 | Direct bank credits: record, list, cancel | A credit appears in cash in bank only, and never in cash in treasury or an RCD | In review |
+| M3-06 | Cash in treasury and cash in bank books for any month | Every line comes from a posted record; each balance equals opening plus receipts minus payments, to the centavo | In review |
 | M3-07 | Close month (Treasurer) and reopen (Administrator) | No receipt, RCD, deposit or credit can be posted or cancelled in a closed month, even with direct SQL; closing again with no changes gives identical balances | Planned |
 | M3-08 | Cashbook printout | Prints correctly in A4 portrait; a closed month reprints with the same content | Planned |
 | M3-09 | Golden month extended; milestone verification; documentation | Both books match the hand-computed values to the centavo; the exit gate is ticked | Planned |

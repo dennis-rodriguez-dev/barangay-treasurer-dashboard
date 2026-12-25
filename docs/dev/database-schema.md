@@ -2,7 +2,7 @@
 
 The tables in the encrypted database and the migration that created them. The SQL in `crates/storage/migrations/` is the source of truth; `crates/storage/tests/expected_schema.sql` is the full current schema, checked by CI. Rules for changing the schema: [decision 0003](decisions/0003-migrations-and-safety-copies.md).
 
-**Current version: 5** (migration 0005, M3-01 to M3-04).
+**Current version: 6** (migration 0006, M3-05).
 
 ## Conventions
 
@@ -66,13 +66,24 @@ Rules and reasons: [decision 0017](decisions/0017-bank-accounts-opening-balances
 
 | Table | Purpose | Notes | Used from |
 | --- | --- | --- | --- |
-| `bank_accounts` | Bank, branch, account name and number, opening balance, active or not | Bank and number fixed once it has an opening balance or a deposit | M3-01, M3-02 |
-| `opening_balances` | The first day of the start month | At most one row (`id = 1`); never after the oldest receipt in effect; fixed while a posted deposit covers an opening line | M3-02 |
+| `bank_accounts` | Bank, branch, account name and number, opening balance, active or not | Bank and number fixed once it has an opening balance, a deposit or a bank credit | M3-01, M3-02 |
+| `opening_balances` | The first day of the start month | At most one row (`id = 1`); never after the oldest receipt in effect or posted bank credit; fixed while a posted deposit covers an opening line | M3-02 |
 | `opening_cash_items` | Undeposited cash and checks on hand at the start | Never changed; a correction sets `replaced_at` and adds new lines | M3-02 |
 | `deposits` | One row per deposit: date, period, bank account, slip reference, amount, status | A posted one can change once, to `cancelled`, with a reason, time and user | M3-03 |
 | `deposit_items` | What each deposit covers: the whole cash or checks of an RCD, or an opening line | The same money is in at most one posted deposit; its RCD cannot be cancelled while it is | M3-03, M3-04 |
 
 No receipt or deposit can be dated before the start month; triggers on `official_receipts` and `deposits` enforce it.
+
+## Tables (migration 0006)
+
+Rules and reasons: [decision 0017](decisions/0017-bank-accounts-opening-balances-and-deposits.md). Triggers refuse every delete, and any credit dated before the start month.
+
+| Table | Purpose | Notes | Used from |
+| --- | --- | --- | --- |
+| `bank_credits` | Money the bank credited directly: date, period, bank account, bank reference, source, amount, status | A posted one can change once, to `cancelled`, with a reason, time and user. The same account, date and reference is posted at most once | M3-05 |
+| `bank_credit_lines` | Income account, fund and amount of each line | Never changed; never more than the credit's total | M3-05 |
+
+The cashbooks (M3-06) have no table. They are computed from `rcds`, `deposits`, `bank_credits` and the opening balances.
 
 ## Change history
 
@@ -83,3 +94,4 @@ No receipt or deposit can be dated before the start month; triggers on `official
 | 3 | `0003_official_receipts.sql` | M2-01 | Official receipt booklets, receipts and their lines, with triggers that keep them final |
 | 4 | `0004_rcd.sql` | M2-05 | RCDs with a copy of everything they print, and triggers that keep a posted RCD, its receipts and its booklets unchanged |
 | 5 | `0005_deposits.sql` | M3-01 to M3-04 | Bank accounts, opening balances and deposits, with triggers that keep a posted deposit final and lock its RCDs |
+| 6 | `0006_bank_credits.sql` | M3-05 | Direct bank credits and their lines, with triggers that keep a posted credit final |
