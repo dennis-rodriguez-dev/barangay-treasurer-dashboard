@@ -24,7 +24,7 @@ The RCD was split into two PRs on 2026-12-25, because PR 1 came out larger than 
 
 ## Exit gate
 
-Shown by automated tests, CI and the Windows session of 2026-12-25. During the session, the owner asked once where to find the Print button. It is on the opened RCD, not in the list.
+Shown by automated tests, CI and the Windows session of 2026-12-25.
 
 - [x] Every "Done when" line above
 - [x] The Treasurer can go from a new booklet to a printed RCD without help
@@ -36,6 +36,12 @@ Shown by automated tests, CI and the Windows session of 2026-12-25. During the s
 - [x] No network request, new dependency, role change or extra feature
 - [x] CI is green on Linux and Windows, and the Windows session passes
 - [x] README and documentation updated
+
+## Suggested for later
+
+Not approved and not scheduled. The owner decides if and when to build it.
+
+- Add a **Print** link to each posted RCD in the RCD list, so it can be printed without opening it first. During the Windows session, the owner had to ask where the Print button was.
 
 ## Carried into PR 2
 
