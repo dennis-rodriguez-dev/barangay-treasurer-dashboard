@@ -33,6 +33,7 @@ use crate::booklets::{Booklet, get_booklet, received_date};
 use crate::database::Database;
 use crate::error::{StorageError, StorageResult};
 use crate::json::{JsonObject, array};
+use crate::opening_balances::start_date;
 use crate::rcds::{RcdReceipt, newest_posted};
 use crate::users::{Actor, utc_text};
 
@@ -542,6 +543,13 @@ fn check_place(
         });
     }
     let text = format_iso_date(date);
+    if let Some(start) = start_date(connection)?
+        && text < start
+    {
+        return Err(StorageError::ReceiptDateRefused {
+            reason: format!("the records in this app start on {start}"),
+        });
+    }
     if let Some(rcd) = newest_posted(connection)?
         && text < rcd.to
     {

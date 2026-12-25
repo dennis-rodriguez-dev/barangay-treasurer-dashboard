@@ -412,6 +412,38 @@ pub enum StorageError {
         reason: &'static str,
     },
 
+    /// Another bank account has the same bank and number (M3-01).
+    #[error("This bank already has an account with this number. Nothing was changed.")]
+    BankAccountTaken,
+
+    /// The start month cannot be used (M3-02).
+    #[error("The start month cannot be used: {reason}. Nothing was changed.")]
+    StartMonthRefused {
+        /// Why, in plain language.
+        reason: String,
+    },
+
+    /// The opening balances can no longer be corrected (M3-02).
+    #[error("The opening balances cannot be changed: {reason}. Nothing was changed.")]
+    OpeningBalancesLocked {
+        /// Why, in plain language.
+        reason: &'static str,
+    },
+
+    /// The deposit cannot be posted (M3-03).
+    #[error("The deposit was not posted: {reason}. Nothing was changed.")]
+    DepositRefused {
+        /// Why, in plain language.
+        reason: String,
+    },
+
+    /// The deposit cannot be cancelled (M3-03).
+    #[error("This deposit cannot be cancelled: {reason}. Nothing was changed.")]
+    DepositNotCancellable {
+        /// Why, in plain language.
+        reason: &'static str,
+    },
+
     /// A correction is the same as the entry it would replace (M2-04).
     #[error("The correction is the same as the recorded receipt. Nothing was changed.")]
     NothingToCorrect,
