@@ -444,6 +444,20 @@ pub enum StorageError {
         reason: &'static str,
     },
 
+    /// The bank credit cannot be posted (M3-05).
+    #[error("The bank credit was not posted: {reason}. Nothing was changed.")]
+    BankCreditRefused {
+        /// Why, in plain language.
+        reason: String,
+    },
+
+    /// The bank credit cannot be cancelled (M3-05).
+    #[error("This bank credit cannot be cancelled: {reason}. Nothing was changed.")]
+    BankCreditNotCancellable {
+        /// Why, in plain language.
+        reason: &'static str,
+    },
+
     /// A correction is the same as the entry it would replace (M2-04).
     #[error("The correction is the same as the recorded receipt. Nothing was changed.")]
     NothingToCorrect,

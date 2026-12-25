@@ -68,14 +68,16 @@ const MANY_ROWS = {
   collectionsReady: true,
   receipts: 60,
   depositsReady: true,
+  bankCredits: 60,
 };
 const PAGES = {
-  Administrator: { user: ADMIN, pages: ['Users', 'Audit log', 'Settings', 'About'] },
+  Administrator: { user: ADMIN, pages: ['Cashbook', 'Users', 'Audit log', 'Settings', 'About'] },
   Treasurer: {
     user: TREASURER,
     pages: [
       'Collections',
       'Deposits',
+      'Cashbook',
       'Fiscal years',
       'Funds',
       'Chart of accounts',

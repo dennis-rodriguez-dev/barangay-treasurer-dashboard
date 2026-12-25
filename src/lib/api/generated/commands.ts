@@ -1712,6 +1712,257 @@ date: string,
  */
 amount: string, };
 
+export type BankCreditFormInfo = { 
+/**
+ * What to set up first, or empty.
+ */
+notReady: string, 
+/**
+ * Today, `YYYY-MM-DD`, the latest date allowed.
+ */
+today: string, 
+/**
+ * The first day of the start month, or empty.
+ */
+earliest: string, 
+/**
+ * The active bank accounts.
+ */
+bankAccounts: Array<ReceiptOption>, 
+/**
+ * Active income accounts.
+ */
+accounts: Array<ReceiptOption>, 
+/**
+ * Active funds, in menu order.
+ */
+funds: Array<ReceiptOption>, 
+/**
+ * The General Fund, or the first active fund.
+ */
+defaultFundId: number | null, 
+/**
+ * Most lines on one credit.
+ */
+maxLines: number, };
+
+export type BankCreditRequest = { 
+/**
+ * The date the bank credited it, `YYYY-MM-DD`.
+ */
+date: string, 
+/**
+ * The bank account.
+ */
+bankAccountId: number, 
+/**
+ * The bank's reference.
+ */
+reference: string, 
+/**
+ * Who or what it is from.
+ */
+source: string, 
+/**
+ * What it is for.
+ */
+lines: Array<ReceiptLineRequest>, };
+
+export type BankCreditPreviewInfo = { 
+/**
+ * The date in words.
+ */
+date: string, 
+/**
+ * The bank and account number.
+ */
+account: string, 
+/**
+ * The bank's reference.
+ */
+reference: string, 
+/**
+ * Who or what it is from.
+ */
+source: string, 
+/**
+ * What it is for.
+ */
+lines: Array<LabelledAmount>, 
+/**
+ * The amount.
+ */
+total: string, };
+
+export type ListBankCreditsRequest = { 
+/**
+ * The page, from 1.
+ */
+page: number, };
+
+export type BankCreditIdRequest = { 
+/**
+ * The credit's id.
+ */
+id: number, };
+
+export type CancelBankCreditRequest = { 
+/**
+ * The credit's id.
+ */
+id: number, 
+/**
+ * Why.
+ */
+reason: string, };
+
+export type BankCreditInfo = { 
+/**
+ * The credit's id.
+ */
+id: number, 
+/**
+ * The date, `YYYY-MM-DD`.
+ */
+date: string, 
+/**
+ * The bank and account number.
+ */
+account: string, 
+/**
+ * The bank's reference.
+ */
+reference: string, 
+/**
+ * Who or what it is from.
+ */
+source: string, 
+/**
+ * The amount.
+ */
+total: string, 
+/**
+ * `Posted` or `Cancelled`.
+ */
+status: string, 
+/**
+ * Why it was cancelled, or empty.
+ */
+reason: string, 
+/**
+ * `true` while it is posted and its month is open.
+ */
+canCancel: boolean, };
+
+export type BankCreditsInfo = { 
+/**
+ * The credits, newest first.
+ */
+credits: Array<BankCreditInfo>, 
+/**
+ * The page shown, from 1.
+ */
+page: number, 
+/**
+ * Pages in the list.
+ */
+pages: number, 
+/**
+ * Credits in the list.
+ */
+total: number, };
+
+export type BankCreditDetailInfo = { 
+/**
+ * The credit.
+ */
+credit: BankCreditInfo, 
+/**
+ * What it is for.
+ */
+lines: Array<LabelledAmount>, };
+
+export type CashbookFormInfo = { 
+/**
+ * What to set up first, or empty.
+ */
+notReady: string, 
+/**
+ * The months, newest first.
+ */
+months: Array<ReceiptOption>, 
+/**
+ * Every bank account, active ones first.
+ */
+accounts: Array<ReceiptOption>, };
+
+export type CashbookRequest = { 
+/**
+ * One of the `months` offered.
+ */
+monthId: number, 
+/**
+ * The bank account, or nothing for cash in treasury.
+ */
+bankAccountId: number | null, };
+
+export type CashbookLineInfo = { 
+/**
+ * The date, `YYYY-MM-DD`.
+ */
+date: string, 
+/**
+ * What it is.
+ */
+particulars: string, 
+/**
+ * The number of the RCD, slip or credit memo.
+ */
+reference: string, 
+/**
+ * What came in, or empty.
+ */
+received: string, 
+/**
+ * What went out, or empty.
+ */
+paid: string, 
+/**
+ * The balance after it.
+ */
+balance: string, };
+
+export type CashbookInfo = { 
+/**
+ * The month in words.
+ */
+month: string, 
+/**
+ * The balance before the first entry.
+ */
+opening: string, 
+/**
+ * The entries in order.
+ */
+lines: Array<CashbookLineInfo>, 
+/**
+ * Everything that came in.
+ */
+totalIn: string, 
+/**
+ * Everything that went out.
+ */
+totalOut: string, 
+/**
+ * The balance after the last entry.
+ */
+closing: string, 
+/**
+ * The receipts that are not in an RCD yet, so not in this book, or
+ * empty.
+ */
+unreported: string, };
+
 export type ListAuditLogRequest = { 
 /**
  * The first date, `YYYY-MM-DD`, or empty for no limit.

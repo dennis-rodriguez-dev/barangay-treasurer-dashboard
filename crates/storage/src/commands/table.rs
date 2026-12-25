@@ -737,6 +737,95 @@ pub const CANCEL_DEPOSIT: CommandSpec = CommandSpec {
     allowed_before_password_change: false,
 };
 
+/// The accounts and funds the bank credit form offers.
+pub const GET_BANK_CREDIT_FORM: CommandSpec = CommandSpec {
+    name: "get_bank_credit_form",
+    access: Access::Permitted {
+        feature: Feature::CashbookComputation,
+        permission: Permission::DepositsPost,
+    },
+    counts_as_activity: false,
+    allowed_before_password_change: false,
+};
+
+/// One page of bank credits.
+pub const LIST_BANK_CREDITS: CommandSpec = CommandSpec {
+    name: "list_bank_credits",
+    access: Access::Permitted {
+        feature: Feature::CashbookComputation,
+        permission: Permission::DepositsPost,
+    },
+    counts_as_activity: false,
+    allowed_before_password_change: false,
+};
+
+/// Check a bank credit and add it up, without saving it.
+pub const PREVIEW_BANK_CREDIT: CommandSpec = CommandSpec {
+    name: "preview_bank_credit",
+    access: Access::Permitted {
+        feature: Feature::CashbookComputation,
+        permission: Permission::DepositsPost,
+    },
+    counts_as_activity: false,
+    allowed_before_password_change: false,
+};
+
+/// One bank credit and what it is for.
+pub const GET_BANK_CREDIT: CommandSpec = CommandSpec {
+    name: "get_bank_credit",
+    access: Access::Permitted {
+        feature: Feature::CashbookComputation,
+        permission: Permission::DepositsPost,
+    },
+    counts_as_activity: false,
+    allowed_before_password_change: false,
+};
+
+/// Post a bank credit. It is final: there is no edit and no delete.
+pub const POST_BANK_CREDIT: CommandSpec = CommandSpec {
+    name: "post_bank_credit",
+    access: Access::Permitted {
+        feature: Feature::CashbookComputation,
+        permission: Permission::DepositsPost,
+    },
+    counts_as_activity: true,
+    allowed_before_password_change: false,
+};
+
+/// Cancel a posted bank credit.
+pub const CANCEL_BANK_CREDIT: CommandSpec = CommandSpec {
+    name: "cancel_bank_credit",
+    access: Access::Permitted {
+        feature: Feature::CashbookComputation,
+        permission: Permission::TransactionsCancel,
+    },
+    counts_as_activity: true,
+    allowed_before_password_change: false,
+};
+
+/// The months and bank accounts that have a cashbook.
+pub const GET_CASHBOOK_FORM: CommandSpec = CommandSpec {
+    name: "get_cashbook_form",
+    access: Access::Permitted {
+        feature: Feature::CashbookComputation,
+        permission: Permission::ReportsView,
+    },
+    counts_as_activity: false,
+    allowed_before_password_change: false,
+};
+
+/// One month of cash in treasury or of a bank account, computed from
+/// posted records.
+pub const GET_CASHBOOK: CommandSpec = CommandSpec {
+    name: "get_cashbook",
+    access: Access::Permitted {
+        feature: Feature::CashbookComputation,
+        permission: Permission::ReportsView,
+    },
+    counts_as_activity: false,
+    allowed_before_password_change: false,
+};
+
 /// Every command, in the order the shell registers them.
 pub const COMMANDS: &[CommandSpec] = &[
     GET_DATABASE_STATUS,
@@ -798,6 +887,14 @@ pub const COMMANDS: &[CommandSpec] = &[
     GET_DEPOSIT,
     POST_DEPOSIT,
     CANCEL_DEPOSIT,
+    GET_BANK_CREDIT_FORM,
+    LIST_BANK_CREDITS,
+    PREVIEW_BANK_CREDIT,
+    GET_BANK_CREDIT,
+    POST_BANK_CREDIT,
+    CANCEL_BANK_CREDIT,
+    GET_CASHBOOK_FORM,
+    GET_CASHBOOK,
     LIST_USERS,
     CREATE_USER,
     CHANGE_USER_ROLE,

@@ -5,42 +5,52 @@ import type {
   AccountsInfo,
   AuditLogInfo,
   BankAccountsInfo,
+  BankCreditDetailInfo,
+  BankCreditFormInfo,
+  BankCreditIdRequest,
+  BankCreditPreviewInfo,
+  BankCreditRequest,
+  BankCreditsInfo,
+  BookletsInfo,
+  CancelBankCreditRequest,
   CancelDepositRequest,
+  CancelRcdRequest,
+  CancelReceiptRequest,
+  CancelUnusedReceiptRequest,
+  CashbookFormInfo,
+  CashbookInfo,
+  CashbookRequest,
+  ChangePasswordRequest,
+  ChangeUserRoleRequest,
+  CommandError,
+  CompleteSetupRequest,
+  CorrectReceiptRequest,
+  CreateAccountRequest,
   CreateBankAccountRequest,
+  CreateBookletRequest,
+  CreateFiscalYearRequest,
+  CreateFundRequest,
+  CreateUserRequest,
+  DashboardInfo,
   DepositDetailInfo,
   DepositFormInfo,
   DepositIdRequest,
   DepositPreviewInfo,
   DepositRequest,
   DepositsInfo,
-  ListDepositsRequest,
-  OpeningBalancesInfo,
-  OpeningBalancesRequest,
-  OpeningPreviewInfo,
-  UpdateBankAccountRequest,
-  BookletsInfo,
-  CancelRcdRequest,
-  CancelReceiptRequest,
-  CancelUnusedReceiptRequest,
-  ChangePasswordRequest,
-  ChangeUserRoleRequest,
-  CompleteSetupRequest,
-  CommandError,
-  CorrectReceiptRequest,
-  CreateAccountRequest,
-  CreateBookletRequest,
-  CreateFiscalYearRequest,
-  CreateFundRequest,
-  CreateUserRequest,
-  DashboardInfo,
   FiscalYearsInfo,
-  FundTemplateResult,
   FundsInfo,
+  FundTemplateResult,
   ListAccountsRequest,
   ListAuditLogRequest,
+  ListBankCreditsRequest,
+  ListDepositsRequest,
   ListRcdsRequest,
   ListReceiptsRequest,
   LoginRequest,
+  OpeningBalancesInfo,
+  OpeningBalancesRequest,
+  OpeningPreviewInfo,
   PostReceiptRequest,
   PreviewReceiptRequest,
   RcdDetailInfo,
@@ -63,9 +73,10 @@ import type {
   SessionInfo,
   SetActiveRequest,
   SetFeatureEnabledRequest,
-  SetupResponse,
   SettingsInfo,
+  SetupResponse,
   UpdateAccountRequest,
+  UpdateBankAccountRequest,
   UpdateBookletRequest,
   UpdateFundRequest,
   UserChangeResult,
@@ -379,6 +390,46 @@ export function postDeposit(request: DepositRequest): Promise<DepositDetailInfo>
 /** Cancel a posted deposit. */
 export function cancelDeposit(request: CancelDepositRequest): Promise<void> {
   return invoke<void>('cancel_deposit', { request });
+}
+
+/** The accounts and funds the bank credit form offers. */
+export function getBankCreditForm(): Promise<BankCreditFormInfo> {
+  return invoke<BankCreditFormInfo>('get_bank_credit_form');
+}
+
+/** One page of bank credits. */
+export function listBankCredits(request: ListBankCreditsRequest): Promise<BankCreditsInfo> {
+  return invoke<BankCreditsInfo>('list_bank_credits', { request });
+}
+
+/** Check a bank credit and add it up, without saving it. */
+export function previewBankCredit(request: BankCreditRequest): Promise<BankCreditPreviewInfo> {
+  return invoke<BankCreditPreviewInfo>('preview_bank_credit', { request });
+}
+
+/** One bank credit and what it is for. */
+export function getBankCredit(request: BankCreditIdRequest): Promise<BankCreditDetailInfo> {
+  return invoke<BankCreditDetailInfo>('get_bank_credit', { request });
+}
+
+/** Post a bank credit. It is final: there is no edit and no delete. */
+export function postBankCredit(request: BankCreditRequest): Promise<BankCreditDetailInfo> {
+  return invoke<BankCreditDetailInfo>('post_bank_credit', { request });
+}
+
+/** Cancel a posted bank credit. */
+export function cancelBankCredit(request: CancelBankCreditRequest): Promise<void> {
+  return invoke<void>('cancel_bank_credit', { request });
+}
+
+/** The months and bank accounts that have a cashbook. */
+export function getCashbookForm(): Promise<CashbookFormInfo> {
+  return invoke<CashbookFormInfo>('get_cashbook_form');
+}
+
+/** One month of cash in treasury or of a bank account, computed from posted records. */
+export function getCashbook(request: CashbookRequest): Promise<CashbookInfo> {
+  return invoke<CashbookInfo>('get_cashbook', { request });
 }
 
 /** One page of official receipts, newest first. Reading it does not postpone the auto-lock. */

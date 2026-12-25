@@ -23,8 +23,8 @@
 use chrono::{DateTime, NaiveDate, Utc};
 use rusqlite::{Connection, OptionalExtension, Row};
 use treasurer_core::receipts::{
-    Payment, ReceiptDetails, ValidReceipt, format_receipt_number, parse_receipt_number,
-    receipt_date, status_reason,
+    Payment, ReceiptDetails, ReceiptLine, ValidReceipt, format_receipt_number,
+    parse_receipt_number, receipt_date, status_reason,
 };
 use treasurer_core::{Money, Permission, format_iso_date, parse_iso_date, ph_date_of};
 
@@ -472,8 +472,25 @@ fn check(
         receipt.date,
         except,
     )?;
-    let mut line_labels = Vec::with_capacity(receipt.lines.len());
-    for line in &receipt.lines {
+    let line_labels = line_labels(connection, &receipt.lines)?;
+    Ok(Checked {
+        skipped: booklet.numbers.skipped_by(receipt.number),
+        receipt,
+        booklet,
+        period_id,
+        line_labels,
+    })
+}
+
+/// Account and fund of each line, for example
+/// `4-02-010 Barangay Clearance Fees (GF)`, after checking that both can be
+/// used. Bank credits have the same lines.
+pub(crate) fn line_labels(
+    connection: &Connection,
+    lines: &[ReceiptLine],
+) -> StorageResult<Vec<String>> {
+    let mut labels = Vec::with_capacity(lines.len());
+    for line in lines {
         let account: Option<String> = connection
             .query_row(
                 "SELECT code || ' ' || title FROM accounts \
@@ -495,15 +512,9 @@ fn check(
         let fund = fund.ok_or(StorageError::ReceiptLineRefused {
             reason: "choose an active fund for every line",
         })?;
-        line_labels.push(format!("{account} ({fund})"));
+        labels.push(format!("{account} ({fund})"));
     }
-    Ok(Checked {
-        skipped: booklet.numbers.skipped_by(receipt.number),
-        receipt,
-        booklet,
-        period_id,
-        line_labels,
-    })
+    Ok(labels)
 }
 
 /// Checks that `number` is free in the booklet and that `date` is allowed

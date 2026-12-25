@@ -1528,6 +1528,210 @@ pub struct RcdDepositInfo {
     pub amount: String,
 }
 
+/// What the bank credit form offers (M3-05).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct BankCreditFormInfo {
+    /// What to set up first, or empty.
+    pub not_ready: String,
+    /// Today, `YYYY-MM-DD`, the latest date allowed.
+    pub today: String,
+    /// The first day of the start month, or empty.
+    pub earliest: String,
+    /// The active bank accounts.
+    pub bank_accounts: Vec<ReceiptOption>,
+    /// Active income accounts.
+    pub accounts: Vec<ReceiptOption>,
+    /// Active funds, in menu order.
+    pub funds: Vec<ReceiptOption>,
+    /// The General Fund, or the first active fund.
+    pub default_fund_id: Option<i64>,
+    /// Most lines on one credit.
+    pub max_lines: u32,
+}
+
+/// `preview_bank_credit` and `post_bank_credit` (M3-05).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct BankCreditRequest {
+    /// The date the bank credited it, `YYYY-MM-DD`.
+    pub date: String,
+    /// The bank account.
+    pub bank_account_id: i64,
+    /// The bank's reference.
+    pub reference: String,
+    /// Who or what it is from.
+    pub source: String,
+    /// What it is for.
+    pub lines: Vec<ReceiptLineRequest>,
+}
+
+/// A checked bank credit, before it is posted (M3-05).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct BankCreditPreviewInfo {
+    /// The date in words.
+    pub date: String,
+    /// The bank and account number.
+    pub account: String,
+    /// The bank's reference.
+    pub reference: String,
+    /// Who or what it is from.
+    pub source: String,
+    /// What it is for.
+    pub lines: Vec<LabelledAmount>,
+    /// The amount.
+    pub total: String,
+}
+
+/// `list_bank_credits`: a page (M3-05).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ListBankCreditsRequest {
+    /// The page, from 1.
+    pub page: u32,
+}
+
+/// `get_bank_credit`: which credit (M3-05).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct BankCreditIdRequest {
+    /// The credit's id.
+    pub id: i64,
+}
+
+/// `cancel_bank_credit` (M3-05).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct CancelBankCreditRequest {
+    /// The credit's id.
+    pub id: i64,
+    /// Why.
+    pub reason: String,
+}
+
+/// One bank credit in the list (M3-05).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct BankCreditInfo {
+    /// The credit's id.
+    pub id: i64,
+    /// The date, `YYYY-MM-DD`.
+    pub date: String,
+    /// The bank and account number.
+    pub account: String,
+    /// The bank's reference.
+    pub reference: String,
+    /// Who or what it is from.
+    pub source: String,
+    /// The amount.
+    pub total: String,
+    /// `Posted` or `Cancelled`.
+    pub status: String,
+    /// Why it was cancelled, or empty.
+    pub reason: String,
+    /// `true` while it is posted and its month is open.
+    pub can_cancel: bool,
+}
+
+/// A page of bank credits (M3-05).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct BankCreditsInfo {
+    /// The credits, newest first.
+    pub credits: Vec<BankCreditInfo>,
+    /// The page shown, from 1.
+    pub page: u32,
+    /// Pages in the list.
+    pub pages: u32,
+    /// Credits in the list.
+    pub total: u32,
+}
+
+/// One bank credit and what it is for (M3-05).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct BankCreditDetailInfo {
+    /// The credit.
+    pub credit: BankCreditInfo,
+    /// What it is for.
+    pub lines: Vec<LabelledAmount>,
+}
+
+/// The cashbooks to choose from (M3-06).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct CashbookFormInfo {
+    /// What to set up first, or empty.
+    pub not_ready: String,
+    /// The months, newest first.
+    pub months: Vec<ReceiptOption>,
+    /// Every bank account, active ones first.
+    pub accounts: Vec<ReceiptOption>,
+}
+
+/// `get_cashbook`: which one (M3-06). No amount is ever sent.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct CashbookRequest {
+    /// One of the `months` offered.
+    pub month_id: i64,
+    /// The bank account, or nothing for cash in treasury.
+    pub bank_account_id: Option<i64>,
+}
+
+/// One entry of a cashbook (M3-06).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct CashbookLineInfo {
+    /// The date, `YYYY-MM-DD`.
+    pub date: String,
+    /// What it is.
+    pub particulars: String,
+    /// The number of the RCD, slip or credit memo.
+    pub reference: String,
+    /// What came in, or empty.
+    pub received: String,
+    /// What went out, or empty.
+    pub paid: String,
+    /// The balance after it.
+    pub balance: String,
+}
+
+/// One month of one cashbook (M3-06).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct CashbookInfo {
+    /// The month in words.
+    pub month: String,
+    /// The balance before the first entry.
+    pub opening: String,
+    /// The entries in order.
+    pub lines: Vec<CashbookLineInfo>,
+    /// Everything that came in.
+    pub total_in: String,
+    /// Everything that went out.
+    pub total_out: String,
+    /// The balance after the last entry.
+    pub closing: String,
+    /// The receipts that are not in an RCD yet, so not in this book, or
+    /// empty.
+    pub unreported: String,
+}
+
 /// `list_audit_log`: a range of Philippine dates and a page (M1-13).
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1897,6 +2101,19 @@ mod typescript {
             DepositsInfo::decl(&config),
             DepositDetailInfo::decl(&config),
             RcdDepositInfo::decl(&config),
+            BankCreditFormInfo::decl(&config),
+            BankCreditRequest::decl(&config),
+            BankCreditPreviewInfo::decl(&config),
+            ListBankCreditsRequest::decl(&config),
+            BankCreditIdRequest::decl(&config),
+            CancelBankCreditRequest::decl(&config),
+            BankCreditInfo::decl(&config),
+            BankCreditsInfo::decl(&config),
+            BankCreditDetailInfo::decl(&config),
+            CashbookFormInfo::decl(&config),
+            CashbookRequest::decl(&config),
+            CashbookLineInfo::decl(&config),
+            CashbookInfo::decl(&config),
             ListAuditLogRequest::decl(&config),
             AuditFieldInfo::decl(&config),
             AuditEntryInfo::decl(&config),

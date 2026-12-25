@@ -17,10 +17,10 @@ use crate::money::Money;
 pub const MAX_OPENING_LINES: usize = 50;
 
 /// The longest name, branch or description.
-const MAX_TEXT_CHARS: usize = 100;
+pub(crate) const MAX_TEXT_CHARS: usize = 100;
 
 /// The longest account number or slip reference.
-const MAX_NUMBER_CHARS: usize = 40;
+pub(crate) const MAX_NUMBER_CHARS: usize = 40;
 
 fn invalid<T>(field: &'static str, reason: &'static str) -> CoreResult<T> {
     Err(CoreError::InvalidField { field, reason })
@@ -46,7 +46,8 @@ fn clean(field: &'static str, text: &str, max: usize) -> CoreResult<String> {
     Ok(text.to_owned())
 }
 
-fn required(field: &'static str, text: &str, max: usize) -> CoreResult<String> {
+/// As [`clean`], but refuses empty text.
+pub(crate) fn required(field: &'static str, text: &str, max: usize) -> CoreResult<String> {
     let text = clean(field, text, max)?;
     if text.is_empty() {
         return invalid(field, "it is required");

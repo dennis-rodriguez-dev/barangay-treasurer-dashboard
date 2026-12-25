@@ -52,6 +52,35 @@ CREATE TABLE bank_accounts (
     updated_at          TEXT NOT NULL
 ) STRICT;
 
+CREATE TABLE bank_credit_lines (
+    id               INTEGER PRIMARY KEY,
+    credit_id        INTEGER NOT NULL REFERENCES bank_credits (id),
+    line_number      INTEGER NOT NULL CHECK (line_number BETWEEN 1 AND 10),
+    account_id       INTEGER NOT NULL REFERENCES accounts (id),
+    fund_id          INTEGER NOT NULL REFERENCES funds (id),
+    amount_centavos  INTEGER NOT NULL CHECK (amount_centavos > 0),
+    UNIQUE (credit_id, line_number)
+) STRICT;
+
+CREATE TABLE bank_credits (
+    id                  INTEGER PRIMARY KEY,
+    credit_date         TEXT NOT NULL CHECK (credit_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    period_id           INTEGER NOT NULL REFERENCES accounting_periods (id),
+    bank_account_id     INTEGER NOT NULL REFERENCES bank_accounts (id),
+    reference           TEXT NOT NULL CHECK (length(trim(reference)) > 0),
+    source              TEXT NOT NULL CHECK (length(trim(source)) > 0),
+    total_centavos      INTEGER NOT NULL CHECK (total_centavos > 0),
+    status              TEXT NOT NULL CHECK (status IN ('posted', 'cancelled')),
+    status_reason       TEXT CHECK (length(trim(status_reason)) > 0),
+    status_at           TEXT,
+    status_by_user_id   INTEGER REFERENCES users (id),
+    created_by_user_id  INTEGER NOT NULL REFERENCES users (id),
+    created_at          TEXT NOT NULL,
+    CHECK ((status = 'posted') = (status_reason IS NULL)),
+    CHECK ((status_reason IS NULL) = (status_at IS NULL)),
+    CHECK ((status_reason IS NULL) = (status_by_user_id IS NULL))
+) STRICT;
+
 CREATE TABLE barangay_profile (
     id                    INTEGER PRIMARY KEY CHECK (id = 1),
     barangay_name         TEXT NOT NULL CHECK (length(trim(barangay_name)) > 0),
@@ -339,6 +368,16 @@ CREATE INDEX audit_log_occurred ON audit_log (occurred_at);
 CREATE UNIQUE INDEX bank_accounts_number
     ON bank_accounts (bank_name COLLATE NOCASE, account_number COLLATE NOCASE);
 
+CREATE INDEX bank_credit_lines_account ON bank_credit_lines (account_id);
+
+CREATE INDEX bank_credit_lines_fund ON bank_credit_lines (fund_id);
+
+CREATE INDEX bank_credits_date ON bank_credits (credit_date);
+
+CREATE UNIQUE INDEX bank_credits_once
+    ON bank_credits (bank_account_id, credit_date, reference COLLATE NOCASE)
+    WHERE status = 'posted';
+
 CREATE INDEX deposit_items_deposit ON deposit_items (deposit_id);
 
 CREATE INDEX deposit_items_opening ON deposit_items (opening_cash_item_id);
@@ -378,6 +417,16 @@ BEGIN
     SELECT RAISE(ABORT, 'audit_log entries cannot be changed');
 END;
 
+CREATE TRIGGER bank_accounts_credited
+BEFORE UPDATE ON bank_accounts
+WHEN (NEW.id IS NOT OLD.id
+    OR NEW.bank_name IS NOT OLD.bank_name
+    OR NEW.account_number IS NOT OLD.account_number)
+    AND EXISTS (SELECT 1 FROM bank_credits WHERE bank_account_id = OLD.id)
+BEGIN
+    SELECT RAISE(ABORT, 'the bank account is used');
+END;
+
 CREATE TRIGGER bank_accounts_no_delete
 BEFORE DELETE ON bank_accounts
 BEGIN
@@ -413,6 +462,60 @@ WHEN (NEW.id IS NOT OLD.id
         OR EXISTS (SELECT 1 FROM deposits WHERE bank_account_id = OLD.id))
 BEGIN
     SELECT RAISE(ABORT, 'the bank account is used');
+END;
+
+CREATE TRIGGER bank_credit_lines_no_delete
+BEFORE DELETE ON bank_credit_lines
+BEGIN
+    SELECT RAISE(ABORT, 'bank credits cannot be deleted');
+END;
+
+CREATE TRIGGER bank_credit_lines_no_update
+BEFORE UPDATE ON bank_credit_lines
+BEGIN
+    SELECT RAISE(ABORT, 'bank credits cannot be changed');
+END;
+
+CREATE TRIGGER bank_credit_lines_within_total
+BEFORE INSERT ON bank_credit_lines
+WHEN NEW.amount_centavos > (
+    SELECT total_centavos FROM bank_credits WHERE id = NEW.credit_id
+) - (
+    SELECT coalesce(sum(amount_centavos), 0) FROM bank_credit_lines
+    WHERE credit_id = NEW.credit_id
+)
+BEGIN
+    SELECT RAISE(ABORT, 'the lines add up to more than the bank credit');
+END;
+
+CREATE TRIGGER bank_credits_final
+BEFORE UPDATE ON bank_credits
+WHEN OLD.status <> 'posted'
+    OR NEW.status <> 'cancelled'
+    OR NEW.id IS NOT OLD.id
+    OR NEW.credit_date IS NOT OLD.credit_date
+    OR NEW.period_id IS NOT OLD.period_id
+    OR NEW.bank_account_id IS NOT OLD.bank_account_id
+    OR NEW.reference IS NOT OLD.reference
+    OR NEW.source IS NOT OLD.source
+    OR NEW.total_centavos IS NOT OLD.total_centavos
+    OR NEW.created_by_user_id IS NOT OLD.created_by_user_id
+    OR NEW.created_at IS NOT OLD.created_at
+BEGIN
+    SELECT RAISE(ABORT, 'bank credits cannot be changed');
+END;
+
+CREATE TRIGGER bank_credits_no_delete
+BEFORE DELETE ON bank_credits
+BEGIN
+    SELECT RAISE(ABORT, 'bank credits cannot be deleted');
+END;
+
+CREATE TRIGGER bank_credits_not_before_start
+BEFORE INSERT ON bank_credits
+WHEN NEW.credit_date < coalesce((SELECT start_date FROM opening_balances), '9999-99-99')
+BEGIN
+    SELECT RAISE(ABORT, 'the bank credit is dated before the start month');
 END;
 
 CREATE TRIGGER deposit_items_deposited_once
@@ -595,6 +698,13 @@ CREATE TRIGGER opening_balances_no_delete
 BEFORE DELETE ON opening_balances
 BEGIN
     SELECT RAISE(ABORT, 'opening balances cannot be deleted');
+END;
+
+CREATE TRIGGER opening_balances_start_credits
+BEFORE UPDATE ON opening_balances
+WHEN NEW.start_date > (SELECT min(credit_date) FROM bank_credits WHERE status = 'posted')
+BEGIN
+    SELECT RAISE(ABORT, 'a bank credit is dated before the start month');
 END;
 
 CREATE TRIGGER opening_balances_start_insert
