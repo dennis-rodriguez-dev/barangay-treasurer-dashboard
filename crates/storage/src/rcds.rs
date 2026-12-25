@@ -4,8 +4,8 @@
 //! chosen date, cancelled ones at zero; nothing is hand-picked. Posting
 //! keeps a copy of what it shows, so a reprint never changes, and its
 //! receipts can no longer be cancelled or corrected. Only the newest
-//! posted RCD can be cancelled, and not while a posted deposit covers it; its receipts become unreported again and
-//! its number stays used.
+//! posted RCD can be cancelled, and not while a posted deposit covers it;
+//! its receipts become unreported again and its number stays used.
 //!
 //! Posting needs [`Permission::CollectionsPost`] and cancelling
 //! [`Permission::TransactionsCancel`], checked here as well as by the
