@@ -40,6 +40,20 @@ The UI tests (`tests/ui/`) run the Svelte UI in a browser with the commands repl
 
 New tests for each milestone task go into the same suites (unit tests in `crates/*/src`, integration tests in `crates/*/tests`) and run in both the Linux and Windows jobs automatically. Tests that need Windows are marked `#[cfg(windows)]`; tests that touch Credential Manager use disposable credentials and are `#[ignore]`d so they run only in the Windows job (with `--ignored --test-threads=1`) or by hand.
 
+## Known issue: intermittent `PRAGMA key` failure (open)
+
+**Status: under investigation, cause not confirmed.** A Rust storage test sometimes fails while opening its temporary database, with `An error occurred with PRAGMA key or rekey`. First recorded 2026-12-24 (PR #21).
+
+| Measured on Linux, 2026-12-24 | Failures |
+| --- | --- |
+| `master_data_commands`, tests in parallel | 1 in 131 runs |
+| `collections_commands`, tests in parallel | 1 in 46 runs |
+| `master_data_commands`, `--test-threads=1` | 0 in 65 runs |
+
+It was also seen once in `permission_matrix`. It hits a different test each time, including suites unrelated to the change being tested. The numbers suggest a race when many encrypted databases open at the same moment in one process, but they are too few to prove it. The app opens its database in one place at start-up; whether the app can be affected has not been shown either way.
+
+To investigate: reproduce it in a loop, compare parallel and single-threaded runs over many more runs, and check how the bundled SQLCipher initialises on first use. Until it is solved, record each new occurrence here. Don't skip or weaken a test, add a silent retry, or change how the database is opened ([decision 0002](decisions/0002-database-encryption-key.md)) to hide it.
+
 ## What still needs the developer
 
 | What | Why CI cannot do it |
