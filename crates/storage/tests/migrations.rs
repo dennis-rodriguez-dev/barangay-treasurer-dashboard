@@ -209,7 +209,14 @@ fn schema_version_records_each_migration() {
         .unwrap()
     };
     let names: Vec<(u32, &str)> = rows.iter().map(|r| (r.0, r.1.as_str())).collect();
-    assert_eq!(names, [(1, "baseline"), (2, "role_permissions")]);
+    assert_eq!(
+        names,
+        [
+            (1, "baseline"),
+            (2, "role_permissions"),
+            (3, "official_receipts")
+        ]
+    );
     for ((_, _, checksum, applied_at, app_version), migration) in rows.iter().zip(MIGRATIONS) {
         assert_eq!(*checksum, migration.checksum());
         assert!(
@@ -246,6 +253,46 @@ fn a_version_1_database_is_upgraded_to_the_role_matrix_with_a_copy() {
             .unwrap()
             .is_empty()
     );
+}
+
+#[test]
+fn a_version_2_database_gets_the_receipt_tables_and_keeps_its_records() {
+    // The state Milestone 1 left on a PC: version 2, with records.
+    let s = setup();
+    let mut db = open(&s);
+    Migrator::new(&MIGRATIONS[..2], "test")
+        .unwrap()
+        .run(&mut db, &s.copies)
+        .unwrap();
+    insert_audit(&db, 1);
+    db.connection()
+        .execute_batch(
+            "INSERT INTO funds (code, name, created_at, updated_at) \
+             VALUES ('GF', 'General Fund', 'x', 'x'); \
+             INSERT INTO accounts (code, title, account_class, normal_balance, created_at, \
+             updated_at) VALUES ('4-01', 'Synthetic Fees', 'income', 'credit', 'x', 'x');",
+        )
+        .unwrap();
+    // Everything but the version table and the schema itself.
+    let rows = |db: &Database| {
+        [
+            "users",
+            "funds",
+            "accounts",
+            "role_permissions",
+            "audit_log",
+        ]
+        .map(|table| count(db, &format!("SELECT count(*) FROM {table}")))
+    };
+    let before = rows(&db);
+
+    let report = Migrator::shipped().run(&mut db, &s.copies).unwrap();
+    assert_eq!((report.from_version, report.to_version), (2, SHIPPED));
+    assert!(report.safety_copy.is_some());
+    assert_eq!(rows(&db), before);
+    for table in ["or_booklets", "official_receipts", "official_receipt_lines"] {
+        assert_eq!(count(&db, &format!("SELECT count(*) FROM {table}")), 0);
+    }
 }
 
 #[test]

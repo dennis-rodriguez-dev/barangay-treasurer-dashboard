@@ -33,6 +33,8 @@ export interface MockConfig {
   accountSeedLoaded?: boolean;
   usedAccounts?: string[];
   auditEntries?: number;
+  collectionsReady?: boolean;
+  receipts?: number;
   setupNeeded?: boolean;
 }
 

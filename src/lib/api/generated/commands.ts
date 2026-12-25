@@ -649,6 +649,426 @@ temporaryPassword: string | null,
  */
 recoveryCode: string | null, };
 
+export type CreateBookletRequest = { 
+/**
+ * The series letters, or empty.
+ */
+series: string, 
+/**
+ * The first number, as printed.
+ */
+first: string, 
+/**
+ * The last number, as printed.
+ */
+last: string, 
+/**
+ * The next unused number, or empty for a new booklet.
+ */
+next: string, 
+/**
+ * The date received, `YYYY-MM-DD`.
+ */
+receivedOn: string, };
+
+export type UpdateBookletRequest = { 
+/**
+ * The booklet's id.
+ */
+id: number, 
+/**
+ * The series letters, or empty.
+ */
+series: string, 
+/**
+ * The first number, as printed.
+ */
+first: string, 
+/**
+ * The last number, as printed.
+ */
+last: string, 
+/**
+ * The next unused number, or empty for a new booklet.
+ */
+next: string, 
+/**
+ * The date received, `YYYY-MM-DD`.
+ */
+receivedOn: string, };
+
+export type BookletInfo = { 
+/**
+ * The booklet's id.
+ */
+id: number, 
+/**
+ * The whole range, for example `0000051 to 0000100`.
+ */
+range: string, 
+/**
+ * The next number, or empty once the last is used.
+ */
+nextNumber: string, 
+/**
+ * Skipped numbers with no record yet, or empty.
+ */
+missing: string, 
+/**
+ * How many numbers have no record yet.
+ */
+remaining: string, 
+/**
+ * The date received, `YYYY-MM-DD`.
+ */
+receivedOn: string, 
+/**
+ * `true` once a receipt was recorded, so the booklet is fixed.
+ */
+used: boolean, 
+/**
+ * `Unused`, `In use` or `Finished`.
+ */
+status: string, 
+/**
+ * The series letters, for the form.
+ */
+series: string, 
+/**
+ * The first number, for the form.
+ */
+first: string, 
+/**
+ * The last number, for the form.
+ */
+last: string, 
+/**
+ * The first number the app records, for the form.
+ */
+start: string, };
+
+export type BookletsInfo = { 
+/**
+ * Every booklet, oldest first.
+ */
+booklets: Array<BookletInfo>, 
+/**
+ * Today's Philippine date, `YYYY-MM-DD`, for a new booklet.
+ */
+today: string, };
+
+export type ReceiptOption = { 
+/**
+ * The id to send back.
+ */
+id: number, 
+/**
+ * The text to show.
+ */
+label: string, };
+
+export type ReceiptBookletOption = { 
+/**
+ * The booklet's id.
+ */
+id: number, 
+/**
+ * The range, and the skipped numbers if any.
+ */
+label: string, 
+/**
+ * The number to offer, digits only, or empty.
+ */
+next: string, };
+
+export type ReceiptFormInfo = { 
+/**
+ * Today's Philippine date, `YYYY-MM-DD`.
+ */
+today: string, 
+/**
+ * Booklets with numbers left, those in use first.
+ */
+booklets: Array<ReceiptBookletOption>, 
+/**
+ * Active income accounts.
+ */
+accounts: Array<ReceiptOption>, 
+/**
+ * Active funds, in menu order.
+ */
+funds: Array<ReceiptOption>, 
+/**
+ * The General Fund, or the first active fund.
+ */
+defaultFundId: number | null, 
+/**
+ * Most lines on one receipt.
+ */
+maxLines: number, 
+/**
+ * What to set up first, or empty when receipts can be recorded.
+ */
+notReady: string, };
+
+export type ReceiptLineRequest = { 
+/**
+ * The income account's id.
+ */
+accountId: number, 
+/**
+ * The fund's id.
+ */
+fundId: number, 
+/**
+ * The amount as typed.
+ */
+amount: string, };
+
+export type ReceiptRequest = { 
+/**
+ * The booklet's id.
+ */
+bookletId: number, 
+/**
+ * The number, digits only.
+ */
+number: string, 
+/**
+ * The date, `YYYY-MM-DD`.
+ */
+date: string, 
+/**
+ * Who paid.
+ */
+payor: string, 
+/**
+ * `cash` or `check`.
+ */
+paymentMode: string, 
+/**
+ * The check's bank; ignored for cash.
+ */
+checkBank: string, 
+/**
+ * The check's number; ignored for cash.
+ */
+checkNumber: string, 
+/**
+ * The check's date; ignored for cash.
+ */
+checkDate: string, 
+/**
+ * What was collected, 1 to 10 lines.
+ */
+lines: Array<ReceiptLineRequest>, };
+
+export type PreviewReceiptRequest = { 
+/**
+ * The receipt.
+ */
+receipt: ReceiptRequest, 
+/**
+ * The entry it would correct, if any.
+ */
+replaces: number | null, };
+
+export type ReceiptPreviewLine = { 
+/**
+ * The account and fund.
+ */
+label: string, 
+/**
+ * The amount.
+ */
+amount: string, };
+
+export type ReceiptPreviewInfo = { 
+/**
+ * The number as printed.
+ */
+number: string, 
+/**
+ * The date in words.
+ */
+date: string, 
+/**
+ * Who paid.
+ */
+payor: string, 
+/**
+ * How it was paid.
+ */
+payment: string, 
+/**
+ * Each line.
+ */
+lines: Array<ReceiptPreviewLine>, 
+/**
+ * The total.
+ */
+total: string, 
+/**
+ * Numbers it would skip, or empty.
+ */
+skipped: string, };
+
+export type PostReceiptRequest = { 
+/**
+ * The receipt.
+ */
+receipt: ReceiptRequest, 
+/**
+ * Confirms the skipped numbers shown in the preview.
+ */
+allowSkipped: boolean, };
+
+export type CancelReceiptRequest = { 
+/**
+ * The receipt's id.
+ */
+id: number, 
+/**
+ * Why.
+ */
+reason: string, };
+
+export type CancelUnusedReceiptRequest = { 
+/**
+ * The booklet's id.
+ */
+bookletId: number, 
+/**
+ * The number, digits only.
+ */
+number: string, 
+/**
+ * The date, `YYYY-MM-DD`.
+ */
+date: string, 
+/**
+ * Why.
+ */
+reason: string, 
+/**
+ * Confirms that numbers it skips will be recorded later.
+ */
+allowSkipped: boolean, };
+
+export type CorrectReceiptRequest = { 
+/**
+ * The wrong entry's id.
+ */
+id: number, 
+/**
+ * The receipt as it should be.
+ */
+receipt: ReceiptRequest, 
+/**
+ * Why.
+ */
+reason: string, 
+/**
+ * Confirms the skipped numbers shown in the preview.
+ */
+allowSkipped: boolean, };
+
+export type ListReceiptsRequest = { 
+/**
+ * Part of a number or payor, or empty.
+ */
+query: string, 
+/**
+ * The first date, `YYYY-MM-DD`, or empty.
+ */
+from: string, 
+/**
+ * The last date, `YYYY-MM-DD`, or empty.
+ */
+to: string, 
+/**
+ * The page, from 1.
+ */
+page: number, };
+
+export type ReceiptLineInfo = { 
+/**
+ * The account, code and title.
+ */
+account: string, 
+/**
+ * The fund code.
+ */
+fund: string, 
+/**
+ * The amount.
+ */
+amount: string, };
+
+export type ReceiptInfo = { 
+/**
+ * The entry's id.
+ */
+id: number, 
+/**
+ * The number as printed.
+ */
+number: string, 
+/**
+ * The date, `YYYY-MM-DD`.
+ */
+date: string, 
+/**
+ * Who paid, or empty.
+ */
+payor: string, 
+/**
+ * How it was paid, or empty.
+ */
+payment: string, 
+/**
+ * What it counts for: zero once cancelled or replaced.
+ */
+total: string, 
+/**
+ * `Posted`, `Cancelled` or `Replaced`.
+ */
+status: string, 
+/**
+ * Why it was cancelled or replaced, or empty.
+ */
+reason: string, 
+/**
+ * `true` while it is in effect and can be cancelled or corrected.
+ */
+canChange: boolean, 
+/**
+ * What was collected, as recorded.
+ */
+lines: Array<ReceiptLineInfo>, 
+/**
+ * The entry as the form would send it, for a correction.
+ */
+form: ReceiptRequest, };
+
+export type ReceiptsInfo = { 
+/**
+ * The entries, newest date first.
+ */
+receipts: Array<ReceiptInfo>, 
+/**
+ * The page shown, from 1.
+ */
+page: number, 
+/**
+ * Pages in the filtered list.
+ */
+pages: number, 
+/**
+ * Entries in the filtered list.
+ */
+total: number, };
+
 export type ListAuditLogRequest = { 
 /**
  * The first date, `YYYY-MM-DD`, or empty for no limit.

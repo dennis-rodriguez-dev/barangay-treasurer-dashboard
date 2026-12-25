@@ -661,6 +661,338 @@ impl fmt::Debug for UserChangeResult {
     }
 }
 
+/// `create_or_booklet`: a booklet as typed (M2-02).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct CreateBookletRequest {
+    /// The series letters, or empty.
+    pub series: String,
+    /// The first number, as printed.
+    pub first: String,
+    /// The last number, as printed.
+    pub last: String,
+    /// The next unused number, or empty for a new booklet.
+    pub next: String,
+    /// The date received, `YYYY-MM-DD`.
+    pub received_on: String,
+}
+
+/// `update_or_booklet`: the booklet's id and its details as typed. Only
+/// before its first receipt (M2-02).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct UpdateBookletRequest {
+    /// The booklet's id.
+    pub id: i64,
+    /// The series letters, or empty.
+    pub series: String,
+    /// The first number, as printed.
+    pub first: String,
+    /// The last number, as printed.
+    pub last: String,
+    /// The next unused number, or empty for a new booklet.
+    pub next: String,
+    /// The date received, `YYYY-MM-DD`.
+    pub received_on: String,
+}
+
+/// One booklet, formatted by Rust (M2-02).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct BookletInfo {
+    /// The booklet's id.
+    pub id: i64,
+    /// The whole range, for example `0000051 to 0000100`.
+    pub range: String,
+    /// The next number, or empty once the last is used.
+    pub next_number: String,
+    /// Skipped numbers with no record yet, or empty.
+    pub missing: String,
+    /// How many numbers have no record yet.
+    pub remaining: String,
+    /// The date received, `YYYY-MM-DD`.
+    pub received_on: String,
+    /// `true` once a receipt was recorded, so the booklet is fixed.
+    pub used: bool,
+    /// `Unused`, `In use` or `Finished`.
+    pub status: String,
+    /// The series letters, for the form.
+    pub series: String,
+    /// The first number, for the form.
+    pub first: String,
+    /// The last number, for the form.
+    pub last: String,
+    /// The first number the app records, for the form.
+    pub start: String,
+}
+
+/// The OR booklets tab (M2-02).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct BookletsInfo {
+    /// Every booklet, oldest first.
+    pub booklets: Vec<BookletInfo>,
+    /// Today's Philippine date, `YYYY-MM-DD`, for a new booklet.
+    pub today: String,
+}
+
+/// A choice in the receipt form.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ReceiptOption {
+    /// The id to send back.
+    pub id: i64,
+    /// The text to show.
+    pub label: String,
+}
+
+/// A booklet in the receipt form.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ReceiptBookletOption {
+    /// The booklet's id.
+    pub id: i64,
+    /// The range, and the skipped numbers if any.
+    pub label: String,
+    /// The number to offer, digits only, or empty.
+    pub next: String,
+}
+
+/// `get_receipt_form`: what the receipt form offers (M2-03).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ReceiptFormInfo {
+    /// Today's Philippine date, `YYYY-MM-DD`.
+    pub today: String,
+    /// Booklets with numbers left, those in use first.
+    pub booklets: Vec<ReceiptBookletOption>,
+    /// Active income accounts.
+    pub accounts: Vec<ReceiptOption>,
+    /// Active funds, in menu order.
+    pub funds: Vec<ReceiptOption>,
+    /// The General Fund, or the first active fund.
+    pub default_fund_id: Option<i64>,
+    /// Most lines on one receipt.
+    pub max_lines: u32,
+    /// What to set up first, or empty when receipts can be recorded.
+    pub not_ready: String,
+}
+
+/// One line of a receipt as typed.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ReceiptLineRequest {
+    /// The income account's id.
+    pub account_id: i64,
+    /// The fund's id.
+    pub fund_id: i64,
+    /// The amount as typed.
+    pub amount: String,
+}
+
+/// A receipt as typed in the form (M2-03).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ReceiptRequest {
+    /// The booklet's id.
+    pub booklet_id: i64,
+    /// The number, digits only.
+    pub number: String,
+    /// The date, `YYYY-MM-DD`.
+    pub date: String,
+    /// Who paid.
+    pub payor: String,
+    /// `cash` or `check`.
+    pub payment_mode: String,
+    /// The check's bank; ignored for cash.
+    pub check_bank: String,
+    /// The check's number; ignored for cash.
+    pub check_number: String,
+    /// The check's date; ignored for cash.
+    pub check_date: String,
+    /// What was collected, 1 to 10 lines.
+    pub lines: Vec<ReceiptLineRequest>,
+}
+
+/// `preview_receipt`: check a receipt without saving it (M2-03).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct PreviewReceiptRequest {
+    /// The receipt.
+    pub receipt: ReceiptRequest,
+    /// The entry it would correct, if any.
+    pub replaces: Option<i64>,
+}
+
+/// One line of a receipt preview.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ReceiptPreviewLine {
+    /// The account and fund.
+    pub label: String,
+    /// The amount.
+    pub amount: String,
+}
+
+/// What would be posted, formatted by Rust (M2-03).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ReceiptPreviewInfo {
+    /// The number as printed.
+    pub number: String,
+    /// The date in words.
+    pub date: String,
+    /// Who paid.
+    pub payor: String,
+    /// How it was paid.
+    pub payment: String,
+    /// Each line.
+    pub lines: Vec<ReceiptPreviewLine>,
+    /// The total.
+    pub total: String,
+    /// Numbers it would skip, or empty.
+    pub skipped: String,
+}
+
+/// `post_receipt`: record a receipt (M2-03).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct PostReceiptRequest {
+    /// The receipt.
+    pub receipt: ReceiptRequest,
+    /// Confirms the skipped numbers shown in the preview.
+    pub allow_skipped: bool,
+}
+
+/// `cancel_receipt`: cancel a recorded receipt (M2-04).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct CancelReceiptRequest {
+    /// The receipt's id.
+    pub id: i64,
+    /// Why.
+    pub reason: String,
+}
+
+/// `cancel_unused_receipt`: record a spoiled form nothing was collected
+/// with (M2-04).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct CancelUnusedReceiptRequest {
+    /// The booklet's id.
+    pub booklet_id: i64,
+    /// The number, digits only.
+    pub number: String,
+    /// The date, `YYYY-MM-DD`.
+    pub date: String,
+    /// Why.
+    pub reason: String,
+    /// Confirms that numbers it skips will be recorded later.
+    pub allow_skipped: bool,
+}
+
+/// `correct_receipt`: replace a wrongly typed entry (M2-04).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct CorrectReceiptRequest {
+    /// The wrong entry's id.
+    pub id: i64,
+    /// The receipt as it should be.
+    pub receipt: ReceiptRequest,
+    /// Why.
+    pub reason: String,
+    /// Confirms the skipped numbers shown in the preview.
+    pub allow_skipped: bool,
+}
+
+/// `list_receipts`: what to list (M2-03).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ListReceiptsRequest {
+    /// Part of a number or payor, or empty.
+    pub query: String,
+    /// The first date, `YYYY-MM-DD`, or empty.
+    pub from: String,
+    /// The last date, `YYYY-MM-DD`, or empty.
+    pub to: String,
+    /// The page, from 1.
+    pub page: u32,
+}
+
+/// One line of a receipt, formatted by Rust.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ReceiptLineInfo {
+    /// The account, code and title.
+    pub account: String,
+    /// The fund code.
+    pub fund: String,
+    /// The amount.
+    pub amount: String,
+}
+
+/// One receipt entry, formatted by Rust (M2-03).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ReceiptInfo {
+    /// The entry's id.
+    pub id: i64,
+    /// The number as printed.
+    pub number: String,
+    /// The date, `YYYY-MM-DD`.
+    pub date: String,
+    /// Who paid, or empty.
+    pub payor: String,
+    /// How it was paid, or empty.
+    pub payment: String,
+    /// What it counts for: zero once cancelled or replaced.
+    pub total: String,
+    /// `Posted`, `Cancelled` or `Replaced`.
+    pub status: String,
+    /// Why it was cancelled or replaced, or empty.
+    pub reason: String,
+    /// `true` while it is in effect and can be cancelled or corrected.
+    pub can_change: bool,
+    /// What was collected, as recorded.
+    pub lines: Vec<ReceiptLineInfo>,
+    /// The entry as the form would send it, for a correction.
+    pub form: ReceiptRequest,
+}
+
+/// A page of receipts (M2-03).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ReceiptsInfo {
+    /// The entries, newest date first.
+    pub receipts: Vec<ReceiptInfo>,
+    /// The page shown, from 1.
+    pub page: u32,
+    /// Pages in the filtered list.
+    pub pages: u32,
+    /// Entries in the filtered list.
+    pub total: u32,
+}
+
 /// `list_audit_log`: a range of Philippine dates and a page (M1-13).
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -975,6 +1307,26 @@ mod typescript {
             UserInfo::decl(&config),
             UsersInfo::decl(&config),
             UserChangeResult::decl(&config),
+            CreateBookletRequest::decl(&config),
+            UpdateBookletRequest::decl(&config),
+            BookletInfo::decl(&config),
+            BookletsInfo::decl(&config),
+            ReceiptOption::decl(&config),
+            ReceiptBookletOption::decl(&config),
+            ReceiptFormInfo::decl(&config),
+            ReceiptLineRequest::decl(&config),
+            ReceiptRequest::decl(&config),
+            PreviewReceiptRequest::decl(&config),
+            ReceiptPreviewLine::decl(&config),
+            ReceiptPreviewInfo::decl(&config),
+            PostReceiptRequest::decl(&config),
+            CancelReceiptRequest::decl(&config),
+            CancelUnusedReceiptRequest::decl(&config),
+            CorrectReceiptRequest::decl(&config),
+            ListReceiptsRequest::decl(&config),
+            ReceiptLineInfo::decl(&config),
+            ReceiptInfo::decl(&config),
+            ReceiptsInfo::decl(&config),
             ListAuditLogRequest::decl(&config),
             AuditFieldInfo::decl(&config),
             AuditEntryInfo::decl(&config),

@@ -2,7 +2,7 @@
 
 An offline-first Windows desktop application for Philippine barangay treasurers. It records collections, official receipts, deposits, disbursements, budget, bank reconciliation and property, and computes cashbooks, fund balances and standard reports from that single record.
 
-> **Status:** pre-release, in active development. **M1 - Foundation is complete**: every task and exit-gate item is done ([M1 plan](docs/milestones/M1-foundation-plan.md)). M2 (Collections and official receipts) is next in the [roadmap](docs/milestones/roadmap.md) and has not started. Not ready for use with real barangay data.
+> **Status:** pre-release, in active development. **M1 - Foundation is complete**: every task and exit-gate item is done ([M1 plan](docs/milestones/M1-foundation-plan.md)). M2 (Collections and official receipts) is in progress ([M2 plan](docs/milestones/M2-collections-plan.md)). Not ready for use with real barangay data.
 
 ## Project overview
 
@@ -103,7 +103,7 @@ npx tauri build    # Windows installer (unsigned during MVP development)
 | `docs/` | Project documentation (see the index below) |
 | `public/` | Static assets served with the UI |
 | `.github/workflows/` | Continuous integration: Linux and Windows tests (`ci.yml`), Windows app smoke test (`windows-app.yml`) |
-| `tests/ui/` | Playwright UI tests (keyboard only, 1366 × 768 layout, sign-in screens, dashboard, settings, fiscal years, funds, chart of accounts) against a synthetic stand-in for the commands in `src/test-support/` |
+| `tests/ui/` | Playwright UI tests (keyboard only, 1366 × 768 layout, sign-in screens, dashboard, settings, fiscal years, funds, chart of accounts, collections) against a synthetic stand-in for the commands in `src/test-support/` |
 | `scripts/` | `windows-check.ps1` for manual Windows checks; `ci/` scripts used only by CI |
 | `CLAUDE.md`, `.claude/skills/` | Project instructions and workflow skills for Claude (planning, implementing, reviewing, Windows verification, documentation) |
 | `Cargo.toml`, `rust-toolchain.toml` | Rust workspace definition and pinned toolchain |
@@ -124,6 +124,7 @@ npx tauri build    # Windows installer (unsigned during MVP development)
 - **The UI decides nothing.** The sidebar menu comes from Rust with the session (each page names its feature and permission), the screen locks itself when Rust says the session ended, and only real keyboard or mouse input postpones the auto-lock. See [decision 0008](docs/dev/decisions/0008-ui-shell-menu-and-activity.md). Dashboard widgets are decided in Rust the same way, and the dashboard refreshes after each posting, never on a timer ([decision 0009](docs/dev/decisions/0009-dashboard-widgets-and-refresh.md)).
 - **Settings are a fixed list.** The Administrator edits the barangay profile, signatories, auto-lock time, provisional RCD and DV number formats and text size; only an allow-list of settings can be changed, and each change is audited with its value before and after. The Treasurer creates fiscal years, each with 12 open monthly periods. See [decision 0010](docs/dev/decisions/0010-settings-fiscal-years-and-periods.md).
 - **Funds and accounts are never deleted.** The Treasurer loads the standard funds and a provisional account list, and can add, edit and deactivate them. Funds are monitoring categories, not bank accounts; their set-aside percentages are shown with their legal basis but never enforced. Once another record refers to a fund or account, its code cannot change. See [decision 0013](docs/dev/decisions/0013-funds-and-chart-of-accounts.md).
+- **Every official receipt number is accounted for.** Receipts come from registered booklets; a number is used once, skipped numbers stay listed as missing, and a saved receipt is never edited or deleted, only cancelled or corrected with a reason. See [decision 0015](docs/dev/decisions/0015-collections-and-official-receipts.md).
 - **Locked-down web view.** A strict Content Security Policy and minimal Tauri capabilities: the UI can only reach the Rust core through the app's own commands.
 
 ## Roadmap
@@ -131,7 +132,7 @@ npx tauri build    # Windows installer (unsigned during MVP development)
 | Milestone | Scope | Status |
 | --- | --- | --- |
 | M1 | Foundation: encrypted database, users, roles, audit log, funds, chart of accounts, setup wizard | **Complete** |
-| M2 | Collections and official receipts | Planned |
+| M2 | Collections and official receipts | In progress |
 | M3 | Cashbook, deposits and month close | Planned |
 | M4 | Backup and restore | Planned |
 | M5 | Budget monitoring | Planned |
@@ -142,7 +143,7 @@ npx tauri build    # Windows installer (unsigned during MVP development)
 | M10 | Licensing and update | Planned |
 | M11 | User manual, first-login checklist and release | Planned |
 
-What each milestone builds and keeps simple: [version 1.0 roadmap](docs/milestones/roadmap.md) (revised 2026-12-21). The latest milestone plan is [M1 - Foundation](docs/milestones/M1-foundation-plan.md).
+What each milestone builds and keeps simple: [version 1.0 roadmap](docs/milestones/roadmap.md) (revised 2026-12-21). The current milestone plan is [M2 - Collections and official receipts](docs/milestones/M2-collections-plan.md).
 
 ## Deferred commercial release items
 
@@ -189,7 +190,7 @@ This README is the first document a new developer reads. Update it in the same b
 | Folder | Contents |
 | --- | --- |
 | [docs/dev/](docs/dev/) | Setup guide, testing and verification, performance log, development standards, solo development policy, project identity, open business-rule questions |
-| [docs/dev/decisions/](docs/dev/decisions/) | Decision records for rules that must not change silently: money in whole centavos ([0001](docs/dev/decisions/0001-money-in-whole-centavos.md)), database encryption and key storage ([0002](docs/dev/decisions/0002-database-encryption-key.md)), migrations and safety copies ([0003](docs/dev/decisions/0003-migrations-and-safety-copies.md)), audit log hash chain ([0004](docs/dev/decisions/0004-audit-log-hash-chain.md)), testing workflow and disposable development profile ([0005](docs/dev/decisions/0005-testing-workflow-and-dev-profile.md)), authentication, sessions and roles ([0006](docs/dev/decisions/0006-authentication-sessions-and-roles.md)), feature registry, development licenses and the command guard ([0007](docs/dev/decisions/0007-feature-registry-entitlements-and-command-guard.md)), app shell menu, session screens and activity ([0008](docs/dev/decisions/0008-ui-shell-menu-and-activity.md)), dashboard widgets and refresh ([0009](docs/dev/decisions/0009-dashboard-widgets-and-refresh.md)), settings, fiscal years and periods ([0010](docs/dev/decisions/0010-settings-fiscal-years-and-periods.md)), two-role standard product and version 1.0 scope ([0011](docs/dev/decisions/0011-two-role-standard-product-and-mvp-scope.md)), milestones in 1 to 3 PRs ([0012](docs/dev/decisions/0012-milestone-workflow-in-1-to-3-prs.md)), funds and the chart of accounts ([0013](docs/dev/decisions/0013-funds-and-chart-of-accounts.md)), first-run setup ([0014](docs/dev/decisions/0014-first-run-setup.md)) |
+| [docs/dev/decisions/](docs/dev/decisions/) | Decision records for rules that must not change silently: money in whole centavos ([0001](docs/dev/decisions/0001-money-in-whole-centavos.md)), database encryption and key storage ([0002](docs/dev/decisions/0002-database-encryption-key.md)), migrations and safety copies ([0003](docs/dev/decisions/0003-migrations-and-safety-copies.md)), audit log hash chain ([0004](docs/dev/decisions/0004-audit-log-hash-chain.md)), testing workflow and disposable development profile ([0005](docs/dev/decisions/0005-testing-workflow-and-dev-profile.md)), authentication, sessions and roles ([0006](docs/dev/decisions/0006-authentication-sessions-and-roles.md)), feature registry, development licenses and the command guard ([0007](docs/dev/decisions/0007-feature-registry-entitlements-and-command-guard.md)), app shell menu, session screens and activity ([0008](docs/dev/decisions/0008-ui-shell-menu-and-activity.md)), dashboard widgets and refresh ([0009](docs/dev/decisions/0009-dashboard-widgets-and-refresh.md)), settings, fiscal years and periods ([0010](docs/dev/decisions/0010-settings-fiscal-years-and-periods.md)), two-role standard product and version 1.0 scope ([0011](docs/dev/decisions/0011-two-role-standard-product-and-mvp-scope.md)), milestones in 1 to 3 PRs ([0012](docs/dev/decisions/0012-milestone-workflow-in-1-to-3-prs.md)), funds and the chart of accounts ([0013](docs/dev/decisions/0013-funds-and-chart-of-accounts.md)), first-run setup ([0014](docs/dev/decisions/0014-first-run-setup.md)), collections and official receipts ([0015](docs/dev/decisions/0015-collections-and-official-receipts.md)) |
 | [docs/milestones/](docs/milestones/) | Version 1.0 roadmap and task plans per milestone |
 | [docs/deferred-commercial-release/](docs/deferred-commercial-release/) | Commercial procedures deferred until release |
 

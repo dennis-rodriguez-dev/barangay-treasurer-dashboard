@@ -18,6 +18,8 @@ use crate::permissions::{Permission, Role};
 pub enum Page {
     /// The landing page after login (its widgets come in M1-15).
     Dashboard,
+    /// Official receipts and their booklets (M2, Treasurer).
+    Collections,
     /// Fiscal years and their 12 accounting periods (M1-10, Treasurer).
     FiscalYears,
     /// Funds and the standard fund template (M1-11, Treasurer).
@@ -44,6 +46,7 @@ impl Page {
     /// Every page in this build, in menu order.
     pub const ALL: &'static [Page] = &[
         Page::Dashboard,
+        Page::Collections,
         Page::FiscalYears,
         Page::Funds,
         Page::ChartOfAccounts,
@@ -59,6 +62,7 @@ impl Page {
     pub const fn key(self) -> &'static str {
         match self {
             Page::Dashboard => "dashboard",
+            Page::Collections => "collections",
             Page::FiscalYears => "fiscal-years",
             Page::Funds => "funds",
             Page::ChartOfAccounts => "chart-of-accounts",
@@ -75,6 +79,7 @@ impl Page {
     pub const fn label(self) -> &'static str {
         match self {
             Page::Dashboard => "Dashboard",
+            Page::Collections => "Collections",
             Page::FiscalYears => "Fiscal years",
             Page::Funds => "Funds",
             Page::ChartOfAccounts => "Chart of accounts",
@@ -91,6 +96,7 @@ impl Page {
     pub const fn feature(self) -> Feature {
         match self {
             Page::Dashboard => Feature::DashboardOverview,
+            Page::Collections => Feature::CollectionsReceipts,
             // Fiscal years are financial set-up, so they follow the license
             // like funds (decision 0010).
             Page::FiscalYears => Feature::FundsMonitoring,
@@ -114,6 +120,7 @@ impl Page {
     pub const fn permission(self) -> Option<Permission> {
         match self {
             Page::Dashboard => Some(Permission::DashboardView),
+            Page::Collections => Some(Permission::CollectionsPost),
             Page::FiscalYears => Some(Permission::FiscalYearsManage),
             Page::Funds => Some(Permission::FundsManage),
             Page::ChartOfAccounts => Some(Permission::AccountsManage),
@@ -231,6 +238,13 @@ mod tests {
             assert_eq!(
                 menu.contains(&Page::Settings),
                 role == Role::Administrator,
+                "{role:?}"
+            );
+            // The Encoder holds collections.post too, but no account can be
+            // given that role (decision 0011).
+            assert_eq!(
+                menu.contains(&Page::Collections),
+                matches!(role, Role::Treasurer | Role::Encoder),
                 "{role:?}"
             );
             assert_eq!(

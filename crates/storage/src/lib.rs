@@ -16,6 +16,7 @@
 //! M1-11 adds funds ([`funds`]) and M1-12 the chart of accounts ([`accounts`]).
 //! M1-13 adds password resets by the Administrator ([`users`]) and the audit
 //! log viewer ([`audit_viewer`]), and M1-14 first-run setup ([`setup`]).
+//! M2 adds official receipt booklets ([`booklets`]) and receipts ([`receipts`]).
 //! Business rules stay in `treasurer-core`.
 //!
 //! The rules that protect existing records are recorded in
@@ -27,6 +28,7 @@ pub mod accounts;
 pub mod audit;
 pub mod audit_viewer;
 pub mod auth;
+pub mod booklets;
 pub mod commands;
 pub mod database;
 pub mod dev_profile;
@@ -39,6 +41,7 @@ mod json;
 pub mod key;
 pub mod migrations;
 pub mod profile;
+pub mod receipts;
 mod references;
 pub mod roles;
 pub mod safety_copy;

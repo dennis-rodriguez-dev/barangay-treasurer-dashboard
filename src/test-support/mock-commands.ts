@@ -13,6 +13,7 @@ import type {
   AccountsInfo,
   AuditEntryInfo,
   AuditLogInfo,
+  BookletsInfo,
   CommandError,
   CommandErrorKind,
   DashboardInfo,
@@ -22,6 +23,11 @@ import type {
   FundsInfo,
   MenuEntry,
   NumberPatternInfo,
+  ReceiptFormInfo,
+  ReceiptInfo,
+  ReceiptPreviewInfo,
+  ReceiptRequest,
+  ReceiptsInfo,
   SecuritySettingsInfo,
   SessionInfo,
   SettingsInfo,
@@ -74,6 +80,10 @@ export interface MockConfig {
   usedAccounts?: string[];
   /** Synthetic audit entries (60 by default), one per minute on 18 December 2026. */
   auditEntries?: number;
+  /** A fiscal year, funds, accounts and the booklet 0000051 to 0000200. */
+  collectionsReady?: boolean;
+  /** Synthetic receipts already recorded from that booklet. */
+  receipts?: number;
   /** A new installation: no account exists, so the setup wizard runs. */
   setupNeeded?: boolean;
 }
@@ -192,7 +202,7 @@ function databaseStatus(): DatabaseStatus {
     openMicroseconds: error ? null : 41_000,
     checkMicroseconds: error ? null : 3_000,
     problemCount: 0,
-    schemaVersion: error ? null : 2,
+    schemaVersion: error ? null : 3,
     upgradedFrom: null,
     safetyCopy: null,
     audit: {
@@ -213,6 +223,7 @@ function sessionInfo(user: MockUser): SessionInfo {
   // The same order and roles as `menu_for` in Rust (crates/core/src/navigation.rs).
   const menu: MenuEntry[] = [{ key: 'dashboard', label: 'Dashboard' }];
   if (user.role === 'treasurer') {
+    menu.push({ key: 'collections', label: 'Collections' });
     menu.push({ key: 'fiscal-years', label: 'Fiscal years' });
     menu.push({ key: 'funds', label: 'Funds' });
     menu.push({ key: 'chart-of-accounts', label: 'Chart of accounts' });
@@ -331,7 +342,7 @@ function addFiscalYear(year: number): void {
   });
 }
 
-for (const year of config.fiscalYears ?? []) {
+for (const year of config.fiscalYears ?? (config.collectionsReady ? [2026] : [])) {
   addFiscalYear(year);
 }
 
@@ -416,7 +427,7 @@ function loadTemplate(): number {
   return added;
 }
 
-if (config.fundTemplateLoaded) {
+if (config.fundTemplateLoaded || config.collectionsReady) {
   loadTemplate();
 }
 
@@ -480,7 +491,7 @@ function loadSeed(): number {
   return added;
 }
 
-if (config.accountSeedLoaded) {
+if (config.accountSeedLoaded || config.collectionsReady) {
   loadSeed();
 }
 
@@ -537,6 +548,305 @@ function guardFor(role: string, saves: boolean): void {
     throw refuse(
       'readOnly',
       'The change was not saved because the audit log did not pass its tamper check. The database was not changed. Ask for help.',
+    );
+  }
+}
+
+// Collections (M2). The real rules are tested in Rust (crates/storage/tests/receipts.rs and
+// collections_commands.rs); this only mimics the replies the screens show.
+const MOCK_TODAY = '2026-12-18';
+interface MockBooklet {
+  id: number;
+  series: string;
+  first: number;
+  last: number;
+  start: number;
+  width: number;
+  receivedOn: string;
+}
+interface MockReceipt {
+  id: number;
+  form: ReceiptRequest;
+  number: number;
+  centavos: number;
+  status: 'Posted' | 'Cancelled' | 'Replaced';
+  reason: string;
+}
+const booklets: MockBooklet[] = [];
+const receipts: MockReceipt[] = [];
+
+function digits(booklet: MockBooklet, number: number): string {
+  return String(number).padStart(booklet.width, '0');
+}
+
+function printed(booklet: MockBooklet, number: number): string {
+  return digits(booklet, number) + (booklet.series ? ` ${booklet.series}` : '');
+}
+
+function rangeText(booklet: MockBooklet, first: number, last: number): string {
+  const from = printed(booklet, first);
+  return first === last ? from : `${from} to ${printed(booklet, last)}`;
+}
+
+/** The numbers in effect, the next one and the skipped ones (one run is enough here). */
+function numbersOf(booklet: MockBooklet) {
+  const used = receipts
+    .filter((r) => r.form.bookletId === booklet.id && r.status !== 'Replaced')
+    .map((r) => r.number);
+  const highest = Math.max(booklet.start - 1, ...used);
+  const missing: number[] = [];
+  for (let n = booklet.start; n < highest; n++) if (!used.includes(n)) missing.push(n);
+  return {
+    used,
+    next: highest < booklet.last ? highest + 1 : null,
+    missing: missing.length ? rangeText(booklet, missing[0]!, missing[missing.length - 1]!) : '',
+    remaining: booklet.last - booklet.start + 1 - used.length,
+  };
+}
+
+function pesos(centavos: number): string {
+  const whole = String(Math.floor(centavos / 100)).replace(/\B(?=(\d{3})+$)/g, ',');
+  return `₱${whole}.${String(centavos % 100).padStart(2, '0')}`;
+}
+
+function bookletById(id: number): MockBooklet {
+  const booklet = booklets.find((b) => b.id === id);
+  if (!booklet) throw refuse('failed', 'The booklet was not found. Nothing was changed.');
+  return booklet;
+}
+
+function bookletsInfo(): BookletsInfo {
+  return {
+    today: MOCK_TODAY,
+    booklets: booklets.map((b) => {
+      const n = numbersOf(b);
+      const used = receipts.some((r) => r.form.bookletId === b.id);
+      return {
+        id: b.id,
+        range: rangeText(b, b.first, b.last),
+        nextNumber: n.next === null ? '' : printed(b, n.next),
+        missing: n.missing,
+        remaining: String(n.remaining),
+        receivedOn: b.receivedOn,
+        used,
+        status: n.remaining === 0 ? 'Finished' : used ? 'In use' : 'Unused',
+        series: b.series,
+        first: digits(b, b.first),
+        last: digits(b, b.last),
+        start: digits(b, b.start),
+      };
+    }),
+  };
+}
+
+function saveBooklet(request: Request, id: number | null): BookletsInfo {
+  const { first = '', last = '', next = '', series = '', receivedOn = '' } = request;
+  if (!/^\d{1,9}$/.test(first) || !/^\d{1,9}$/.test(last) || Number(last) < Number(first)) {
+    throw refuse('failed', 'The last number must not be before the first. Nothing was changed.');
+  }
+  const booklet: MockBooklet = {
+    id: id ?? booklets.length + 1,
+    series: series.trim().toUpperCase(),
+    first: Number(first),
+    last: Number(last),
+    start: Number(next || first),
+    width: first.length,
+    receivedOn,
+  };
+  const overlap = booklets.find(
+    (b) =>
+      b.id !== id &&
+      b.series === booklet.series &&
+      b.first <= booklet.last &&
+      booklet.first <= b.last,
+  );
+  if (overlap) {
+    throw refuse(
+      'failed',
+      `These numbers overlap the booklet ${rangeText(overlap, overlap.first, overlap.last)}. Nothing was changed.`,
+    );
+  }
+  if (id === null) booklets.push(booklet);
+  else Object.assign(bookletById(id), booklet);
+  return bookletsInfo();
+}
+
+function receiptForm(): ReceiptFormInfo {
+  const open = booklets.filter((b) => numbersOf(b).remaining > 0);
+  return {
+    today: MOCK_TODAY,
+    booklets: open.map((b) => {
+      const n = numbersOf(b);
+      const range = rangeText(b, b.first, b.last);
+      return {
+        id: b.id,
+        label: n.missing ? `${range} (missing ${n.missing})` : range,
+        next: n.next === null ? '' : digits(b, n.next),
+      };
+    }),
+    accounts: accounts
+      .filter((a) => a.active && a.accountClass === 'income')
+      .map((a) => ({ id: a.id, label: `${a.code} ${a.title}` })),
+    funds: funds.filter((f) => f.active).map((f) => ({ id: f.id, label: `${f.code} ${f.name}` })),
+    defaultFundId: funds[0]?.id ?? null,
+    maxLines: 10,
+    notReady: open.length
+      ? ''
+      : 'Register an official receipt booklet first, on the OR booklets tab.',
+  };
+}
+
+function checkNumber(booklet: MockBooklet, text: string, except: number | null) {
+  const number = Number(text);
+  if (!/^\d+$/.test(text) || number < booklet.start || number > booklet.last) {
+    throw refuse(
+      'failed',
+      `Receipt ${text} is not in this booklet, which has ${rangeText(booklet, booklet.start, booklet.last)}. Nothing was changed.`,
+    );
+  }
+  const own = receipts.find((r) => r.id === except)?.number;
+  const { used, next } = numbersOf(booklet);
+  if (number !== own && used.includes(number)) {
+    throw refuse(
+      'failed',
+      `Receipt ${printed(booklet, number)} is already recorded. Nothing was changed.`,
+    );
+  }
+  const skipped = next !== null && number > next ? rangeText(booklet, next, number - 1) : '';
+  return { number, skipped };
+}
+
+function checkReceipt(form: ReceiptRequest, except: number | null) {
+  const booklet = bookletById(form.bookletId);
+  return { booklet, ...checkNumber(booklet, form.number, except), ...contentsOf(form) };
+}
+
+function contentsOf(form: ReceiptRequest) {
+  if (!form.payor.trim()) {
+    throw refuse('failed', 'The payor is not valid: it is required. Nothing was changed.');
+  }
+  let centavos = 0;
+  const lines = form.lines.map((line) => {
+    const account = accounts.find((a) => a.id === line.accountId);
+    const fund = funds.find((f) => f.id === line.fundId);
+    if (!account || !fund) {
+      throw refuse('failed', 'Line 1: choose an active income account. Nothing was changed.');
+    }
+    const match = /^(\d[\d,]*)(?:\.(\d{1,2}))?$/.exec(line.amount);
+    const amount = match
+      ? Number(match[1]!.replaceAll(',', '')) * 100 + Number((match[2] ?? '').padEnd(2, '0'))
+      : 0;
+    if (amount === 0) {
+      throw refuse('failed', 'The amount is not valid: it must be above zero.');
+    }
+    centavos += amount;
+    return {
+      label: `${account.code} ${account.title} (${fund.code})`,
+      account: `${account.code} ${account.title}`,
+      fund: fund.code,
+      amount: pesos(amount),
+    };
+  });
+  const payment =
+    form.paymentMode === 'check'
+      ? `Check ${form.checkNumber}, ${form.checkBank}, ${form.checkDate}`
+      : 'Cash';
+  return { centavos, lines, payment };
+}
+
+function previewOf(form: ReceiptRequest, replaces: number | null): ReceiptPreviewInfo {
+  const ok = checkReceipt(form, replaces);
+  return {
+    number: printed(ok.booklet, ok.number),
+    date: form.date,
+    payor: form.payor.trim(),
+    payment: ok.payment,
+    lines: ok.lines.map(({ label, amount }) => ({ label, amount })),
+    total: pesos(ok.centavos),
+    skipped: ok.skipped,
+  };
+}
+
+function addReceipt(form: ReceiptRequest, replaces: number | null, allowSkipped: boolean): void {
+  const { number, skipped, centavos } = checkReceipt(form, replaces);
+  if (skipped && !allowSkipped) {
+    throw refuse(
+      'failed',
+      `This skips ${skipped}, which are not recorded yet. Nothing was changed.`,
+    );
+  }
+  receipts.push({ id: receipts.length + 1, form, number, centavos, status: 'Posted', reason: '' });
+}
+
+/** Ends a posted entry, which needs a reason. */
+function endReceipt(id: number, reason: string, status: 'Cancelled' | 'Replaced'): void {
+  const receipt = receipts.find((r) => r.id === id && r.status === 'Posted');
+  if (!receipt) throw refuse('failed', 'The receipt was not found. Nothing was changed.');
+  if (!reason.trim()) {
+    throw refuse('failed', 'The reason is not valid: it is required. Nothing was changed.');
+  }
+  receipt.status = status;
+  receipt.reason = reason.trim();
+}
+
+function receiptInfo(receipt: MockReceipt): ReceiptInfo {
+  const { form, status } = receipt;
+  const booklet = bookletById(form.bookletId);
+  const ok = form.lines.length === 0 ? null : contentsOf(form);
+  return {
+    id: receipt.id,
+    number: printed(booklet, receipt.number),
+    date: form.date,
+    payor: form.payor,
+    payment: ok?.payment ?? '',
+    total: pesos(status === 'Posted' ? receipt.centavos : 0),
+    status,
+    reason: receipt.reason,
+    canChange: status === 'Posted',
+    lines: (ok?.lines ?? []).map(({ account, fund, amount }) => ({ account, fund, amount })),
+    form,
+  };
+}
+
+function receiptsInfo(query: string, from: string, to: string, page: number): ReceiptsInfo {
+  const needle = query.trim().toLowerCase();
+  const matching = receipts
+    .filter(
+      (r) =>
+        `${printed(bookletById(r.form.bookletId), r.number)} ${r.form.payor}`
+          .toLowerCase()
+          .includes(needle) &&
+        (!from || r.form.date >= from) &&
+        (!to || r.form.date <= to),
+    )
+    .sort((a, b) => b.number - a.number || b.id - a.id);
+  const pages = Math.max(1, Math.ceil(matching.length / 50));
+  const shown = Math.min(Math.max(page, 1), pages);
+  return {
+    receipts: matching.slice((shown - 1) * 50, shown * 50).map(receiptInfo),
+    page: shown,
+    pages,
+    total: matching.length,
+  };
+}
+
+if (config.collectionsReady) {
+  saveBooklet({ first: '0000051', last: '0000200', receivedOn: '2026-12-01' }, null);
+  for (let i = 0; i < (config.receipts ?? 0); i++) {
+    addReceipt(
+      {
+        bookletId: 1,
+        number: digits(booklets[0]!, 51 + i),
+        date: i < 5 ? '2026-12-10' : '2026-12-17',
+        payor: `Synthetic Payor ${i + 1}`,
+        paymentMode: 'cash',
+        checkBank: '',
+        checkNumber: '',
+        checkDate: '',
+        lines: [{ accountId: 2, fundId: 1, amount: '50.00' }],
+      },
+      null,
+      false,
     );
   }
 }
@@ -946,6 +1256,90 @@ function handle(command: string, args: Args): unknown {
       }
       account.active = toggle?.active ?? account.active;
       account.status = account.active ? 'Active' : 'Inactive';
+      return null;
+    }
+    case 'list_or_booklets':
+      guardFor('treasurer', false);
+      return bookletsInfo();
+    case 'create_or_booklet':
+      guardFor('treasurer', true);
+      return saveBooklet(request, null);
+    case 'update_or_booklet':
+      guardFor('treasurer', true);
+      return saveBooklet(request, (args?.request as { id: number }).id);
+    case 'get_receipt_form':
+      guardFor('treasurer', false);
+      return receiptForm();
+    case 'list_receipts': {
+      guardFor('treasurer', false);
+      const list = args?.request as { query: string; from: string; to: string; page: number };
+      return receiptsInfo(list.query, list.from, list.to, list.page);
+    }
+    case 'preview_receipt': {
+      guardFor('treasurer', false);
+      const check = args?.request as { receipt: ReceiptRequest; replaces: number | null };
+      return previewOf(check.receipt, check.replaces);
+    }
+    case 'post_receipt': {
+      guardFor('treasurer', true);
+      const post = args?.request as { receipt: ReceiptRequest; allowSkipped: boolean };
+      addReceipt(post.receipt, null, post.allowSkipped);
+      return null;
+    }
+    case 'cancel_receipt': {
+      guardFor('treasurer', true);
+      const cancel = args?.request as { id: number; reason: string };
+      endReceipt(cancel.id, cancel.reason, 'Cancelled');
+      return null;
+    }
+    case 'cancel_unused_receipt': {
+      guardFor('treasurer', true);
+      const unused = args?.request as {
+        bookletId: number;
+        number: string;
+        date: string;
+        reason: string;
+        allowSkipped: boolean;
+      };
+      const { number, skipped } = checkNumber(bookletById(unused.bookletId), unused.number, null);
+      if (skipped && !unused.allowSkipped) {
+        throw refuse(
+          'failed',
+          `This skips ${skipped}, which are not recorded yet. Nothing was changed.`,
+        );
+      }
+      const form: ReceiptRequest = {
+        bookletId: unused.bookletId,
+        number: unused.number,
+        date: unused.date,
+        payor: '',
+        paymentMode: 'cash',
+        checkBank: '',
+        checkNumber: '',
+        checkDate: '',
+        lines: [],
+      };
+      const id = receipts.length + 1;
+      receipts.push({ id, form, number, centavos: 0, status: 'Posted', reason: '' });
+      try {
+        endReceipt(id, unused.reason, 'Cancelled');
+      } catch (refusal) {
+        receipts.pop();
+        throw refusal;
+      }
+      return null;
+    }
+    case 'correct_receipt': {
+      guardFor('treasurer', true);
+      const fix = args?.request as {
+        id: number;
+        receipt: ReceiptRequest;
+        reason: string;
+        allowSkipped: boolean;
+      };
+      checkReceipt(fix.receipt, fix.id);
+      endReceipt(fix.id, fix.reason, 'Replaced');
+      addReceipt(fix.receipt, null, fix.allowSkipped);
       return null;
     }
     case 'list_users':

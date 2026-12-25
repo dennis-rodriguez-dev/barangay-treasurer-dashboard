@@ -14,7 +14,8 @@
 //! widget registry ([`dashboard`]). M1-10 adds the editable settings and profile rules
 //! ([`settings`]) and the fiscal year and period model ([`periods`]). M1-11 adds
 //! percentages and the fund template ([`funds`]), and M1-12 the flat chart of
-//! accounts with its bundled standard list ([`accounts`]).
+//! accounts with its bundled standard list ([`accounts`]). M2-01 adds official
+//! receipts and their booklets ([`receipts`]).
 
 pub mod accounts;
 pub mod auth;
@@ -28,6 +29,7 @@ pub mod money;
 pub mod navigation;
 pub mod periods;
 pub mod permissions;
+pub mod receipts;
 pub mod settings;
 
 pub use dashboard::{Widget, widgets_for};

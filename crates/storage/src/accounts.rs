@@ -345,7 +345,7 @@ fn refuse_taken_code(
 
 /// `text` with the LIKE wildcards `%` and `_` (and the escape `\`) made
 /// literal.
-fn escape_like(text: &str) -> String {
+pub(crate) fn escape_like(text: &str) -> String {
     let mut escaped = String::with_capacity(text.len());
     for c in text.chars() {
         if matches!(c, '%' | '_' | '\\') {
