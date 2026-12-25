@@ -2,7 +2,7 @@
 
 An offline-first Windows desktop application for Philippine barangay treasurers. It records collections, official receipts, deposits, disbursements, budget, bank reconciliation and property, and computes cashbooks, fund balances and standard reports from that single record.
 
-> **Status:** pre-release, in active development. **M1 - Foundation is complete**: every task and exit-gate item is done ([M1 plan](docs/milestones/M1-foundation-plan.md)). M2 (Collections and official receipts) is in progress: official receipts and booklets (M2-01 to M2-04) are done, posting an RCD (M2-05) is in review, and its printout and the milestone check (M2-06, M2-07) have not started ([M2 plan](docs/milestones/M2-collections-plan.md)). Not ready for use with real barangay data.
+> **Status:** pre-release, in active development. **M1 - Foundation is complete**: every task and exit-gate item is done ([M1 plan](docs/milestones/M1-foundation-plan.md)). M2 (Collections and official receipts) is in progress: official receipts, booklets and posting an RCD (M2-01 to M2-05) are done, and the RCD printout and the golden month (M2-06, M2-07) are in review ([M2 plan](docs/milestones/M2-collections-plan.md)). Not ready for use with real barangay data.
 
 ## Project overview
 
