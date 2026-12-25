@@ -8,6 +8,7 @@ import {
   expireSession,
   field,
   logIn,
+  pagesOf,
   test,
   type MockConfig,
 } from './fixtures';
@@ -207,20 +208,6 @@ for (const size of [
     await expectFitsWidth(page);
     await shot('rcd-list');
   });
-}
-
-/** The number of pages in a PDF Chromium made, and whether each is A4 portrait. */
-function pagesOf(pdf: Buffer): { count: number; a4: boolean } {
-  const text = pdf.toString('latin1');
-  const boxes = [...text.matchAll(/\/MediaBox\s*\[0 0 ([\d.]+) ([\d.]+)\]/g)];
-  return {
-    count: (text.match(/\/Type\s*\/Page\b/g) ?? []).length,
-    a4:
-      boxes.length > 0 &&
-      boxes.every(
-        (box) => Math.abs(Number(box[1]) - 595) < 2 && Math.abs(Number(box[2]) - 842) < 2,
-      ),
-  };
 }
 
 const printout = (page: Page) => page.locator('.printout');

@@ -25,6 +25,9 @@ import type {
   BankCreditRequest,
   CashbookInfo,
   CashbookRequest,
+  ClosePreviewInfo,
+  MonthInfo,
+  MonthsInfo,
   DepositDetailInfo,
   DepositFormInfo,
   DepositItemInfo,
@@ -113,6 +116,8 @@ export interface MockConfig {
   startMonth?: number;
   /** With `depositsReady`: bank credits of ₱100.00 already posted, on 10 December. */
   bankCredits?: number;
+  /** With `depositsReady`: months already closed, from the start month. */
+  monthsClosed?: number;
   /** Posts an RCD of the receipts recorded, before the page opens. The first is by check. */
   rcdPosted?: boolean;
   /** The Treasurer's name under Settings. Blank by default, which blocks posting an RCD. */
@@ -1424,6 +1429,8 @@ function cashbook({ monthId, bankAccountId }: CashbookRequest): CashbookInfo {
   const received = sumOf(inMonth.map(({ centavos }) => Math.max(centavos, 0)));
   const paid = sumOf(inMonth.map(({ centavos }) => Math.max(-centavos, 0)));
   let balance = before;
+  const closing = closings.find((c) => c.monthId === monthId && !c.reopened);
+  const account = bankAccounts.find(({ id }) => id === bankAccountId);
   const waiting = unreported('').filter((receipt) => receipt.status === 'Posted');
   return {
     month: month.label,
@@ -1444,6 +1451,87 @@ function cashbook({ monthId, bankAccountId }: CashbookRequest): CashbookInfo {
       bankAccountId === null && waiting.length > 0
         ? `${waiting.length} receipts, ${pesos(sumOf(waiting.map((r) => r.centavos)))} in all, are not in an RCD yet, so they are not in this book.`
         : '',
+    ...(closing?.names ?? namesNow()),
+    bank: account ? `${account.bankName}, ${account.branch}` : '',
+    accountName: account?.accountName ?? '',
+    accountNumber: account?.accountNumber ?? '',
+    closedOn: closing ? 'Friday, 18 December 2026' : '',
+    printedOn: 'Friday, 18 December 2026',
+  };
+}
+
+// Closing months (M3-07). The real rules are tested in Rust
+// (crates/storage/tests/month_closing.rs).
+interface MockClosing {
+  monthId: number;
+  names: ReturnType<typeof namesNow>;
+  /** Why it was reopened, or empty while the month is closed. */
+  reopened: string;
+}
+const closings: MockClosing[] = [];
+
+function namesNow() {
+  return {
+    barangayName: profile?.barangayName ?? '',
+    municipality: profile?.municipality ?? '',
+    province: profile?.province ?? '',
+    treasurerName: signatories.treasurerName,
+  };
+}
+
+function monthsInfo(role: string): MonthsInfo {
+  const closed = closings.filter((c) => !c.reopened).map((c) => c.monthId);
+  const newest = Math.max(0, ...closed);
+  const next = newest ? newest + 1 : (opening?.startMonthId ?? 0);
+  return {
+    months: cashbookMonths()
+      .filter(({ id }) => id <= Number(MOCK_TODAY.slice(5, 7)))
+      .map(({ id, label }): MonthInfo => {
+        const last = closings.filter((c) => c.monthId === id).at(-1);
+        return {
+          id,
+          label,
+          status: closed.includes(id) ? 'Closed' : 'Open',
+          note: !last
+            ? ''
+            : last.reopened
+              ? `Reopened on Friday, 18 December 2026 by Ana Admin: ${last.reopened}`
+              : 'Closed on Friday, 18 December 2026 by Tess Treasurer',
+          canClose: role === 'treasurer' && id === next,
+          canReopen: role === 'administrator' && id === newest,
+        };
+      }),
+  };
+}
+
+function previewClose(id: number): ClosePreviewInfo {
+  const last = new Date(Date.UTC(2026, id, 0)).toISOString().slice(0, 10);
+  const treasury = cashbook({ monthId: id, bankAccountId: null });
+  const waiting = unreported(last).length;
+  return {
+    month: treasury.month,
+    blocked: [
+      ...(last >= MOCK_TODAY ? [`The month has not ended yet. Its last day is ${last}`] : []),
+      ...(waiting
+        ? [
+            `Receipts of this month that are not in an RCD, cancelled ones included: ${waiting}. Post their RCD first, on the Collections page`,
+          ]
+        : []),
+    ],
+    warnings:
+      treasury.closing === pesos(0)
+        ? []
+        : [
+            `${treasury.closing} was still not deposited on the last day of the month. Check that it was deposited after it. A deposit dated in the next month can still be posted`,
+          ],
+    balances: [
+      { label: 'Cash in treasury', amount: treasury.closing },
+      ...bankAccounts.map((account) => ({
+        label: accountLabel(account.id),
+        amount: cashbook({ monthId: id, bankAccountId: account.id }).closing,
+      })),
+    ],
+    treasurerName: signatories.treasurerName,
   };
 }
 
@@ -1499,6 +1587,9 @@ if (config.collectionsReady) {
     }
   }
   if (config.rcdPosted) postRcd(MOCK_TODAY);
+  for (let i = 0; i < (config.monthsClosed ?? 0); i++) {
+    closings.push({ monthId: opening!.startMonthId + i, names: namesNow(), reopened: '' });
+  }
 }
 
 // Users, audit log and About (M1-13). The real rules are tested in Rust
@@ -2139,6 +2230,30 @@ function handle(command: string, args: Args): unknown {
     case 'get_cashbook':
       guard(false);
       return cashbook(args?.request as CashbookRequest);
+    case 'list_months':
+      return monthsInfo(guard(false).role);
+    case 'preview_close_month':
+      guardFor('treasurer', false);
+      return previewClose((args?.request as { id: number }).id);
+    case 'close_month': {
+      guardFor('treasurer', true);
+      const monthId = (args?.request as { id: number }).id;
+      const { blocked } = previewClose(monthId);
+      if (blocked.length) {
+        throw refuse('failed', `The month was not closed: ${blocked[0]}. Nothing was changed.`);
+      }
+      closings.push({ monthId, names: namesNow(), reopened: '' });
+      return monthsInfo('treasurer');
+    }
+    case 'reopen_month': {
+      guardFor('administrator', true);
+      const { id, reason } = args?.request as { id: number; reason: string };
+      if (!reason.trim()) {
+        throw refuse('failed', 'The reason is not valid: it is required. Nothing was changed.');
+      }
+      closings.find((c) => c.monthId === id && !c.reopened)!.reopened = reason.trim();
+      return monthsInfo('administrator');
+    }
     case 'list_users':
       guardFor('administrator', false);
       return usersInfo(signedIn!);

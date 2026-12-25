@@ -2,9 +2,9 @@
   /**
    * The cashbooks (M3-06, decision 0017): cash in treasury and cash in bank, one month at a
    * time. Rust computes every line and balance from posted records. Nothing here can be typed
-   * or changed.
+   * or changed, only printed (M3-08). The Months tab closes and reopens months (M3-07).
    */
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import {
     getCashbook,
     getCashbookForm,
@@ -12,14 +12,18 @@
     type CashbookInfo,
     type CashbookRequest,
   } from '../api/commands';
+  import Button from '../components/Button.svelte';
   import DataTable from '../components/DataTable.svelte';
   import SelectField from '../components/SelectField.svelte';
   import Tabs from '../components/Tabs.svelte';
   import { messageOf, session } from '../session.svelte';
+  import CashbookPrintout from './cashbook/CashbookPrintout.svelte';
+  import MonthsTab from './cashbook/MonthsTab.svelte';
 
   const tabs = [
     { key: 'treasury', label: 'Cash in treasury' },
     { key: 'bank', label: 'Cash in bank' },
+    { key: 'months', label: 'Months' },
   ];
 
   let form = $state<CashbookFormInfo | null>(null);
@@ -47,14 +51,21 @@
     );
   });
 
-  $effect(() => {
+  /** The book chosen above, or null while there is none to read. */
+  const request = $derived.by((): CashbookRequest | null => {
     const bankAccountId = selected === 'bank' ? accountId : null;
-    if (monthId === 0 || bankAccountId === 0) {
+    return selected === 'months' || monthId === 0 || bankAccountId === 0
+      ? null
+      : { monthId, bankAccountId };
+  });
+
+  $effect(() => {
+    if (!request) {
       asked += 1;
       book = null;
       return;
     }
-    void read({ monthId, bankAccountId });
+    void read(request);
   });
 
   async function read(request: CashbookRequest) {
@@ -69,6 +80,14 @@
       if (!session.handle(failure) && mine === asked) error = messageOf(failure);
     }
   }
+
+  /** Reads the book again first, so the figures and the print date are current. */
+  async function print() {
+    if (!request) return;
+    await read(request);
+    await tick();
+    if (book) window.print();
+  }
 </script>
 
 <h1 id="page-title" tabindex="-1">Cashbook</h1>
@@ -76,6 +95,8 @@
   {#snippet panel(key)}
     {#if form?.notReady}
       <p class="message warning">{form.notReady}</p>
+    {:else if form && key === 'months'}
+      <MonthsTab />
     {:else if form}
       <div class="choices">
         <SelectField label="Month" bind:value={monthId} options={form.months} />
@@ -100,6 +121,14 @@
     {#if error}
       <p class="message error" role="alert">{error}</p>
     {:else if book}
+      <div class="state">
+        <p>
+          {book.closedOn
+            ? `This month was closed on ${book.closedOn}.`
+            : 'This month is open, so its figures may change.'}
+        </p>
+        <Button variant="secondary" onclick={print}>Print</Button>
+      </div>
       {#if book.unreported}<p class="message warning">{book.unreported}</p>{/if}
       <dl>
         <div>
@@ -134,7 +163,8 @@
         empty="Nothing was posted in this month."
         maxHeight="28rem"
       />
-    {:else if !form || (monthId !== 0 && (key === 'treasury' || accountId !== 0))}
+      <CashbookPrintout {book} title={key === 'treasury' ? 'Cash in treasury' : 'Cash in bank'} />
+    {:else if !form || (monthId !== 0 && (key === 'treasury' || (key === 'bank' && accountId !== 0)))}
       <p role="status">Loading the cashbook…</p>
     {/if}
   {/snippet}
@@ -145,6 +175,17 @@
     display: grid;
     grid-template-columns: minmax(0, 14rem) minmax(0, 24rem);
     gap: 0 1rem;
+  }
+  .state {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+    margin-bottom: 0.75rem;
+  }
+  .state p {
+    margin: 0;
   }
   .intro {
     margin-top: 0;

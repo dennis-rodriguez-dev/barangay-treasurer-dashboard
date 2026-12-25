@@ -9,14 +9,16 @@ import {
   failNext,
   field,
   logIn,
+  pagesOf,
   test,
   type MockConfig,
 } from './fixtures';
 import type { Page } from '@playwright/test';
 
-// The Bank credits tab and the Cashbook page (M3-05 and M3-06, decision 0017). The amounts and
-// rules come from Rust; the stand-in mimics them. The rules are tested in Rust
-// (crates/storage/tests/cashbook.rs and cashbook_commands.rs).
+// The Bank credits tab and the Cashbook page with its printout and Months tab (M3-05 to M3-08,
+// decisions 0017 and 0018). The amounts and rules come from Rust; the stand-in mimics them. The
+// rules are tested in Rust (cashbook.rs, month_closing.rs and cashbook_commands.rs in
+// crates/storage/tests).
 
 /** An RCD of ₱350.00, ₱1,000.00 on hand and ₱50,000.00 in the bank at the start. */
 const READY: MockConfig = {
@@ -145,7 +147,7 @@ test('the same credit is refused twice, and cancelling takes it out of the book'
   await openPage(page, 'Cashbook');
   await page.getByRole('tab', { name: 'Cash in bank' }).click();
   await expectFigures(page, ['₱50,000.00', '₱0.00', '₱0.00', '₱50,000.00']);
-  await expect(page.getByText('Nothing was posted in this month.')).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'Nothing was posted in this month.' })).toBeVisible();
 });
 
 test('bank credits are listed a page at a time', async ({ page, openApp }) => {
@@ -196,7 +198,9 @@ test('receipts not in an RCD are noted above cash in treasury', async ({ page, o
   await openApp({ ...READY, rcdPosted: false });
   await logIn(page, TREASURER);
   await openPage(page, 'Cashbook');
-  await expect(page.getByText('7 receipts, ₱350.00 in all, are not in an RCD')).toBeVisible();
+  await expect(
+    page.locator('.message', { hasText: '7 receipts, ₱350.00 in all, are not in an RCD' }),
+  ).toBeVisible();
   await expectFigures(page, ['₱1,000.00', '₱0.00', '₱0.00', '₱1,000.00']);
   await page.getByRole('tab', { name: 'Cash in bank' }).click();
   await expect(page.getByText('in an RCD')).toHaveCount(0);
@@ -213,10 +217,202 @@ test('the Administrator reads both cashbooks and can type or post nothing', asyn
   await page.getByRole('tab', { name: 'Cash in bank' }).click();
   await expectFigures(page, ['₱50,000.00', '₱0.00', '₱0.00', '₱50,000.00']);
   await expect(page.getByRole('main').getByRole('textbox')).toHaveCount(0);
-  await expect(page.getByRole('main').getByRole('button')).toHaveCount(0);
+  // Printing changes nothing.
+  await expect(page.getByRole('main').getByRole('button')).toHaveText(['Print']);
   await expect(page.getByRole('link', { name: 'Deposits' })).toHaveCount(0);
   const used = (await calls(page)).filter((name) => /cashbook|credit|deposit/.test(name));
   expect(new Set(used)).toEqual(new Set(['get_cashbook_form', 'get_cashbook']));
+});
+
+const months = (page: Page) => page.getByRole('region', { name: 'Months' });
+const printout = (page: Page) => page.locator('.printout');
+
+/** The list of months offers this action and no other. */
+async function expectOnlyAction(page: Page, name: string) {
+  await expect(months(page).getByRole('button', { name })).toBeVisible();
+  await expect(months(page).getByRole('button')).toHaveCount(1);
+}
+
+async function openMonths(page: Page) {
+  await openPage(page, 'Cashbook');
+  await page.getByRole('tab', { name: 'Months' }).click();
+  await expect(months(page)).toBeVisible();
+}
+
+/** Marks the page instead of opening the print window. */
+async function catchPrint(page: Page) {
+  await page.evaluate(() => {
+    window.print = () => document.body.setAttribute('data-printed', 'yes');
+  });
+}
+
+test('the Treasurer closes a month by keyboard, and it is then marked closed', async ({
+  page,
+  openApp,
+}) => {
+  await openApp(READY);
+  await logIn(page, TREASURER);
+  await openMonths(page);
+  // Only the next month can be closed, and the Treasurer is never offered to reopen one.
+  await expectOnlyAction(page, 'Close November 2026');
+  await months(page).getByRole('button', { name: 'Close November 2026' }).press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Close November 2026?' });
+  for (const text of [
+    '₱1,000.00',
+    'Synthetic Bank 00-1234-5',
+    '₱50,000.00',
+    'Tess Treasurer',
+    '₱1,000.00 was still not deposited',
+    'Only the Administrator can reopen it.',
+  ]) {
+    await expect(dialog).toContainText(text);
+  }
+  // Enter by habit closes nothing.
+  await expect(dialog.getByRole('button', { name: 'Go back' })).toBeFocused();
+  expect(await calls(page)).not.toContain('close_month');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('status')).toContainText('November 2026 was closed.');
+  await expect(months(page).getByRole('row', { name: /November 2026/ })).toContainText(
+    'Closed on Friday, 18 December 2026 by Tess Treasurer',
+  );
+
+  // December has not ended, so it says why it cannot be closed.
+  await months(page).getByRole('button', { name: 'Close December 2026' }).click();
+  await expect(page.getByRole('alert')).toContainText("December 2026 can't be closed yet");
+  await expect(page.getByRole('alert')).toContainText('The month has not ended yet');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  await page.getByRole('tab', { name: 'Cash in treasury' }).click();
+  await expect(page.getByText('This month is open')).toBeVisible();
+  await page.getByLabel('Month').selectOption({ label: 'November 2026' });
+  await expect(page.getByText('This month was closed on Friday, 18 December 2026.')).toBeVisible();
+});
+
+test('a refusal while closing stays in the dialog', async ({ page, openApp }) => {
+  await openApp({ ...READY, auditBroken: true });
+  await logIn(page, TREASURER);
+  await openMonths(page);
+  await months(page).getByRole('button', { name: 'Close November 2026' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Close November 2026?' });
+  await dialog.getByRole('button', { name: 'Close the month' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('The change was not saved');
+});
+
+test('the Administrator reopens the newest closed month, always with a reason', async ({
+  page,
+  openApp,
+}) => {
+  await openApp({ ...READY, startMonth: 10, monthsClosed: 2 });
+  await logIn(page, ADMIN);
+  await openMonths(page);
+  await expectOnlyAction(page, 'Reopen November 2026');
+  await months(page).getByRole('button', { name: 'Reopen November 2026' }).press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Reopen November 2026?' });
+  await expect(field(page, 'Reason')).toBeFocused();
+  await field(page, 'Reason').press('Enter');
+  await expect(dialog.getByRole('alert')).toContainText('The reason is not valid');
+  await field(page, 'Reason').fill('Wrong slip number');
+  await field(page, 'Reason').press('Enter');
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('status')).toContainText('November 2026 was reopened.');
+  await expect(months(page).getByRole('row', { name: /November 2026/ })).toContainText(
+    'by Ana Admin: Wrong slip number',
+  );
+  await expectOnlyAction(page, 'Reopen October 2026');
+  expect(await calls(page)).not.toContain('preview_close_month');
+});
+
+test('a cashbook prints alone on one A4 page and says that the month is open', async ({
+  page,
+  openApp,
+}) => {
+  await openApp({ ...READY, bankCredits: 3, textSize: 'larger' });
+  await catchPrint(page);
+  await logIn(page, TREASURER);
+  await openPage(page, 'Cashbook');
+  await page.getByRole('tab', { name: 'Cash in bank' }).click();
+  await expect(printout(page)).toBeHidden();
+  const before = (await calls(page)).length;
+  await page.getByRole('button', { name: 'Print' }).click();
+  await expect(page.locator('body')).toHaveAttribute('data-printed', 'yes');
+  // It was read again just before printing, so the figures and the date are current.
+  expect((await calls(page)).slice(before)).toContain('get_cashbook');
+
+  await page.emulateMedia({ media: 'print' });
+  await expect(printout(page)).toBeVisible();
+  for (const text of [
+    'Barangay Synthetic',
+    'Cashbook: Cash in bank',
+    'Synthetic Bank, Main. Account name: Barangay Synthetic. Account number: 00-1234-5',
+    'Month open, figures may change.',
+    'Printed on Friday, 18 December 2026.',
+    'December 2026',
+    'Opening balance₱50,000.00',
+    'CM-103',
+    '₱50,300.00',
+    'Tess Treasurer',
+  ]) {
+    await expect(printout(page)).toContainText(text);
+  }
+  await expect(page.getByRole('navigation')).toHaveCount(0);
+  await expect(page.getByRole('tab')).toHaveCount(0);
+  await expect(page.getByRole('button')).toHaveCount(0);
+  const pdf = await page.pdf({
+    preferCSSPageSize: true,
+    ...(process.env.BTD_SHOTS ? { path: `${process.env.BTD_SHOTS}/cashbook-short.pdf` } : {}),
+  });
+  expect(pagesOf(pdf)).toEqual({ count: 1, a4: true });
+});
+
+test('a long cashbook flows over several pages with every entry', async ({ page, openApp }) => {
+  await openApp({ ...READY, bankCredits: 150 });
+  await logIn(page, TREASURER);
+  await openPage(page, 'Cashbook');
+  await page.getByRole('tab', { name: 'Cash in bank' }).click();
+  await expectFigures(page, ['₱50,000.00', '₱15,000.00', '₱0.00', '₱65,000.00']);
+  await page.emulateMedia({ media: 'print' });
+  // The width of A4 between the margins, at 96 pixels an inch.
+  await page.setViewportSize({ width: 703, height: 1000 });
+  await expectFitsWidth(page);
+  await expect(printout(page).getByRole('row', { name: /National Tax Allotment/ })).toHaveCount(
+    150,
+  );
+  const pdf = await page.pdf({
+    preferCSSPageSize: true,
+    ...(process.env.BTD_SHOTS ? { path: `${process.env.BTD_SHOTS}/cashbook-long.pdf` } : {}),
+  });
+  const pages = pagesOf(pdf);
+  expect(pages.a4).toBe(true);
+  // 150 entries need more than two pages; many more would mean wasted or blank ones.
+  expect(pages.count).toBeGreaterThan(2);
+  expect(pages.count).toBeLessThan(7);
+});
+
+test('a closed month prints the same after the Treasurer changes', async ({ page, openApp }) => {
+  await openApp({ ...READY, monthsClosed: 1 });
+  await logIn(page, ADMIN);
+  const november = async () => {
+    await openPage(page, 'Cashbook');
+    await page.getByLabel('Month').selectOption({ label: 'November 2026' });
+    await expect(page.getByText('This month was closed')).toBeVisible();
+    await page.emulateMedia({ media: 'print' });
+    const text = await printout(page).innerText();
+    await page.emulateMedia({ media: 'screen' });
+    return text;
+  };
+  const first = await november();
+  expect(first).toContain('Month closed on Friday, 18 December 2026.');
+  expect(first).toContain('Tess Treasurer');
+  await openPage(page, 'Settings');
+  await page.getByRole('tab', { name: 'Signatories' }).click();
+  await field(page, 'Barangay Treasurer').fill('New Treasurer');
+  await field(page, 'Barangay Treasurer').press('Enter');
+  await expect(page.getByText('Signatories saved.')).toBeVisible();
+  expect(await november()).toBe(first);
+  await page.getByLabel('Month').selectOption({ label: 'December 2026' });
+  await expect(printout(page)).toContainText('New Treasurer');
 });
 
 test('before the opening balances both pages say what to do first', async ({ page, openApp }) => {
@@ -284,9 +480,19 @@ for (const size of [
     await expectFigures(page, ['₱1,000.00', '₱350.00', '₱0.00', '₱1,350.00']);
     await fits('cashbook-treasury');
     await page.getByRole('tab', { name: 'Cash in bank' }).click();
-    await expect(page.getByText('Closing balance')).toBeInViewport();
+    await expect(page.getByText('Closing balance', { exact: true })).toBeInViewport();
     await expectFigures(page, ['₱50,000.00', '₱6,000.00', '₱0.00', '₱56,000.00']);
     await fits('cashbook-bank');
+    await page.getByRole('tab', { name: 'Months' }).click();
+    await months(page).getByRole('button', { name: 'Close November 2026' }).click();
+    const close = page.getByRole('dialog', { name: 'Close November 2026?' });
+    await expect(close.getByRole('button', { name: 'Close the month' })).toBeInViewport();
+    await fits('months-close');
+    await close.getByRole('button', { name: 'Go back' }).click();
+    await months(page).getByRole('button', { name: 'Close November 2026' }).click();
+    await close.getByRole('button', { name: 'Close the month' }).click();
+    await expect(page.getByRole('status')).toContainText('was closed');
+    await fits('months');
     await openCredits(page);
     await fits('credits-list');
     await prepare(page);
