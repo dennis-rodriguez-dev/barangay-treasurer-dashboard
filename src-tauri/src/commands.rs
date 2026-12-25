@@ -13,19 +13,22 @@ use tauri::State;
 use treasurer_core::auth::Moment;
 use treasurer_storage::CommandContext;
 use treasurer_storage::commands::{
-    self as guarded, AboutInfo, AccountSeedResult, AccountsInfo, AuditLogInfo, BookletsInfo,
-    CancelRcdRequest, CancelReceiptRequest, CancelUnusedReceiptRequest, ChangePasswordRequest,
-    ChangeUserRoleRequest, CommandError, CommandErrorKind, CompleteSetupRequest,
-    CorrectReceiptRequest, CreateAccountRequest, CreateBookletRequest, CreateFiscalYearRequest,
-    CreateFundRequest, CreateUserRequest, DashboardInfo, FiscalYearsInfo, FundTemplateResult,
-    FundsInfo, ListAccountsRequest, ListAuditLogRequest, ListRcdsRequest, ListReceiptsRequest,
-    LoginRequest, PostReceiptRequest, PreviewReceiptRequest, RcdDetailInfo, RcdFormInfo,
+    self as guarded, AboutInfo, AccountSeedResult, AccountsInfo, AuditLogInfo, BankAccountsInfo,
+    BookletsInfo, CancelDepositRequest, CancelRcdRequest, CancelReceiptRequest,
+    CancelUnusedReceiptRequest, ChangePasswordRequest, ChangeUserRoleRequest, CommandError,
+    CommandErrorKind, CompleteSetupRequest, CorrectReceiptRequest, CreateAccountRequest,
+    CreateBankAccountRequest, CreateBookletRequest, CreateFiscalYearRequest, CreateFundRequest,
+    CreateUserRequest, DashboardInfo, DepositDetailInfo, DepositFormInfo, DepositIdRequest,
+    DepositPreviewInfo, DepositRequest, DepositsInfo, FiscalYearsInfo, FundTemplateResult,
+    FundsInfo, ListAccountsRequest, ListAuditLogRequest, ListDepositsRequest, ListRcdsRequest,
+    ListReceiptsRequest, LoginRequest, OpeningBalancesInfo, OpeningBalancesRequest,
+    OpeningPreviewInfo, PostReceiptRequest, PreviewReceiptRequest, RcdDetailInfo, RcdFormInfo,
     RcdIdRequest, RcdPreviewInfo, RcdRequest, RcdsInfo, ReceiptFormInfo, ReceiptPreviewInfo,
     ReceiptsInfo, RecoveryResetRequest, RecoveryResetResponse, SaveBarangayProfileRequest,
     SaveDisplayRequest, SaveNumberingRequest, SaveSecuritySettingsRequest, SaveSignatoriesRequest,
     SecuritySettingsInfo, SessionInfo, SetActiveRequest, SetFeatureEnabledRequest, SettingsInfo,
-    SetupResponse, UpdateAccountRequest, UpdateBookletRequest, UpdateFundRequest, UserChangeResult,
-    UserIdRequest, UsersInfo, table,
+    SetupResponse, UpdateAccountRequest, UpdateBankAccountRequest, UpdateBookletRequest,
+    UpdateFundRequest, UserChangeResult, UserIdRequest, UsersInfo, table,
 };
 
 use crate::database::{DatabaseState, DatabaseStatus};
@@ -378,6 +381,105 @@ pub fn cancel_rcd(
     request: CancelRcdRequest,
 ) -> Result<(), CommandError> {
     guarded::cancel_rcd(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn list_bank_accounts(
+    state: State<'_, DatabaseState>,
+) -> Result<BankAccountsInfo, CommandError> {
+    guarded::list_bank_accounts(&mut *context(&state)?, Moment::now())
+}
+
+#[tauri::command]
+pub fn create_bank_account(
+    state: State<'_, DatabaseState>,
+    request: CreateBankAccountRequest,
+) -> Result<BankAccountsInfo, CommandError> {
+    guarded::create_bank_account(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn update_bank_account(
+    state: State<'_, DatabaseState>,
+    request: UpdateBankAccountRequest,
+) -> Result<BankAccountsInfo, CommandError> {
+    guarded::update_bank_account(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn set_bank_account_active(
+    state: State<'_, DatabaseState>,
+    request: SetActiveRequest,
+) -> Result<BankAccountsInfo, CommandError> {
+    guarded::set_bank_account_active(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn get_opening_balances(
+    state: State<'_, DatabaseState>,
+) -> Result<OpeningBalancesInfo, CommandError> {
+    guarded::get_opening_balances(&mut *context(&state)?, Moment::now())
+}
+
+#[tauri::command]
+pub fn preview_opening_balances(
+    state: State<'_, DatabaseState>,
+    request: OpeningBalancesRequest,
+) -> Result<OpeningPreviewInfo, CommandError> {
+    guarded::preview_opening_balances(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn save_opening_balances(
+    state: State<'_, DatabaseState>,
+    request: OpeningBalancesRequest,
+) -> Result<OpeningBalancesInfo, CommandError> {
+    guarded::save_opening_balances(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn get_deposit_form(state: State<'_, DatabaseState>) -> Result<DepositFormInfo, CommandError> {
+    guarded::get_deposit_form(&mut *context(&state)?, Moment::now())
+}
+
+#[tauri::command]
+pub fn list_deposits(
+    state: State<'_, DatabaseState>,
+    request: ListDepositsRequest,
+) -> Result<DepositsInfo, CommandError> {
+    guarded::list_deposits(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn preview_deposit(
+    state: State<'_, DatabaseState>,
+    request: DepositRequest,
+) -> Result<DepositPreviewInfo, CommandError> {
+    guarded::preview_deposit(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn get_deposit(
+    state: State<'_, DatabaseState>,
+    request: DepositIdRequest,
+) -> Result<DepositDetailInfo, CommandError> {
+    guarded::get_deposit(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn post_deposit(
+    state: State<'_, DatabaseState>,
+    request: DepositRequest,
+) -> Result<DepositDetailInfo, CommandError> {
+    guarded::post_deposit(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn cancel_deposit(
+    state: State<'_, DatabaseState>,
+    request: CancelDepositRequest,
+) -> Result<(), CommandError> {
+    guarded::cancel_deposit(&mut *context(&state)?, request, Moment::now())
 }
 
 #[tauri::command]

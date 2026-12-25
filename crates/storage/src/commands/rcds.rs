@@ -8,10 +8,11 @@ use treasurer_core::{format_iso_date, format_long_date, parse_iso_date};
 use super::guard::CommandContext;
 use super::table;
 use super::types::{
-    CancelRcdRequest, CommandError, ListRcdsRequest, RcdBookletInfo, RcdDetailInfo, RcdFormInfo,
-    RcdIdRequest, RcdInfo, RcdPreviewInfo, RcdQuantityInfo, RcdReceiptInfo, RcdReportInfo,
-    RcdRequest, RcdTotalInfo, RcdsInfo,
+    CancelRcdRequest, CommandError, ListRcdsRequest, RcdBookletInfo, RcdDepositInfo, RcdDetailInfo,
+    RcdFormInfo, RcdIdRequest, RcdInfo, RcdPreviewInfo, RcdQuantityInfo, RcdReceiptInfo,
+    RcdReportInfo, RcdRequest, RcdTotalInfo, RcdsInfo,
 };
+use crate::deposits::deposits_of_rcd;
 use crate::error::StorageError;
 use crate::rcds::{self, RcdBooklet, RcdReport, RcdSummary};
 
@@ -80,7 +81,7 @@ pub fn preview_rcd(
     })
 }
 
-/// `get_rcd`: one RCD exactly as posted.
+/// `get_rcd`: one RCD exactly as posted, with its deposits.
 pub fn get_rcd(
     context: &mut CommandContext,
     request: RcdIdRequest,
@@ -126,6 +127,16 @@ fn detail(connection: &rusqlite::Connection, id: i64) -> Result<RcdDetailInfo, C
     Ok(RcdDetailInfo {
         rcd: rcd_info(rcd),
         report: report_info(report)?,
+        deposits: deposits_of_rcd(connection, id)?
+            .into_iter()
+            .map(|(deposit, amount)| RcdDepositInfo {
+                id: deposit.id,
+                account: deposit.account,
+                reference: deposit.reference,
+                date: deposit.date,
+                amount: amount.to_string(),
+            })
+            .collect(),
     })
 }
 

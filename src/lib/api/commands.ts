@@ -4,6 +4,20 @@ import type {
   AccountSeedResult,
   AccountsInfo,
   AuditLogInfo,
+  BankAccountsInfo,
+  CancelDepositRequest,
+  CreateBankAccountRequest,
+  DepositDetailInfo,
+  DepositFormInfo,
+  DepositIdRequest,
+  DepositPreviewInfo,
+  DepositRequest,
+  DepositsInfo,
+  ListDepositsRequest,
+  OpeningBalancesInfo,
+  OpeningBalancesRequest,
+  OpeningPreviewInfo,
+  UpdateBankAccountRequest,
   BookletsInfo,
   CancelRcdRequest,
   CancelReceiptRequest,
@@ -298,6 +312,73 @@ export function postRcd(request: RcdRequest): Promise<RcdDetailInfo> {
 /** Cancels the newest posted RCD (`transactions.cancel`). Its number stays used. */
 export function cancelRcd(request: CancelRcdRequest): Promise<void> {
   return invoke<void>('cancel_rcd', { request });
+}
+
+/** The bank accounts. */
+export function listBankAccounts(): Promise<BankAccountsInfo> {
+  return invoke<BankAccountsInfo>('list_bank_accounts');
+}
+
+/** Add a bank account. */
+export function createBankAccount(request: CreateBankAccountRequest): Promise<BankAccountsInfo> {
+  return invoke<BankAccountsInfo>('create_bank_account', { request });
+}
+
+/** Edit a bank account. A used one's bank and number are fixed. */
+export function updateBankAccount(request: UpdateBankAccountRequest): Promise<BankAccountsInfo> {
+  return invoke<BankAccountsInfo>('update_bank_account', { request });
+}
+
+/** Deactivate or reactivate a bank account. There is no delete. */
+export function setBankAccountActive(request: SetActiveRequest): Promise<BankAccountsInfo> {
+  return invoke<BankAccountsInfo>('set_bank_account_active', { request });
+}
+
+/** The opening balances and what the form offers. */
+export function getOpeningBalances(): Promise<OpeningBalancesInfo> {
+  return invoke<OpeningBalancesInfo>('get_opening_balances');
+}
+
+/** Check opening balances, without saving them. */
+export function previewOpeningBalances(
+  request: OpeningBalancesRequest,
+): Promise<OpeningPreviewInfo> {
+  return invoke<OpeningPreviewInfo>('preview_opening_balances', { request });
+}
+
+/** Save or correct the opening balances. */
+export function saveOpeningBalances(request: OpeningBalancesRequest): Promise<OpeningBalancesInfo> {
+  return invoke<OpeningBalancesInfo>('save_opening_balances', { request });
+}
+
+/** What is undeposited and where it can go. */
+export function getDepositForm(): Promise<DepositFormInfo> {
+  return invoke<DepositFormInfo>('get_deposit_form');
+}
+
+/** One page of deposits. */
+export function listDeposits(request: ListDepositsRequest): Promise<DepositsInfo> {
+  return invoke<DepositsInfo>('list_deposits', { request });
+}
+
+/** Check a deposit and work out its amount, without saving it. */
+export function previewDeposit(request: DepositRequest): Promise<DepositPreviewInfo> {
+  return invoke<DepositPreviewInfo>('preview_deposit', { request });
+}
+
+/** One deposit and what it covers. */
+export function getDeposit(request: DepositIdRequest): Promise<DepositDetailInfo> {
+  return invoke<DepositDetailInfo>('get_deposit', { request });
+}
+
+/** Post a deposit. It is final: there is no edit and no delete. */
+export function postDeposit(request: DepositRequest): Promise<DepositDetailInfo> {
+  return invoke<DepositDetailInfo>('post_deposit', { request });
+}
+
+/** Cancel a posted deposit. */
+export function cancelDeposit(request: CancelDepositRequest): Promise<void> {
+  return invoke<void>('cancel_deposit', { request });
 }
 
 /** One page of official receipts, newest first. Reading it does not postpone the auto-lock. */

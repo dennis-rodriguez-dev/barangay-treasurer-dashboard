@@ -370,7 +370,7 @@ fn booklet_option(booklet: &Booklet) -> ReceiptBookletOption {
 }
 
 /// An amount as the form shows it, without the peso sign.
-fn amount_input(amount: Money) -> String {
+pub(super) fn amount_input(amount: Money) -> String {
     amount.to_string().replace('₱', "")
 }
 

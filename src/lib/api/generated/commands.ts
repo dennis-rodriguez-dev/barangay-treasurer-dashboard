@@ -1323,7 +1323,389 @@ rcd: RcdInfo,
 /**
  * What it reports.
  */
-report: RcdReportInfo, };
+report: RcdReportInfo, 
+/**
+ * The posted deposits of it recorded so far, oldest first (M3-04).
+ */
+deposits: Array<RcdDepositInfo>, };
+
+export type CreateBankAccountRequest = { 
+/**
+ * The bank.
+ */
+bankName: string, 
+/**
+ * The branch, or empty.
+ */
+branch: string, 
+/**
+ * The name on the account.
+ */
+accountName: string, 
+/**
+ * The account number.
+ */
+accountNumber: string, };
+
+export type UpdateBankAccountRequest = { 
+/**
+ * The account's id.
+ */
+id: number, 
+/**
+ * The bank.
+ */
+bankName: string, 
+/**
+ * The branch, or empty.
+ */
+branch: string, 
+/**
+ * The name on the account.
+ */
+accountName: string, 
+/**
+ * The account number.
+ */
+accountNumber: string, };
+
+export type BankAccountInfo = { 
+/**
+ * The account's id.
+ */
+id: number, 
+/**
+ * The bank.
+ */
+bankName: string, 
+/**
+ * The branch, or empty.
+ */
+branch: string, 
+/**
+ * The name on the account.
+ */
+accountName: string, 
+/**
+ * The account number.
+ */
+accountNumber: string, 
+/**
+ * `false` once deactivated.
+ */
+active: boolean, 
+/**
+ * `Active` or `Inactive`.
+ */
+status: string, 
+/**
+ * `true` once its bank and number are fixed.
+ */
+used: boolean, };
+
+export type BankAccountsInfo = { 
+/**
+ * The accounts.
+ */
+accounts: Array<BankAccountInfo>, };
+
+export type OpeningLineInfo = { 
+/**
+ * What it is.
+ */
+description: string, 
+/**
+ * `cash` or `check`.
+ */
+form: string, 
+/**
+ * The amount, without the peso sign.
+ */
+amount: string, };
+
+export type OpeningAccountInfo = { 
+/**
+ * The account's id.
+ */
+id: number, 
+/**
+ * The balance, without the peso sign.
+ */
+amount: string, };
+
+export type OpeningBalancesRequest = { 
+/**
+ * The start month, one of the `months` offered.
+ */
+startMonthId: number, 
+/**
+ * The undeposited money on hand.
+ */
+lines: Array<OpeningLineInfo>, 
+/**
+ * The balance of every bank account.
+ */
+accounts: Array<OpeningAccountInfo>, };
+
+export type OpeningBalancesInfo = { 
+/**
+ * `true` once saved.
+ */
+saved: boolean, 
+/**
+ * What to set up first, or empty.
+ */
+notReady: string, 
+/**
+ * Why they can no longer be corrected, or empty.
+ */
+locked: string, 
+/**
+ * The months that can be the start month.
+ */
+months: Array<ReceiptOption>, 
+/**
+ * The saved start month, the only choice, or 0.
+ */
+startMonthId: number, 
+/**
+ * The saved start month in words, or empty.
+ */
+startMonth: string, 
+/**
+ * The undeposited money on hand.
+ */
+lines: Array<OpeningLineInfo>, 
+/**
+ * The balance of every bank account.
+ */
+accounts: Array<OpeningAccountInfo>, 
+/**
+ * The bank accounts, in the same order.
+ */
+accountLabels: Array<ReceiptOption>, 
+/**
+ * The most lines of money on hand.
+ */
+maxLines: number, };
+
+export type LabelledAmount = { 
+/**
+ * What it is.
+ */
+label: string, 
+/**
+ * The amount.
+ */
+amount: string, };
+
+export type OpeningPreviewInfo = { 
+/**
+ * The start month in words.
+ */
+startMonth: string, 
+/**
+ * Cash on hand.
+ */
+cash: string, 
+/**
+ * Checks on hand.
+ */
+check: string, 
+/**
+ * Each bank account and its balance.
+ */
+accounts: Array<LabelledAmount>, };
+
+export type DepositItemInfo = { 
+/**
+ * The key to send back when it is ticked.
+ */
+key: string, 
+/**
+ * The RCD's number, or the opening line.
+ */
+description: string, 
+/**
+ * The last day it covers, `YYYY-MM-DD`.
+ */
+date: string, 
+/**
+ * `Cash` or `Checks`.
+ */
+form: string, 
+/**
+ * The amount.
+ */
+amount: string, };
+
+export type DepositFormInfo = { 
+/**
+ * What to set up first, or empty.
+ */
+notReady: string, 
+/**
+ * Today, `YYYY-MM-DD`, the latest date allowed.
+ */
+today: string, 
+/**
+ * The first day of the start month, or empty.
+ */
+earliest: string, 
+/**
+ * The active bank accounts.
+ */
+accounts: Array<ReceiptOption>, 
+/**
+ * Everything undeposited, oldest first.
+ */
+items: Array<DepositItemInfo>, };
+
+export type DepositRequest = { 
+/**
+ * The date on the slip, `YYYY-MM-DD`.
+ */
+date: string, 
+/**
+ * The bank account.
+ */
+bankAccountId: number, 
+/**
+ * The slip's reference.
+ */
+reference: string, 
+/**
+ * The keys of what was ticked.
+ */
+items: Array<string>, };
+
+export type DepositPreviewInfo = { 
+/**
+ * The date in words.
+ */
+date: string, 
+/**
+ * The bank and account number.
+ */
+account: string, 
+/**
+ * The slip's reference.
+ */
+reference: string, 
+/**
+ * What it covers.
+ */
+items: Array<DepositItemInfo>, 
+/**
+ * The amount.
+ */
+total: string, };
+
+export type ListDepositsRequest = { 
+/**
+ * The page, from 1.
+ */
+page: number, };
+
+export type DepositIdRequest = { 
+/**
+ * The deposit's id.
+ */
+id: number, };
+
+export type CancelDepositRequest = { 
+/**
+ * The deposit's id.
+ */
+id: number, 
+/**
+ * Why.
+ */
+reason: string, };
+
+export type DepositInfo = { 
+/**
+ * The deposit's id.
+ */
+id: number, 
+/**
+ * The date, `YYYY-MM-DD`.
+ */
+date: string, 
+/**
+ * The bank and account number.
+ */
+account: string, 
+/**
+ * The slip's reference.
+ */
+reference: string, 
+/**
+ * The amount.
+ */
+total: string, 
+/**
+ * `Posted` or `Cancelled`.
+ */
+status: string, 
+/**
+ * Why it was cancelled, or empty.
+ */
+reason: string, 
+/**
+ * `true` while it is posted and its month is open.
+ */
+canCancel: boolean, };
+
+export type DepositsInfo = { 
+/**
+ * The deposits, newest first.
+ */
+deposits: Array<DepositInfo>, 
+/**
+ * The page shown, from 1.
+ */
+page: number, 
+/**
+ * Pages in the list.
+ */
+pages: number, 
+/**
+ * Deposits in the list.
+ */
+total: number, };
+
+export type DepositDetailInfo = { 
+/**
+ * The deposit.
+ */
+deposit: DepositInfo, 
+/**
+ * What it covers.
+ */
+items: Array<DepositItemInfo>, };
+
+export type RcdDepositInfo = { 
+/**
+ * The deposit's id.
+ */
+id: number, 
+/**
+ * The bank and account number.
+ */
+account: string, 
+/**
+ * The slip's reference.
+ */
+reference: string, 
+/**
+ * The date, `YYYY-MM-DD`.
+ */
+date: string, 
+/**
+ * How much of this RCD it covers.
+ */
+amount: string, };
 
 export type ListAuditLogRequest = { 
 /**
