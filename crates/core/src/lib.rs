@@ -16,12 +16,14 @@
 //! percentages and the fund template ([`funds`]), and M1-12 the flat chart of
 //! accounts with its bundled standard list ([`accounts`]). M2-01 adds official
 //! receipts and their booklets ([`receipts`]), and M2-05 the Report of Collections
-//! and Deposits ([`rcd`]).
+//! and Deposits ([`rcd`]). M3 adds bank accounts, opening balances and deposits
+//! ([`deposits`]).
 
 pub mod accounts;
 pub mod auth;
 pub mod dashboard;
 pub mod dates;
+pub mod deposits;
 pub mod error;
 pub mod features;
 pub mod funds;

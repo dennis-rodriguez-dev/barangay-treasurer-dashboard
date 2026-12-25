@@ -215,7 +215,8 @@ fn schema_version_records_each_migration() {
             (1, "baseline"),
             (2, "role_permissions"),
             (3, "official_receipts"),
-            (4, "rcd")
+            (4, "rcd"),
+            (5, "deposits")
         ]
     );
     for ((_, _, checksum, applied_at, app_version), migration) in rows.iter().zip(MIGRATIONS) {
@@ -338,6 +339,69 @@ fn a_version_3_database_gets_the_rcd_tables_and_keeps_its_receipts() {
     assert!(report.safety_copy.is_some());
     assert_eq!(receipts(&db), before);
     for table in ["rcds", "rcd_receipts", "rcd_totals", "rcd_booklets"] {
+        assert_eq!(count(&db, &format!("SELECT count(*) FROM {table}")), 0);
+    }
+}
+
+#[test]
+fn a_version_4_database_gets_the_deposit_tables_and_keeps_its_receipts_and_rcds() {
+    // The state Milestone 2 left on a PC: version 4, with a reported receipt.
+    let s = setup();
+    let mut db = open(&s);
+    Migrator::new(&MIGRATIONS[..4], "test")
+        .unwrap()
+        .run(&mut db, &s.copies)
+        .unwrap();
+    insert_audit(&db, 1);
+    db.connection()
+        .execute_batch(
+            "INSERT INTO users (id, username, full_name, role_id, password_hash, created_at, \
+             updated_at) VALUES (1, 'u', 'Synthetic', 1, 'x', 'x', 'x'); \
+             INSERT INTO fiscal_years (id, year, start_date, end_date, created_at) \
+             VALUES (1, 2027, '2027-01-01', '2027-12-31', 'x'); \
+             INSERT INTO accounting_periods (id, fiscal_year_id, month, start_date, end_date, \
+             status) VALUES (1, 1, 1, '2027-01-01', '2027-01-31', 'open'); \
+             INSERT INTO or_booklets (id, series, number_width, first_number, start_number, \
+             last_number, received_on, created_by_user_id, created_at, updated_at) \
+             VALUES (1, '', 7, 1, 1, 50, '2027-01-02', 1, 'x', 'x'); \
+             INSERT INTO official_receipts (booklet_id, receipt_number, receipt_date, period_id, \
+             payor, payment_mode, total_centavos, status, created_by_user_id, created_at) \
+             VALUES (1, 1, '2027-01-05', 1, 'Synthetic Payor', 'cash', 5000, 'posted', 1, 'x'); \
+             INSERT INTO rcds (id, number, serial, fiscal_year_id, period_id, from_date, to_date, \
+             receipt_count, cash_centavos, check_centavos, total_centavos, barangay_name, \
+             municipality, province, treasurer_name, status, created_by_user_id, created_at) \
+             VALUES (1, '2027-01-0001', 1, 1, 1, '2027-01-05', '2027-01-05', 1, 5000, 0, 5000, \
+             'Synthetic', 'x', 'x', 'Tess', 'posted', 1, 'x'); \
+             INSERT INTO rcd_receipts VALUES (1, 1, 'Synthetic Fees', 0, 5000); \
+             INSERT INTO rcd_totals VALUES (1, 'fund', 'GF', 'General Fund', 5000); \
+             INSERT INTO rcd_booklets VALUES (1, 1, '', 7, 1, 50, 1, 1);",
+        )
+        .unwrap();
+    let new_tables = [
+        "bank_accounts",
+        "opening_balances",
+        "opening_cash_items",
+        "deposits",
+        "deposit_items",
+    ];
+    // Every row of every table that was there before.
+    let records = |db: &Database| -> Vec<String> {
+        dump(db.connection())
+            .into_iter()
+            .filter(|row| !row.contains("schema_version"))
+            .collect()
+    };
+    let before = records(&db);
+    assert!(before.iter().any(|row| row.starts_with("  rcds: ")));
+
+    let report = Migrator::shipped().run(&mut db, &s.copies).unwrap();
+    assert_eq!((report.from_version, report.to_version), (4, SHIPPED));
+    assert!(report.safety_copy.is_some());
+    let after = records(&db);
+    for row in &before {
+        assert!(after.contains(row), "changed by the upgrade: {row}");
+    }
+    for table in new_tables {
         assert_eq!(count(&db, &format!("SELECT count(*) FROM {table}")), 0);
     }
 }
