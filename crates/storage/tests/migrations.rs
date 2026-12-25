@@ -214,7 +214,8 @@ fn schema_version_records_each_migration() {
         [
             (1, "baseline"),
             (2, "role_permissions"),
-            (3, "official_receipts")
+            (3, "official_receipts"),
+            (4, "rcd")
         ]
     );
     for ((_, _, checksum, applied_at, app_version), migration) in rows.iter().zip(MIGRATIONS) {
@@ -291,6 +292,52 @@ fn a_version_2_database_gets_the_receipt_tables_and_keeps_its_records() {
     assert!(report.safety_copy.is_some());
     assert_eq!(rows(&db), before);
     for table in ["or_booklets", "official_receipts", "official_receipt_lines"] {
+        assert_eq!(count(&db, &format!("SELECT count(*) FROM {table}")), 0);
+    }
+}
+
+#[test]
+fn a_version_3_database_gets_the_rcd_tables_and_keeps_its_receipts() {
+    // The state PR #21 left on a PC: version 3, with a receipt.
+    let s = setup();
+    let mut db = open(&s);
+    Migrator::new(&MIGRATIONS[..3], "test")
+        .unwrap()
+        .run(&mut db, &s.copies)
+        .unwrap();
+    insert_audit(&db, 1);
+    db.connection()
+        .execute_batch(
+            "INSERT INTO users (id, username, full_name, role_id, password_hash, created_at, \
+             updated_at) VALUES (1, 'u', 'Synthetic', 1, 'x', 'x', 'x'); \
+             INSERT INTO fiscal_years (id, year, start_date, end_date, created_at) \
+             VALUES (1, 2027, '2027-01-01', '2027-12-31', 'x'); \
+             INSERT INTO accounting_periods (id, fiscal_year_id, month, start_date, end_date, \
+             status) VALUES (1, 1, 1, '2027-01-01', '2027-01-31', 'open'); \
+             INSERT INTO or_booklets (id, series, number_width, first_number, start_number, \
+             last_number, received_on, created_by_user_id, created_at, updated_at) \
+             VALUES (1, '', 7, 1, 1, 50, '2027-01-02', 1, 'x', 'x'); \
+             INSERT INTO official_receipts (booklet_id, receipt_number, receipt_date, period_id, \
+             payor, payment_mode, total_centavos, status, created_by_user_id, created_at) \
+             VALUES (1, 1, '2027-01-05', 1, 'Synthetic Payor', 'cash', 5000, 'posted', 1, 'x');",
+        )
+        .unwrap();
+    let receipts = |db: &Database| {
+        db.connection()
+            .query_row("SELECT * FROM official_receipts", [], |row| {
+                (0..row.as_ref().column_count())
+                    .map(|i| row.get::<_, rusqlite::types::Value>(i))
+                    .collect::<Result<Vec<_>, _>>()
+            })
+            .unwrap()
+    };
+    let before = receipts(&db);
+
+    let report = Migrator::shipped().run(&mut db, &s.copies).unwrap();
+    assert_eq!((report.from_version, report.to_version), (3, SHIPPED));
+    assert!(report.safety_copy.is_some());
+    assert_eq!(receipts(&db), before);
+    for table in ["rcds", "rcd_receipts", "rcd_totals", "rcd_booklets"] {
         assert_eq!(count(&db, &format!("SELECT count(*) FROM {table}")), 0);
     }
 }
