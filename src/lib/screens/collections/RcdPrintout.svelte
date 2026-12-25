@@ -1,10 +1,10 @@
 <script lang="ts">
   /**
    * The RCD on paper (M2-06): A4 portrait, one line per receipt. It is hidden on the screen and
-   * is the only thing printed while an RCD is open (`.printout` in app.css). It shows only what
-   * Rust stored when the RCD was posted, with no print date, so a reprint is always the same,
-   * except part B, which lists the deposits recorded so far (decision 0017) and leaves blank rows
-   * to write on. The layout is provisional (docs/dev/open-questions.md, 4 and 8).
+   * is the only thing printed while an RCD is open (`.printout` in app.css). It shows what Rust
+   * stored when the RCD was posted, so that part of a reprint is always the same. Only the print
+   * date and part B change: B lists the deposits recorded so far (decision 0017) and leaves blank
+   * rows to write on. The layout is provisional (docs/dev/open-questions.md, 4 and 8).
    */
   import type { RcdDetailInfo } from '../../api/commands';
 
@@ -18,6 +18,10 @@
     <p>{report.barangayName}</p>
     <p>{report.municipality}, {report.province}</p>
     <h1>Report of Collections and Deposits</h1>
+    <p>
+      Printed on {detail.printedOn}. Part B lists the deposits recorded by this date. Everything
+      else is as posted.
+    </p>
     {#if detail.rcd.reason}
       <p class="cancelled">CANCELLED: {detail.rcd.reason}</p>
     {/if}

@@ -1030,6 +1030,7 @@ function rcdDetail(rcd: MockRcd): RcdDetailInfo {
           .reduce((sum, item) => sum + centavosOf(item.amount), 0),
       ),
     })),
+    printedOn: 'December 18, 2026',
   };
 }
 

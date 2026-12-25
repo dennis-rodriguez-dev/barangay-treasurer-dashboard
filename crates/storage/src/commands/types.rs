@@ -1208,6 +1208,9 @@ pub struct RcdDetailInfo {
     pub report: RcdReportInfo,
     /// The posted deposits of it recorded so far, oldest first (M3-04).
     pub deposits: Vec<RcdDepositInfo>,
+    /// Today in the Philippines, for the printout, for example
+    /// `March 5, 2027`. The deposits are the ones recorded by then.
+    pub printed_on: String,
 }
 
 /// `create_bank_account` (M3-01).

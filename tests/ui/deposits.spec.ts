@@ -191,6 +191,16 @@ test('a deposited RCD is locked and shows its deposit until it is cancelled', as
   await page.getByRole('tab', { name: 'RCD' }).click();
   await page.getByRole('button', { name: 'Open 2026-12-0001' }).click();
   await expect(page.getByText('Not deposited yet.')).toBeVisible();
+  /** Everything on paper except part B. */
+  const original = () =>
+    page
+      .locator('.printout')
+      .evaluate((paper) =>
+        [...paper.children]
+          .filter((part) => !part.querySelector('.deposits'))
+          .map((part) => part.textContent),
+      );
+  const asPosted = await original();
   await expect(page.getByRole('button', { name: 'Cancel this RCD' })).toBeVisible();
 
   await openPage(page, 'Deposits');
@@ -211,6 +221,8 @@ test('a deposited RCD is locked and shows its deposit until it is cancelled', as
   await expect(printed).toContainText('₱300.00');
   // One deposit and two blank rows to write on.
   await expect(printed.locator('tbody tr')).toHaveCount(3);
+  await expect(page.locator('.printout')).toContainText('Printed on December 18, 2026.');
+  expect(await original()).toEqual(asPosted);
   await page.emulateMedia({ media: 'screen' });
 
   await openPage(page, 'Deposits');

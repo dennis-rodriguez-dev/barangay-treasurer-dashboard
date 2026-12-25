@@ -9,7 +9,8 @@
 use tempfile::TempDir;
 use treasurer_core::auth::{CredentialHasher, HashCost, Moment};
 use treasurer_core::{
-    Edition, Entitlements, Feature, Page, Permission, Role, format_iso_date, ph_date_of,
+    Edition, Entitlements, Feature, Page, Permission, Role, format_iso_date, format_long_date,
+    ph_date_of,
 };
 use treasurer_storage::commands::{
     self, CancelDepositRequest, CancelRcdRequest, CommandContext, CommandError, CommandErrorKind,
@@ -598,6 +599,16 @@ fn the_treasurer_goes_from_nothing_to_a_deposited_rcd() {
     assert_eq!(rcd.deposits[0].amount, "₱1,234.50");
     assert_eq!(rcd.deposits[0].reference, "DS-1");
     assert!(!rcd.rcd.can_cancel);
+    // A copy printed later has its own date, and the rest is as posted.
+    assert_eq!(rcd.printed_on, format_long_date(ph_date_of(now.utc)));
+    let later = Moment {
+        utc: now.utc + chrono::Duration::days(1),
+        ..now
+    };
+    let reprint = commands::get_rcd(c, RcdIdRequest { id: 1 }, later).unwrap();
+    assert_eq!(reprint.printed_on, format_long_date(ph_date_of(later.utc)));
+    assert_ne!(reprint.printed_on, rcd.printed_on);
+    assert_eq!(reprint.report, rcd.report);
     let error = commands::cancel_rcd(
         c,
         CancelRcdRequest {

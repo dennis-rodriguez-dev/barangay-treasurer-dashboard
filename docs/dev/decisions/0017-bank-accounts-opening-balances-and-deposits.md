@@ -21,7 +21,7 @@ The roadmap asks for deposits, opening balances and cashbooks "computed from pos
 
 3. There is one start month. It is open, has begun, and is not after the oldest receipt in the app. No receipt or deposit can be dated before it.
 4. They hold the undeposited money on hand on its first day, as up to 50 lines of cash or checks, and the balance of every bank account. Zero is allowed. Amounts are totals only, with no split by fund.
-5. They can be corrected until a **posted** deposit covers a line of the money on hand, or the start month is closed. A deposit of RCDs only does not lock them. Cancelling the deposit makes them correctable again. Replaced lines are kept, so a cancelled deposit stays readable.
+5. They can be corrected until a **posted** deposit covers a line of the money on hand, or the start month is closed. A deposit of RCDs only does not lock them. Cancelling the deposit makes them correctable again. Replaced lines are kept with the start date they had, so a cancelled deposit never changes. A correction changes no deposit, receipt or RCD, and is audited with the balances before and after.
 
 **Deposits**
 
@@ -30,7 +30,7 @@ The roadmap asks for deposits, opening balances and cashbooks "computed from pos
 8. The date is in an open month, not in the future, and not before the last day of any RCD covered.
 9. A posted deposit is never edited or deleted. It can be cancelled with a reason while its month is open. What it covered is undeposited again.
 10. An RCD in a posted deposit cannot be cancelled until that deposit is cancelled. This settles the question left open in 0016.
-11. The RCD on screen and on paper lists the posted deposits recorded **so far**, each with only that RCD's share. Blank rows remain when there are fewer than three. So a reprint can gain deposits; everything else on it stays as posted (this refines 0016, rule 9).
+11. The RCD on screen and on paper lists the posted deposits recorded **so far**, each with only that RCD's share. Blank rows remain when there are fewer than three. So a reprint can gain deposits. Every printout shows its print date and says that part B is as of that date; everything else on it stays as posted (this refines 0016, rule 9).
 
 **Bank credits and cashbooks (agreed, not built yet)**
 

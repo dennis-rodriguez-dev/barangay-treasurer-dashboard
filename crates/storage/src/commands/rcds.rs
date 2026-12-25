@@ -3,7 +3,7 @@
 
 use treasurer_core::auth::Moment;
 use treasurer_core::rcd::{CodeTotal, NumberRange, range_count};
-use treasurer_core::{format_iso_date, format_long_date, parse_iso_date};
+use treasurer_core::{format_iso_date, format_long_date, parse_iso_date, ph_date_of};
 
 use super::guard::CommandContext;
 use super::table;
@@ -88,7 +88,7 @@ pub fn get_rcd(
     now: Moment,
 ) -> Result<RcdDetailInfo, CommandError> {
     context.run(&table::GET_RCD, now, |guarded| {
-        detail(guarded.database.connection(), request.id)
+        detail(guarded.database.connection(), request.id, now)
     })
 }
 
@@ -100,7 +100,7 @@ pub fn post_rcd(
 ) -> Result<RcdDetailInfo, CommandError> {
     context.run(&table::POST_RCD, now, |guarded| {
         let id = rcds::post_rcd(guarded.database, &guarded.actor, &request.to, now.utc)?;
-        detail(guarded.database.connection(), id)
+        detail(guarded.database.connection(), id, now)
     })
 }
 
@@ -122,7 +122,11 @@ pub fn cancel_rcd(
     })
 }
 
-fn detail(connection: &rusqlite::Connection, id: i64) -> Result<RcdDetailInfo, CommandError> {
+fn detail(
+    connection: &rusqlite::Connection,
+    id: i64,
+    now: Moment,
+) -> Result<RcdDetailInfo, CommandError> {
     let (rcd, report) = rcds::get_rcd(connection, id)?;
     Ok(RcdDetailInfo {
         rcd: rcd_info(rcd),
@@ -137,6 +141,7 @@ fn detail(connection: &rusqlite::Connection, id: i64) -> Result<RcdDetailInfo, C
                 amount: amount.to_string(),
             })
             .collect(),
+        printed_on: format_long_date(ph_date_of(now.utc)),
     })
 }
 

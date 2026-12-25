@@ -4,7 +4,7 @@
    * date; Rust picks the receipts, adds them up and says what blocks posting. A posted RCD is
    * never edited or deleted, and only the newest one can be cancelled, if it is not deposited.
    */
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import {
     cancelRcd,
     getRcd,
@@ -140,6 +140,17 @@
     });
   }
 
+  /** Reads the RCD again first, so the print date and the deposits are current. */
+  function print() {
+    const id = detail?.rcd.id;
+    if (id === undefined) return;
+    void run(async () => {
+      detail = await getRcd({ id });
+      await tick();
+      window.print();
+    });
+  }
+
   function backToList(message = '') {
     preview = null;
     detail = null;
@@ -215,7 +226,7 @@
       Back to the list
     </Button>
     {#if !detail.rcd.reason}
-      <Button disabled={busy} onclick={() => window.print()}>Print</Button>
+      <Button disabled={busy} onclick={print}>Print</Button>
     {/if}
     {#if detail.rcd.canCancel}
       <Button variant="secondary" disabled={busy} onclick={askCancel}>Cancel this RCD</Button>

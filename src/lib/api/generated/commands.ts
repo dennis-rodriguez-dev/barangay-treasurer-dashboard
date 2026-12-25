@@ -1327,7 +1327,12 @@ report: RcdReportInfo,
 /**
  * The posted deposits of it recorded so far, oldest first (M3-04).
  */
-deposits: Array<RcdDepositInfo>, };
+deposits: Array<RcdDepositInfo>, 
+/**
+ * Today in the Philippines, for the printout, for example
+ * `March 5, 2027`. The deposits are the ones recorded by then.
+ */
+printedOn: string, };
 
 export type CreateBankAccountRequest = { 
 /**
