@@ -208,3 +208,127 @@ for (const size of [
     await shot('rcd-list');
   });
 }
+
+/** The number of pages in a PDF Chromium made, and whether each is A4 portrait. */
+function pagesOf(pdf: Buffer): { count: number; a4: boolean } {
+  const text = pdf.toString('latin1');
+  const boxes = [...text.matchAll(/\/MediaBox\s*\[0 0 ([\d.]+) ([\d.]+)\]/g)];
+  return {
+    count: (text.match(/\/Type\s*\/Page\b/g) ?? []).length,
+    a4:
+      boxes.length > 0 &&
+      boxes.every(
+        (box) => Math.abs(Number(box[1]) - 595) < 2 && Math.abs(Number(box[2]) - 842) < 2,
+      ),
+  };
+}
+
+const printout = (page: Page) => page.locator('.printout');
+
+test('a posted RCD prints alone on one A4 page, and a reprint is the same', async ({
+  page,
+  openApp,
+}) => {
+  await openApp({ ...READY, textSize: 'larger' });
+  await page.evaluate(() => {
+    window.print = () => document.body.setAttribute('data-printed', 'yes');
+  });
+  await logIn(page, TREASURER);
+  await openRcds(page);
+  // A preview is not a report yet, so it has no printout.
+  await page.getByRole('button', { name: 'Check and continue' }).click();
+  await expect(page.getByRole('button', { name: 'Post this RCD' })).toBeVisible();
+  await expect(printout(page)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Print' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Back to the list' }).click();
+
+  await postUpTo(page, '2026-12-18');
+  await expect(printout(page)).toBeHidden();
+  await page.getByRole('button', { name: 'Print' }).click();
+  await expect(page.locator('body')).toHaveAttribute('data-printed', 'yes');
+
+  await page.emulateMedia({ media: 'print' });
+  await expect(printout(page)).toBeVisible();
+  for (const text of [
+    'Barangay Synthetic',
+    'Report of Collections and Deposits',
+    'RCD No. 2026-12-0001',
+    'Total collections₱350.00',
+    'B. Deposits',
+    '0000058 to 0000200',
+    'Tess Treasurer',
+  ]) {
+    await expect(printout(page)).toContainText(text);
+  }
+  // Nothing of the screen around it is printed.
+  await expect(page.getByRole('navigation')).toHaveCount(0);
+  await expect(page.getByRole('tab')).toHaveCount(0);
+  await expect(page.getByRole('button')).toHaveCount(0);
+  const first = await printout(page).innerText();
+  const pdf = await page.pdf({
+    preferCSSPageSize: true,
+    ...(process.env.BTD_SHOTS ? { path: `${process.env.BTD_SHOTS}/rcd-short.pdf` } : {}),
+  });
+  expect(pagesOf(pdf)).toEqual({ count: 1, a4: true });
+
+  await page.emulateMedia({ media: 'screen' });
+  await page.getByRole('button', { name: 'Back to the list' }).click();
+  await page.getByRole('button', { name: 'Open 2026-12-0001' }).click();
+  await expect(page.getByRole('button', { name: 'Print' })).toBeVisible();
+  await page.emulateMedia({ media: 'print' });
+  expect(await printout(page).innerText()).toBe(first);
+});
+
+test('a long RCD flows over several pages with every receipt', async ({ page, openApp }) => {
+  await openApp({ ...READY, receipts: 150 });
+  await logIn(page, TREASURER);
+  await openRcds(page);
+  await postUpTo(page, '2026-12-18');
+  await page.emulateMedia({ media: 'print' });
+  // The width of A4 between the margins, at 96 pixels an inch.
+  await page.setViewportSize({ width: 703, height: 1000 });
+  await expectFitsWidth(page);
+  await expect(printout(page).getByRole('row', { name: /Synthetic Payor/ })).toHaveCount(150);
+  await expect(
+    printout(page)
+      .getByRole('row', { name: /0000200/ })
+      .first(),
+  ).toBeVisible();
+  // No scroll area around the report cuts it off.
+  const clipped = await printout(page).evaluate((element) => {
+    for (let at = element.parentElement; at; at = at.parentElement) {
+      if (at !== document.documentElement && getComputedStyle(at).overflowY !== 'visible') {
+        return at.className || at.tagName;
+      }
+    }
+    return '';
+  });
+  expect(clipped).toBe('');
+  const pdf = await page.pdf({
+    preferCSSPageSize: true,
+    ...(process.env.BTD_SHOTS ? { path: `${process.env.BTD_SHOTS}/rcd-long.pdf` } : {}),
+  });
+  const pages = pagesOf(pdf);
+  expect(pages.a4).toBe(true);
+  // 150 receipts need more than two pages; many more would mean wasted or blank ones.
+  expect(pages.count).toBeGreaterThan(2);
+  expect(pages.count).toBeLessThan(9);
+});
+
+test('a cancelled RCD has no Print button and is marked if it is printed', async ({
+  page,
+  openApp,
+}) => {
+  await openApp(READY);
+  await logIn(page, TREASURER);
+  await openRcds(page);
+  await postUpTo(page, '2026-12-18');
+  await page.getByRole('button', { name: 'Cancel this RCD' }).click();
+  await field(page, 'Reason').fill('Wrong date');
+  await field(page, 'Reason').press('Enter');
+  await page.getByRole('button', { name: 'Open 2026-12-0001' }).click();
+  await expect(page.getByRole('heading', { name: 'RCD 2026-12-0001: Cancelled' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Print' })).toHaveCount(0);
+  await page.emulateMedia({ media: 'print' });
+  await expect(printout(page)).toContainText('CANCELLED: Wrong date');
+});

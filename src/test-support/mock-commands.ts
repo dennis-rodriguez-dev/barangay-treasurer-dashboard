@@ -926,7 +926,9 @@ function prepareRcd(to: string): { list: MockReceipt[]; preview: RcdPreviewInfo 
             payor: shown.payor,
             nature:
               receipt.status === 'Posted'
-                ? shown.lines.map((line) => `${line.account} (${line.fund})`).join('; ')
+                ? shown.lines
+                    .map((line) => `${line.account.replace(/^\S+ /, '')} (${line.fund})`)
+                    .join('; ')
                 : 'Cancelled',
             payment: shown.payment,
             amount: shown.total,
