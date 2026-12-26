@@ -2,7 +2,7 @@
 
 An offline-first Windows desktop application for Philippine barangay treasurers. It records collections, official receipts, deposits, disbursements, budget, bank reconciliation and property, and computes cashbooks, fund balances and standard reports from that single record.
 
-> **Status:** pre-release, in active development. **M1 - Foundation is complete**: every task and exit-gate item is done ([M1 plan](docs/milestones/M1-foundation-plan.md)). **M2 - Collections and official receipts is complete**: receipts, booklets, and posting and printing an RCD ([M2 plan](docs/milestones/M2-collections-plan.md)). **M3 - Cashbook, deposits and month close is complete**: bank accounts, opening balances, deposits, bank credits, both cashbooks with a printout, and closing and reopening months ([M3 plan](docs/milestones/M3-cashbook-plan.md)). Not ready for use with real barangay data.
+> **Status:** pre-release, in active development. **M1 - Foundation is complete**: every task and exit-gate item is done ([M1 plan](docs/milestones/M1-foundation-plan.md)). **M2 - Collections and official receipts is complete**: receipts, booklets, and posting and printing an RCD ([M2 plan](docs/milestones/M2-collections-plan.md)). **M3 - Cashbook, deposits and month close is complete**: bank accounts, opening balances, deposits, bank credits, both cashbooks with a printout, and closing and reopening months ([M3 plan](docs/milestones/M3-cashbook-plan.md)). **M4 - Backup and restore is in progress**: encrypted backup files are in Part 1, and restore comes in Part 2 ([M4 plan](docs/milestones/M4-backup-plan.md)). Not ready for use with real barangay data.
 
 ## Project overview
 
@@ -98,12 +98,12 @@ npx tauri build    # Windows installer (unsigned during MVP development)
 | `src/` | Svelte 5 + TypeScript user interface |
 | `src-tauri/` | Thin Tauri desktop shell: window, security configuration (`tauri.conf.json`), capabilities and command registration |
 | `crates/core/` | `treasurer-core`: all business rules (money, posting, permissions, features). No Tauri or UI code |
-| `crates/storage/` | `treasurer-storage`: encrypted SQLite database (SQLCipher), key storage, integrity check, migrations and safety copies; later backup and restore |
+| `crates/storage/` | `treasurer-storage`: encrypted SQLite database (SQLCipher), key storage, integrity check, migrations and safety copies, encrypted backup files; later restore |
 | `crates/storage/migrations/` | Numbered SQL migrations (`0001_baseline.sql` …). Frozen once merged: never edit one, add a new one |
 | `docs/` | Project documentation (see the index below) |
 | `public/` | Static assets served with the UI |
 | `.github/workflows/` | Continuous integration: Linux and Windows tests (`ci.yml`), Windows app smoke test (`windows-app.yml`) |
-| `tests/ui/` | Playwright UI tests (keyboard only, 1366 × 768 layout, sign-in screens, dashboard, settings, fiscal years, funds, chart of accounts, collections, deposits, cashbook) against a synthetic stand-in for the commands in `src/test-support/` |
+| `tests/ui/` | Playwright UI tests (keyboard only, 1366 × 768 layout, sign-in screens, dashboard, settings, fiscal years, funds, chart of accounts, collections, deposits, cashbook, backup) against a synthetic stand-in for the commands in `src/test-support/` |
 | `scripts/` | `windows-check.ps1` for manual Windows checks; `ci/` scripts used only by CI |
 | `CLAUDE.md`, `.claude/skills/` | Project instructions and workflow skills for Claude (planning, implementing, reviewing, Windows verification, documentation) |
 | `Cargo.toml`, `rust-toolchain.toml` | Rust workspace definition and pinned toolchain |
@@ -129,6 +129,7 @@ npx tauri build    # Windows installer (unsigned during MVP development)
 - **Deposits are computed, not typed.** A deposit covers the whole cash or checks of posted RCDs, once, and its amount comes from them. A posted deposit is only ever cancelled with a reason, and a deposited RCD is locked until then. See [decision 0017](docs/dev/decisions/0017-bank-accounts-opening-balances-and-deposits.md).
 - **Cashbooks are computed, not kept.** Cash in treasury and cash in bank are worked out from posted RCDs, deposits and bank credits each time they are opened. No screen or command can type or edit a balance (same decision, rule 13).
 - **A closed month is locked.** The Treasurer closes months in order, and nothing can then be posted or cancelled in them. Only the Administrator reopens the newest one, with a reason, and every closing stays on record. See [decision 0018](docs/dev/decisions/0018-closing-and-reopening-months.md).
+- **Backups open anywhere, with their password.** The Administrator or Treasurer saves one encrypted, verified file in a folder they choose. It is protected by its own password, never by this computer's key, and never replaces another file. A forgotten backup password cannot be recovered. See [decision 0019](docs/dev/decisions/0019-backup-and-restore.md), which also sets the safeguards for restore.
 - **Locked-down web view.** A strict Content Security Policy and minimal Tauri capabilities: the UI can only reach the Rust core through the app's own commands.
 
 ## Roadmap
@@ -138,7 +139,7 @@ npx tauri build    # Windows installer (unsigned during MVP development)
 | M1 | Foundation: encrypted database, users, roles, audit log, funds, chart of accounts, setup wizard | **Complete** |
 | M2 | Collections and official receipts | **Complete** |
 | M3 | Cashbook, deposits and month close | **Complete** |
-| M4 | Backup and restore | Planned |
+| M4 | Backup and restore | In progress |
 | M5 | Budget monitoring | Planned |
 | M6 | Disbursements, checks and suppliers | Planned |
 | M7 | Bank reconciliation | Planned |
@@ -147,7 +148,7 @@ npx tauri build    # Windows installer (unsigned during MVP development)
 | M10 | Licensing and update | Planned |
 | M11 | User manual, first-login checklist and release | Planned |
 
-What each milestone builds and keeps simple: [version 1.0 roadmap](docs/milestones/roadmap.md) (revised 2026-12-21). The latest milestone plan is [M3 - Cashbook, deposits and month close](docs/milestones/M3-cashbook-plan.md).
+What each milestone builds and keeps simple: [version 1.0 roadmap](docs/milestones/roadmap.md) (revised 2026-12-21). The current milestone plan is [M4 - Backup and restore](docs/milestones/M4-backup-plan.md).
 
 ## Deferred commercial release items
 
@@ -194,7 +195,7 @@ This README is the first document a new developer reads. Update it in the same b
 | Folder | Contents |
 | --- | --- |
 | [docs/dev/](docs/dev/) | Setup guide, testing and verification, performance log, development standards, solo development policy, project identity, open business-rule questions |
-| [docs/dev/decisions/](docs/dev/decisions/) | Decision records for rules that must not change silently: money in whole centavos ([0001](docs/dev/decisions/0001-money-in-whole-centavos.md)), database encryption and key storage ([0002](docs/dev/decisions/0002-database-encryption-key.md)), migrations and safety copies ([0003](docs/dev/decisions/0003-migrations-and-safety-copies.md)), audit log hash chain ([0004](docs/dev/decisions/0004-audit-log-hash-chain.md)), testing workflow and disposable development profile ([0005](docs/dev/decisions/0005-testing-workflow-and-dev-profile.md)), authentication, sessions and roles ([0006](docs/dev/decisions/0006-authentication-sessions-and-roles.md)), feature registry, development licenses and the command guard ([0007](docs/dev/decisions/0007-feature-registry-entitlements-and-command-guard.md)), app shell menu, session screens and activity ([0008](docs/dev/decisions/0008-ui-shell-menu-and-activity.md)), dashboard widgets and refresh ([0009](docs/dev/decisions/0009-dashboard-widgets-and-refresh.md)), settings, fiscal years and periods ([0010](docs/dev/decisions/0010-settings-fiscal-years-and-periods.md)), two-role standard product and version 1.0 scope ([0011](docs/dev/decisions/0011-two-role-standard-product-and-mvp-scope.md)), milestones in 1 to 3 PRs ([0012](docs/dev/decisions/0012-milestone-workflow-in-1-to-3-prs.md)), funds and the chart of accounts ([0013](docs/dev/decisions/0013-funds-and-chart-of-accounts.md)), first-run setup ([0014](docs/dev/decisions/0014-first-run-setup.md)), collections and official receipts ([0015](docs/dev/decisions/0015-collections-and-official-receipts.md)), RCD posting, snapshots and late receipts ([0016](docs/dev/decisions/0016-rcd-posting-snapshots-and-late-receipts.md)), bank accounts, opening balances and deposits ([0017](docs/dev/decisions/0017-bank-accounts-opening-balances-and-deposits.md)), closing and reopening months ([0018](docs/dev/decisions/0018-closing-and-reopening-months.md)) |
+| [docs/dev/decisions/](docs/dev/decisions/) | Decision records for rules that must not change silently: money in whole centavos ([0001](docs/dev/decisions/0001-money-in-whole-centavos.md)), database encryption and key storage ([0002](docs/dev/decisions/0002-database-encryption-key.md)), migrations and safety copies ([0003](docs/dev/decisions/0003-migrations-and-safety-copies.md)), audit log hash chain ([0004](docs/dev/decisions/0004-audit-log-hash-chain.md)), testing workflow and disposable development profile ([0005](docs/dev/decisions/0005-testing-workflow-and-dev-profile.md)), authentication, sessions and roles ([0006](docs/dev/decisions/0006-authentication-sessions-and-roles.md)), feature registry, development licenses and the command guard ([0007](docs/dev/decisions/0007-feature-registry-entitlements-and-command-guard.md)), app shell menu, session screens and activity ([0008](docs/dev/decisions/0008-ui-shell-menu-and-activity.md)), dashboard widgets and refresh ([0009](docs/dev/decisions/0009-dashboard-widgets-and-refresh.md)), settings, fiscal years and periods ([0010](docs/dev/decisions/0010-settings-fiscal-years-and-periods.md)), two-role standard product and version 1.0 scope ([0011](docs/dev/decisions/0011-two-role-standard-product-and-mvp-scope.md)), milestones in 1 to 3 PRs ([0012](docs/dev/decisions/0012-milestone-workflow-in-1-to-3-prs.md)), funds and the chart of accounts ([0013](docs/dev/decisions/0013-funds-and-chart-of-accounts.md)), first-run setup ([0014](docs/dev/decisions/0014-first-run-setup.md)), collections and official receipts ([0015](docs/dev/decisions/0015-collections-and-official-receipts.md)), RCD posting, snapshots and late receipts ([0016](docs/dev/decisions/0016-rcd-posting-snapshots-and-late-receipts.md)), bank accounts, opening balances and deposits ([0017](docs/dev/decisions/0017-bank-accounts-opening-balances-and-deposits.md)), closing and reopening months ([0018](docs/dev/decisions/0018-closing-and-reopening-months.md)), backup and restore ([0019](docs/dev/decisions/0019-backup-and-restore.md)) |
 | [docs/milestones/](docs/milestones/) | Version 1.0 roadmap and task plans per milestone |
 | [docs/deferred-commercial-release/](docs/deferred-commercial-release/) | Commercial procedures deferred until release |
 

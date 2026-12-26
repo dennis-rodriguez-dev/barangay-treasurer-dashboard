@@ -71,7 +71,10 @@ const MANY_ROWS = {
   bankCredits: 60,
 };
 const PAGES = {
-  Administrator: { user: ADMIN, pages: ['Cashbook', 'Users', 'Audit log', 'Settings', 'About'] },
+  Administrator: {
+    user: ADMIN,
+    pages: ['Cashbook', 'Users', 'Audit log', 'Backup', 'Settings', 'About'],
+  },
   Treasurer: {
     user: TREASURER,
     pages: [
@@ -82,6 +85,7 @@ const PAGES = {
       'Funds',
       'Chart of accounts',
       'Audit log',
+      'Backup',
       'About',
     ],
   },

@@ -51,6 +51,7 @@ test('logging in opens the shell with the header and the menu from Rust', async 
     'Funds',
     'Chart of accounts',
     'Audit log',
+    'Backup',
     'About',
   ]);
   await expect(menu.getByRole('link', { name: 'Dashboard' })).toHaveAttribute(
@@ -73,6 +74,7 @@ test('the sidebar shows exactly the menu entries Rust returned', async ({ page, 
     'Cashbook',
     'Users',
     'Audit log',
+    'Backup',
     'Settings',
     'About',
     'Component gallery (development)',

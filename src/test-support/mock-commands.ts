@@ -13,6 +13,7 @@ import type {
   AccountsInfo,
   AuditEntryInfo,
   AuditLogInfo,
+  BackupInfo,
   BankAccountInfo,
   BankAccountsInfo,
   BookletsInfo,
@@ -122,6 +123,8 @@ export interface MockConfig {
   rcdPosted?: boolean;
   /** The Treasurer's name under Settings. Blank by default, which blocks posting an RCD. */
   treasurerName?: string;
+  /** The folder window is closed without choosing a folder. */
+  backupPickCancelled?: boolean;
   /** A new installation: no account exists, so the setup wizard runs. */
   setupNeeded?: boolean;
 }
@@ -277,6 +280,7 @@ function sessionInfo(user: MockUser): SessionInfo {
   if (user.role === 'administrator' || user.role === 'treasurer') {
     menu.push({ key: 'audit-log', label: 'Audit log' });
   }
+  menu.push({ key: 'backup', label: 'Backup' });
   if (user.role === 'administrator') {
     menu.push({ key: 'settings', label: 'Settings' });
   }
@@ -319,10 +323,20 @@ function guard(changesNothingBeforePasswordChange = true): MockUser {
   return signedIn;
 }
 
+// Backups (M4-02). The real rules are tested in Rust (crates/storage/tests/backup.rs).
+let lastBackup = 'Never';
+let backupFolder: string | null = null;
+const MIN_BACKUP_PASSWORD_CHARS = 12;
+
+function backupInfo(): BackupInfo {
+  return { lastBackup, folder: backupFolder, minPasswordChars: MIN_BACKUP_PASSWORD_CHARS };
+}
+
 function dashboardInfo(): DashboardInfo {
   return {
     today: '2026-12-18',
     todayLabel: 'Friday, 18 December 2026',
+    lastBackup,
     widgets: config.widgets ?? [],
   };
 }
@@ -2313,6 +2327,26 @@ function handle(command: string, args: Args): unknown {
       }
       const list = args?.request as { from?: string; to?: string; page?: number } | undefined;
       return auditLogInfo(list?.from ?? '', list?.to ?? '', list?.page ?? 1);
+    }
+    case 'get_backup_info':
+      guard(false);
+      return backupInfo();
+    case 'choose_backup_folder':
+      guard(false);
+      // As if the user picked a USB drive; `backupPickCancelled` closes the window instead.
+      if (!config.backupPickCancelled) backupFolder = 'E:\\Backups';
+      return backupInfo();
+    case 'create_backup': {
+      guard(false);
+      if (!backupFolder) throw refuse('failed', 'Choose a folder for the backup first.');
+      if ([...(request.password ?? '')].length < MIN_BACKUP_PASSWORD_CHARS) {
+        throw refuse('failed', 'The password must be at least 12 characters long.');
+      }
+      lastBackup = 'Friday, 18 December 2026, 4:30 PM';
+      return {
+        fileName: 'BarangayTreasurer-backup-2026-12-18-163000.btdbak',
+        info: backupInfo(),
+      };
     }
     case 'get_about':
       guard(false);

@@ -6,6 +6,7 @@
 //! then feature, then permission, then the service. Calling these functions
 //! directly, without the UI, is refused in exactly the same way.
 
+mod backup;
 mod bank_credits;
 mod cashbook;
 mod collections;
@@ -32,6 +33,7 @@ use treasurer_core::{
     ph_date_of, to_ph_time, widgets_for,
 };
 
+pub use backup::{choose_backup_folder, create_backup, get_backup_info};
 pub use bank_credits::{
     cancel_bank_credit, get_bank_credit, get_bank_credit_form, list_bank_credits, post_bank_credit,
     preview_bank_credit,
@@ -51,20 +53,21 @@ pub use month_closing::{close_month, list_months, preview_close_month, reopen_mo
 pub use rcds::{cancel_rcd, get_rcd, get_rcd_form, list_rcds, post_rcd, preview_rcd};
 pub use types::{
     AboutInfo, AccountClassOption, AccountInfo, AccountSeedResult, AccountsInfo, AuditEntryInfo,
-    AuditFieldInfo, AuditLogInfo, BankAccountInfo, BankAccountsInfo, BankCreditDetailInfo,
-    BankCreditFormInfo, BankCreditIdRequest, BankCreditInfo, BankCreditPreviewInfo,
-    BankCreditRequest, BankCreditsInfo, BarangayProfileInfo, BookletInfo, BookletsInfo,
-    CancelBankCreditRequest, CancelDepositRequest, CancelRcdRequest, CancelReceiptRequest,
-    CancelUnusedReceiptRequest, CashbookFormInfo, CashbookInfo, CashbookLineInfo, CashbookRequest,
-    ChangePasswordRequest, ChangeUserRoleRequest, ClosePreviewInfo, CommandError, CommandErrorKind,
-    CompleteSetupRequest, CorrectReceiptRequest, CreateAccountRequest, CreateBankAccountRequest,
-    CreateBookletRequest, CreateFiscalYearRequest, CreateFundRequest, CreateUserRequest,
-    DashboardInfo, DepositDetailInfo, DepositFormInfo, DepositIdRequest, DepositInfo,
-    DepositItemInfo, DepositPreviewInfo, DepositRequest, DepositsInfo, FeatureSummary,
-    FiscalYearInfo, FiscalYearsInfo, FundInfo, FundTemplateResult, FundsInfo, LabelledAmount,
-    ListAccountsRequest, ListAuditLogRequest, ListBankCreditsRequest, ListDepositsRequest,
-    ListRcdsRequest, ListReceiptsRequest, LoginRequest, MenuEntry, MonthIdRequest, MonthInfo,
-    MonthsInfo, NumberPatternInfo, OpeningAccountInfo, OpeningBalancesInfo, OpeningBalancesRequest,
+    AuditFieldInfo, AuditLogInfo, BackupInfo, BackupResult, BankAccountInfo, BankAccountsInfo,
+    BankCreditDetailInfo, BankCreditFormInfo, BankCreditIdRequest, BankCreditInfo,
+    BankCreditPreviewInfo, BankCreditRequest, BankCreditsInfo, BarangayProfileInfo, BookletInfo,
+    BookletsInfo, CancelBankCreditRequest, CancelDepositRequest, CancelRcdRequest,
+    CancelReceiptRequest, CancelUnusedReceiptRequest, CashbookFormInfo, CashbookInfo,
+    CashbookLineInfo, CashbookRequest, ChangePasswordRequest, ChangeUserRoleRequest,
+    ClosePreviewInfo, CommandError, CommandErrorKind, CompleteSetupRequest, CorrectReceiptRequest,
+    CreateAccountRequest, CreateBackupRequest, CreateBankAccountRequest, CreateBookletRequest,
+    CreateFiscalYearRequest, CreateFundRequest, CreateUserRequest, DashboardInfo,
+    DepositDetailInfo, DepositFormInfo, DepositIdRequest, DepositInfo, DepositItemInfo,
+    DepositPreviewInfo, DepositRequest, DepositsInfo, FeatureSummary, FiscalYearInfo,
+    FiscalYearsInfo, FundInfo, FundTemplateResult, FundsInfo, LabelledAmount, ListAccountsRequest,
+    ListAuditLogRequest, ListBankCreditsRequest, ListDepositsRequest, ListRcdsRequest,
+    ListReceiptsRequest, LoginRequest, MenuEntry, MonthIdRequest, MonthInfo, MonthsInfo,
+    NumberPatternInfo, OpeningAccountInfo, OpeningBalancesInfo, OpeningBalancesRequest,
     OpeningLineInfo, OpeningPreviewInfo, PeriodInfo, PostReceiptRequest, PreviewReceiptRequest,
     RcdBookletInfo, RcdDepositInfo, RcdDetailInfo, RcdFormInfo, RcdIdRequest, RcdInfo,
     RcdPreviewInfo, RcdQuantityInfo, RcdReceiptInfo, RcdReportInfo, RcdRequest, RcdTotalInfo,
@@ -272,6 +275,11 @@ pub fn get_dashboard(
         Ok(DashboardInfo {
             today: format_iso_date(today),
             today_label: format_long_date(today),
+            last_backup: backup::dashboard_label(
+                guarded.database.connection(),
+                guarded.user.role,
+                &guarded.entitlements,
+            )?,
             widgets: widgets_for(guarded.user.role, &guarded.entitlements)
                 .into_iter()
                 .map(|widget| WidgetEntry {

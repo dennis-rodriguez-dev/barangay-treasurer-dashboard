@@ -19,7 +19,7 @@
 //! M2 adds official receipt booklets ([`booklets`]), receipts ([`receipts`])
 //! and the Report of Collections and Deposits ([`rcds`]). M3 adds bank accounts
 //! ([`bank_accounts`]), opening balances ([`opening_balances`]) and deposits
-//! ([`deposits`]).
+//! ([`deposits`]). M4 adds the encrypted backup file ([`backup`]).
 //! Business rules stay in `treasurer-core`.
 //!
 //! The rules that protect existing records are recorded in
@@ -31,6 +31,7 @@ pub mod accounts;
 pub mod audit;
 pub mod audit_viewer;
 pub mod auth;
+pub mod backup;
 pub mod bank_accounts;
 pub mod bank_credits;
 pub mod booklets;

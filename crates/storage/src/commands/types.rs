@@ -1986,9 +1986,47 @@ pub struct DashboardInfo {
     pub today: String,
     /// Today's date in words, for example `Friday, 18 December 2026`.
     pub today_label: String,
+    /// The last backup's date and time in words, or `Never` (M4-03). `null`
+    /// for a user who cannot make backups.
+    pub last_backup: Option<String>,
     /// The widgets this user sees, in dashboard order. Empty until later
     /// milestones add widgets.
     pub widgets: Vec<WidgetEntry>,
+}
+
+/// The Backup page (M4-02, M4-03).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct BackupInfo {
+    /// The last backup's date and time in words, or `Never`.
+    pub last_backup: String,
+    /// The folder picked for backups since the app started, if any.
+    pub folder: Option<String>,
+    /// Fewest characters in a backup password.
+    pub min_password_chars: u32,
+}
+
+/// `create_backup`: the password for this backup file. The folder is the one
+/// picked with `choose_backup_folder`; it is never sent by the UI.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct CreateBackupRequest {
+    /// The backup password. It is not saved anywhere.
+    #[cfg_attr(test, ts(type = "string"))]
+    pub password: Secret,
+}
+
+/// A saved backup.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct BackupResult {
+    /// The new file's name.
+    pub file_name: String,
+    /// The Backup page after it.
+    pub info: BackupInfo,
 }
 
 /// Why a command was refused.
@@ -2213,6 +2251,9 @@ mod typescript {
             SessionInfo::decl(&config),
             WidgetEntry::decl(&config),
             DashboardInfo::decl(&config),
+            BackupInfo::decl(&config),
+            CreateBackupRequest::decl(&config),
+            BackupResult::decl(&config),
             CommandErrorKind::decl(&config),
             CommandError::decl(&config),
         ];

@@ -472,6 +472,17 @@ pub enum StorageError {
         reason: &'static str,
     },
 
+    /// No backup was made (M4-01, decision 0019).
+    #[error("No backup was made: {reason}. Your records were not changed.")]
+    BackupFailed {
+        /// What went wrong, in plain language.
+        reason: &'static str,
+    },
+
+    /// The file is not a backup this version of the app can read (M4-01).
+    #[error("This is not a backup file that this version of the app can read.")]
+    NotABackup,
+
     /// A correction is the same as the entry it would replace (M2-04).
     #[error("The correction is the same as the recorded receipt. Nothing was changed.")]
     NothingToCorrect,

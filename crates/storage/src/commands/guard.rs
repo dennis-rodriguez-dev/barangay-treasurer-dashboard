@@ -20,8 +20,10 @@
 //!
 //! [`Role::allows`]: treasurer_core::Role::allows
 
+use std::path::PathBuf;
+
 use rusqlite::OptionalExtension;
-use treasurer_core::auth::Moment;
+use treasurer_core::auth::{HashCost, Moment};
 use treasurer_core::{Entitlements, Feature, Permission};
 
 use super::types::{CommandError, CommandErrorKind};
@@ -106,6 +108,10 @@ pub struct CommandContext {
     authenticator: Authenticator,
     session: Option<Session>,
     licensed: Entitlements,
+    /// The folder picked for backups (M4-02), kept until the app closes.
+    backup_folder: Option<PathBuf>,
+    /// The Argon2id cost of a backup key.
+    backup_cost: HashCost,
 }
 
 impl CommandContext {
@@ -121,7 +127,29 @@ impl CommandContext {
             authenticator,
             session: None,
             licensed,
+            backup_folder: None,
+            backup_cost: HashCost::BACKUP,
         }
+    }
+
+    /// Uses another Argon2id cost for backup keys. For tests, which would
+    /// otherwise be slow.
+    #[must_use]
+    pub fn with_backup_cost(mut self, cost: HashCost) -> Self {
+        self.backup_cost = cost;
+        self
+    }
+
+    pub(super) fn backup_cost(&self) -> HashCost {
+        self.backup_cost
+    }
+
+    pub(super) fn backup_folder(&self) -> Option<&PathBuf> {
+        self.backup_folder.as_ref()
+    }
+
+    pub(super) fn set_backup_folder(&mut self, folder: Option<PathBuf>) {
+        self.backup_folder = folder;
     }
 
     /// The database, if open. For startup checks and tests.
@@ -197,6 +225,7 @@ impl CommandContext {
             authenticator,
             session,
             licensed,
+            ..
         } = self;
         let database = database
             .as_mut()
