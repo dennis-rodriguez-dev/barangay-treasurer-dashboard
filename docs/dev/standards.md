@@ -51,6 +51,7 @@ These standards apply to every pull request. CI enforces the ones marked **(CI)*
 - Backups follow [decision 0019](decisions/0019-backup-and-restore.md):
   - Make a backup only with `backup::create_backup`. Never change file format version 1, never replace an existing file, and never save, log or audit the backup password.
   - A folder or file picked by the user comes from a window Rust opened. No command accepts a path from the UI.
+  - Restore only with `restore::prepare`, then `restore::replace` after the user confirms. Never delete a file in `safety-copies`, never replace a saved key, and never replace the database file in any other way.
 - Money follows [decision 0001](decisions/0001-money-in-whole-centavos.md):
   - Use `treasurer_core::Money` for every amount and its checked methods (`checked_add`, `checked_sub`, `checked_sum`) for arithmetic.
   - Percentages are `u32` basis points (20% is `2000`). Use `Money::percent` for a single percentage and `Money::allocate` when parts must add up to the whole.

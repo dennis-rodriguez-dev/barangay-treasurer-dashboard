@@ -30,7 +30,7 @@ pub enum StorageError {
     /// The key store holds a value that is not a valid database key.
     #[error(
         "The saved encryption key is damaged, so the database was not opened and was not changed. \
-         Restore it from a backup, or ask for help."
+         Ask for help."
     )]
     KeyInvalid,
 
@@ -482,6 +482,22 @@ pub enum StorageError {
     /// The file is not a backup this version of the app can read (M4-01).
     #[error("This is not a backup file that this version of the app can read.")]
     NotABackup,
+
+    /// Nothing was restored (M4-04, decision 0019).
+    #[error("Nothing was restored: {reason}. The records on this computer were not changed.")]
+    RestoreFailed {
+        /// What went wrong, in plain language.
+        reason: &'static str,
+    },
+
+    /// A restore without a login outside the cases that allow it (M4-06,
+    /// decision 0019, rule 18).
+    #[error(
+        "A backup can be restored without logging in only during first-run setup, or when the \
+         database is missing or cannot be unlocked. Log in as an Administrator to restore a \
+         backup. Nothing was changed."
+    )]
+    RestoreNeedsLogin,
 
     /// A correction is the same as the entry it would replace (M2-04).
     #[error("The correction is the same as the recorded receipt. Nothing was changed.")]

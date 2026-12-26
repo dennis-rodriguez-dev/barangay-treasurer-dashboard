@@ -245,6 +245,37 @@ impl<'a> Migrator<'a> {
         self.run(database, safety_copy_folder)
     }
 
+    /// Brings a work copy made for a restore up to date (M4-04). No safety
+    /// copy is taken: the copy holds nothing that the backup file does not.
+    /// The caller must have run the integrity check. Returns the version it
+    /// had before.
+    pub(crate) fn upgrade_work_copy(&self, copy: &mut Database) -> StorageResult<u32> {
+        let plan = self.plan(copy)?;
+        if !plan.is_up_to_date() {
+            let data_version = data_version(copy.connection())?;
+            self.apply(copy, &plan, data_version)?;
+        }
+        Ok(plan.current_version)
+    }
+
+    /// `true` if the tables, indexes and triggers are exactly those these
+    /// migrations make. Line endings are ignored, as in the checksums.
+    pub(crate) fn structure_matches(&self, connection: &Connection) -> StorageResult<bool> {
+        // Holds no records, so it needs no key and never touches a disk.
+        let expected = Connection::open_in_memory()?;
+        expected.execute_batch(SCHEMA_VERSION_TABLE)?;
+        for migration in self.migrations {
+            expected.execute_batch(migration.sql)?;
+        }
+        let plain = |connection: &Connection| -> StorageResult<Vec<(String, String)>> {
+            Ok(safety_copy::structure(connection)?
+                .into_iter()
+                .map(|(name, sql)| (name, sql.replace('\r', "")))
+                .collect())
+        };
+        Ok(plain(&expected)? == plain(connection)?)
+    }
+
     fn apply(
         &self,
         database: &mut Database,

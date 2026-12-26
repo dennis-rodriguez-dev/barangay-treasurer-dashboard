@@ -2,10 +2,10 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-26 (M4 plan approved by the owner with all five recommendations, and with the restore safeguards in rules 11 to 18 as an added requirement)
-- **Tasks:** M4-01 to M4-03 (rules 1 to 10, built). M4-04 to M4-07 (rules 11 to 20, **not built yet**: Part 2)
+- **Tasks:** M4-01 to M4-03 (rules 1 to 10, built). M4-04 to M4-07 (rules 11 to 21)
 - **Builds on:** [0011](0011-two-role-standard-product-and-mvp-scope.md) (rule 8, what the standard product has) and the recovery strategy in [0002](0002-database-encryption-key.md). Rule 15 here replaces that strategy's step 2 where a key already exists
-- **Code:** `crates/core/src/auth/backup_password.rs`, `crates/storage/src/backup.rs`, `crates/storage/src/commands/backup.rs`, `src-tauri/src/folder_window.rs`, `src/lib/screens/BackupPage.svelte`
-- **Tests:** `crates/storage/tests/backup.rs`, `tests/ui/backup.spec.ts`
+- **Code:** `crates/core/src/auth/backup_password.rs`, `crates/storage/src/backup.rs`, `crates/storage/src/commands/backup.rs`, `crates/storage/src/restore.rs`, `crates/storage/src/commands/restore.rs`, `src-tauri/src/folder_window.rs`, `src-tauri/src/database.rs` (`reopen`), `src/lib/screens/BackupPage.svelte`, `src/lib/screens/RestoreForm.svelte`
+- **Tests:** `crates/storage/tests/backup.rs`, `crates/storage/tests/restore.rs`, `crates/storage/src/restore.rs` (a failure and a power cut at every step), `crates/storage/tests/golden_month.rs`, `crates/storage/tests/windows_credential_manager.rs`, `tests/ui/backup.spec.ts`, `tests/ui/restore.spec.ts`
 
 ## Context
 
@@ -41,10 +41,20 @@ The database opens only with a key kept by Windows on one computer (0002), so a 
 18. **Without a login** restore is allowed only during first-run setup (no Administrator exists), or when the existing database is missing or cannot be unlocked. The backup file and its password are still needed. In every other case, including a database made by a newer version, it is refused. Rust checks the situation again on every call. These public commands extend the list in [0014](0014-first-run-setup.md).
 19. After a restore every session ends and everyone logs in again. The restored audit log gets a `backup.restore` entry.
 20. A broken audit chain ([0004](0004-audit-log-hash-chain.md), rule 13) is recovered by restoring an earlier, intact backup. The Administrator can do this from the read-only login. There is no "accept the broken chain" option.
+21. How the rules above are met:
+    - **Structure** means exactly the tables, indexes and triggers that this version's migrations make, so a backup with an added or missing trigger is refused. A backup without an Administrator or an audit entry is refused too.
+    - "How recent" is the time of the newest audit log entry, because every change makes one.
+    - The prepared copy is checked again after the confirmation, and gets its `backup.restore` entry **before** it takes the database's place, so a restored database always has the entry.
+    - A healthy database is locked for the app alone before it is copied. If a second window has it open, nothing is replaced.
+    - Damaged or locked files are moved aside with SQLite's own files beside them, the main file first. After a power cut in between, the database counts as missing, so the app offers the restore again.
+    - The six commands are `choose_restore_file`, `check_restore_file` and `restore_backup` for the Administrator, and `choose_recovery_file`, `check_recovery_file` and `restore_recovery_file` without a login.
 
 ## Consequences
 
 - Losing both the PC and the backup password loses the records. A backup kept only on the same PC does not protect against losing it; the app advises a USB drive but cannot enforce it.
 - The app opens more than one encrypted file while running, one at a time. The [known intermittent `PRAGMA key` failure](../testing.md#known-issue-intermittent-pragma-key-failure-open) could therefore stop a backup. It would be refused with a message and change nothing.
 - Preserved copies use disk space until someone removes them. Cleanup in the app, expected by 0003 (rule 11), is not in the approved scope.
+- A saved key that is itself damaged is not replaced (rule 15), so nothing can be restored until a person removes it from Credential Manager.
+- A database that opens but is too damaged for the Administrator to log in is outside rule 18, so the app refuses a restore. A person must move its files away first; the app then offers one.
+- After a restore the last-backup date is the one in the restored records, from before that backup was made. It asks for a new backup sooner, never later.
 - Changing who may back up or restore, the file format, or any safeguard in rules 11 to 18 needs a new decision.

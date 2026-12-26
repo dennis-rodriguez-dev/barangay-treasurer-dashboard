@@ -58,6 +58,10 @@ const MARK: &[u8; 12] = b"BTDASHBACKUP";
 const FORMAT_VERSION: u32 = 1;
 const WORK_FILE_NAME: &str = "backup-work.db.partial";
 
+/// The main database file's own ending (none), then those of the files
+/// SQLite keeps beside it.
+pub(crate) const DATABASE_FILE_ENDINGS: [&str; 4] = ["", "-wal", "-shm", "-journal"];
+
 /// The readable start of a backup file: what is needed, with the password,
 /// to make its key.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -161,7 +165,7 @@ pub fn create_backup(
 
     let header = BackupHeader::new(cost)?;
     let key = header.key(password)?;
-    let work = WorkFile::claim(database.path())?;
+    let work = WorkFile::claim(database.path(), WORK_FILE_NAME).map_err(plain_reason)?;
     make_work_copy(database, work.path(), &key).map_err(plain_reason)?;
 
     let target = Target::claim(folder, now)?;
@@ -333,37 +337,35 @@ impl Drop for Target {
     }
 }
 
-/// The encrypted work file next to the database, with the files SQLite puts
+/// An encrypted work file next to the database, with the files SQLite puts
 /// beside it. Removed when dropped. One left by a power cut is replaced: it
 /// is only ever this app's unfinished copy.
-struct WorkFile(PathBuf);
+#[derive(Debug)]
+pub(crate) struct WorkFile(PathBuf);
 
 impl WorkFile {
-    fn claim(database: &Path) -> StorageResult<Self> {
-        let work = Self(database.with_file_name(WORK_FILE_NAME));
+    /// Creates the empty file `name` in the folder of `database`.
+    pub(crate) fn claim(database: &Path, name: &str) -> StorageResult<Self> {
+        let work = Self(database.with_file_name(name));
         work.remove();
         OpenOptions::new()
             .write(true)
             .create_new(true)
             .open(work.path())
-            .map_err(|source| {
-                plain_reason(StorageError::Io {
-                    action: "create the work file",
-                    source,
-                })
+            .map_err(|source| StorageError::Io {
+                action: "create the work file",
+                source,
             })?;
         Ok(work)
     }
 
-    fn path(&self) -> &Path {
+    pub(crate) fn path(&self) -> &Path {
         &self.0
     }
 
     fn remove(&self) {
-        for suffix in ["", "-wal", "-shm", "-journal"] {
-            let mut path = self.0.as_os_str().to_owned();
-            path.push(suffix);
-            let _ = fs::remove_file(PathBuf::from(path));
+        for ending in DATABASE_FILE_ENDINGS {
+            let _ = fs::remove_file(with_ending(&self.0, ending));
         }
     }
 }
@@ -372,6 +374,13 @@ impl Drop for WorkFile {
     fn drop(&mut self) {
         self.remove();
     }
+}
+
+/// `path` with `ending` added to its file name.
+pub(crate) fn with_ending(path: &Path, ending: &str) -> PathBuf {
+    let mut path = path.as_os_str().to_owned();
+    path.push(ending);
+    PathBuf::from(path)
 }
 
 fn refused(reason: &'static str) -> StorageError {

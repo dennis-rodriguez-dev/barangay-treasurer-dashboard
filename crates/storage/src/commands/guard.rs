@@ -21,6 +21,7 @@
 //! [`Role::allows`]: treasurer_core::Role::allows
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use rusqlite::OptionalExtension;
 use treasurer_core::auth::{HashCost, Moment};
@@ -31,6 +32,8 @@ use crate::auth::{Authenticator, EndReason, Session};
 use crate::database::Database;
 use crate::error::StorageError;
 use crate::features::load_entitlements;
+use crate::key::KeyProvider;
+use crate::restore::PreparedRestore;
 use crate::users::{Actor, User, get_user};
 
 /// What a command needs before its service runs.
@@ -100,6 +103,24 @@ pub struct PublicAccess<'a> {
     pub licensed: &'a Entitlements,
 }
 
+/// Where the database and its key are kept, and a restore in progress
+/// (M4-05, M4-06). Without a place, nothing can be restored.
+#[derive(Default)]
+pub(super) struct RestoreState {
+    /// The database file and its key store.
+    pub(super) place: Option<(PathBuf, Arc<dyn KeyProvider + Send + Sync>)>,
+    /// The backup file picked in the Windows file window.
+    pub(super) file: Option<PathBuf>,
+    /// The checked copy waiting for the user to confirm.
+    pub(super) prepared: Option<PreparedRestore>,
+}
+
+impl std::fmt::Debug for RestoreState {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RestoreState").finish_non_exhaustive()
+    }
+}
+
 /// Everything the commands need, held by the app for its whole run behind
 /// one lock. The session token never leaves it.
 #[derive(Debug)]
@@ -112,6 +133,8 @@ pub struct CommandContext {
     backup_folder: Option<PathBuf>,
     /// The Argon2id cost of a backup key.
     backup_cost: HashCost,
+    /// Restoring a backup.
+    pub(super) restore: RestoreState,
 }
 
 impl CommandContext {
@@ -129,7 +152,20 @@ impl CommandContext {
             licensed,
             backup_folder: None,
             backup_cost: HashCost::BACKUP,
+            restore: RestoreState::default(),
         }
+    }
+
+    /// Where the database at `path` and its key are kept, so a backup can be
+    /// restored there.
+    #[must_use]
+    pub fn with_database_place(
+        mut self,
+        path: PathBuf,
+        keys: Arc<dyn KeyProvider + Send + Sync>,
+    ) -> Self {
+        self.restore.place = Some((path, keys));
+        self
     }
 
     /// Uses another Argon2id cost for backup keys. For tests, which would
@@ -157,9 +193,22 @@ impl CommandContext {
         self.database.as_mut()
     }
 
-    /// Takes the database out to close it when the app exits.
+    /// The open database, or none, for a restore to replace.
+    pub(super) fn database_slot(&mut self) -> &mut Option<Database> {
+        &mut self.database
+    }
+
+    /// Drops the session without a record: the database it was in has been
+    /// replaced or closed.
+    pub(super) fn forget_session(&mut self) {
+        self.session = None;
+    }
+
+    /// Takes the database out to close it when the app exits, and removes
+    /// the files of a restore that was not confirmed.
     pub fn take_database(&mut self) -> Option<Database> {
         self.session = None;
+        self.restore.prepared = None;
         self.database.take()
     }
 
@@ -175,6 +224,7 @@ impl CommandContext {
         reason: EndReason,
         now: Moment,
     ) -> Result<(), CommandError> {
+        self.restore.prepared = None;
         let database = self
             .database
             .as_mut()

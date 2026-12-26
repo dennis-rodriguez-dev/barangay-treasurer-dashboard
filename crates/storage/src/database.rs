@@ -17,6 +17,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use rusqlite::config::DbConfig;
 use rusqlite::{Connection, ErrorCode, OpenFlags, TransactionBehavior};
 use zeroize::Zeroizing;
 
@@ -99,7 +100,7 @@ impl Database {
 
     /// Opens an existing database with `key`. Nothing is written until the
     /// key is proven correct.
-    fn open_existing(path: &Path, key: &DatabaseKey) -> StorageResult<Self> {
+    pub(crate) fn open_existing(path: &Path, key: &DatabaseKey) -> StorageResult<Self> {
         let connection = unlock(path, key)?;
         let has_tables = connection
             .query_row("SELECT count(*) FROM sqlite_schema", [], |row| {
@@ -228,6 +229,41 @@ impl Database {
     /// The database file's path.
     pub fn path(&self) -> &Path {
         &self.path
+    }
+
+    /// Folds the write-ahead log into the main file and locks the database
+    /// for this connection alone, until [`Self::share_again`] or closing.
+    /// Fails if another copy of the app has it open (M4-04): replacing the
+    /// file then could mix old and new records.
+    pub(crate) fn take_exclusively(&self) -> StorageResult<()> {
+        // Leaving WAL mode needs every other connection to be closed.
+        let mode: String =
+            self.connection
+                .pragma_update_and_check(None, "journal_mode", "DELETE", |row| row.get(0))?;
+        if !mode.eq_ignore_ascii_case("delete") {
+            return Err(StorageError::Sqlite(rusqlite::Error::InvalidQuery));
+        }
+        self.connection
+            .pragma_update(None, "locking_mode", "EXCLUSIVE")?;
+        self.connection.execute_batch("BEGIN EXCLUSIVE; COMMIT;")?;
+        Ok(())
+    }
+
+    /// Undoes [`Self::take_exclusively`].
+    pub(crate) fn share_again(&self) -> StorageResult<()> {
+        self.connection
+            .pragma_update(None, "locking_mode", "NORMAL")?;
+        // The lock is let go at the next read.
+        self.schema_version()?;
+        configure(&self.connection)
+    }
+
+    /// Closes the database without folding the write-ahead log into the main
+    /// file, so a damaged database is left as it is (M4-04).
+    pub(crate) fn close_untouched(self) -> StorageResult<()> {
+        self.connection
+            .set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)?;
+        self.close()
     }
 
     /// Closes the database, writing any pending changes from the write-ahead

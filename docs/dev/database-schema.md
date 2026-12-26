@@ -83,7 +83,7 @@ Rules and reasons: [decision 0017](decisions/0017-bank-accounts-opening-balances
 | `bank_credits` | Money the bank credited directly: date, period, bank account, bank reference, source, amount, status | A posted one can change once, to `cancelled`, with a reason, time and user. The same account, date and reference is posted at most once | M3-05 |
 | `bank_credit_lines` | Income account, fund and amount of each line | Never changed; never more than the credit's total | M3-05 |
 
-Backups (M4-03) have no table: the last-backup date is the newest `backup.create` entry in `audit_log`.
+Backups (M4-03) have no table: the last-backup date is the newest `backup.create` entry in `audit_log`. A restore adds a `backup.restore` entry to the restored database, with the backup file's name and the username that confirmed it (`null` without a login).
 
 The cashbooks (M3-06) have no table. They are computed from `rcds`, `deposits`, `bank_credits` and the opening balances, or from the newest closing before the month.
 
