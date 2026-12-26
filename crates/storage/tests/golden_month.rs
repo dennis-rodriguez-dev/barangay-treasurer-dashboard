@@ -19,6 +19,7 @@ use treasurer_core::rcd::{NumberRange, range_count};
 use treasurer_core::receipts::{BookletDetails, ReceiptDetails, ReceiptLineDetails};
 use treasurer_core::{BarangayDetails, Money, Role, Signatories};
 use treasurer_storage::accounts::load_account_seed;
+use treasurer_storage::backup::create_backup;
 use treasurer_storage::bank_accounts::create_bank_account;
 use treasurer_storage::bank_credits::post_bank_credit;
 use treasurer_storage::booklets::{create_booklet, list_booklets};
@@ -33,6 +34,7 @@ use treasurer_storage::rcds::{RcdBooklet, cancel_rcd, get_rcd, list_rcds, post_r
 use treasurer_storage::receipts::{
     UnusedReceipt, cancel_receipt, cancel_unused_receipt, correct_receipt, post_receipt,
 };
+use treasurer_storage::restore::{prepare, replace};
 use treasurer_storage::users::{create_first_administrator, create_user};
 use treasurer_storage::{
     Actor, DATABASE_FILE_NAME, Database, MemoryKeyProvider, Migrator, NewUser, SAFETY_COPY_FOLDER,
@@ -405,6 +407,29 @@ fn the_golden_month_matches_the_totals_worked_out_by_hand() {
     let mut results = month.results();
     results.extend(month.books());
     assert_eq!(results, expected);
+
+    // The same after a backup is restored on another computer (M4-07): only
+    // the file and its password go there, and it makes its own key.
+    let usb = TempDir::new().unwrap();
+    let password = "synthetic backup password";
+    let file = create_backup(
+        &mut month.db,
+        &month.treasurer,
+        usb.path(),
+        password,
+        HashCost::FAST_FOR_TESTS,
+        month.now,
+    )
+    .unwrap();
+    let pc = TempDir::new().unwrap();
+    let keys = MemoryKeyProvider::new();
+    let path = pc.path().join(DATABASE_FILE_NAME);
+    let prepared = prepare(&file, password, &path, None, &keys).unwrap();
+    replace(&mut None, prepared, &path, &keys, None).unwrap();
+    month.db = Database::open_or_create(&path, &keys).unwrap().database;
+    let mut restored = month.results();
+    restored.extend(month.books());
+    assert_eq!(restored, expected);
 
     // Every number is accounted for, and everything is reported once.
     let booklets = list_booklets(month.db.connection()).unwrap();

@@ -24,9 +24,15 @@ use std::sync::Arc;
 
 use keyring_core::{CredentialStore, Entry};
 use tempfile::TempDir;
+use treasurer_core::auth::{CredentialHasher, HashCost};
+use treasurer_core::{BarangayDetails, Role};
+use treasurer_storage::backup::create_backup;
 use treasurer_storage::key::{KEY_ACCOUNT, KEY_SERVICE, WINDOWS_CREDENTIAL_TARGET};
+use treasurer_storage::restore::{allowed_without_login, prepare, replace};
+use treasurer_storage::setup::{FirstRunSetup, complete_first_run_setup, setup_needed};
 use treasurer_storage::{
-    CredentialStoreKeyProvider, DATABASE_FILE_NAME, Database, KeyProvider, StorageError,
+    Actor, CredentialStoreKeyProvider, DATABASE_FILE_NAME, Database, KeyProvider, Migrator,
+    SAFETY_COPY_FOLDER, StorageError,
 };
 
 /// A disposable test credential. Deleted when dropped.
@@ -219,4 +225,80 @@ fn windows_saved_key_is_never_replaced() {
     let error = keys.save_new_key(&second).unwrap_err();
     assert!(matches!(error, StorageError::KeyAlreadyExists), "{error:?}");
     assert_eq!(keys.load_key().unwrap(), Some(first));
+}
+
+/// M4-07: from one computer's credential to another's, then again after that
+/// credential is lost.
+#[test]
+#[ignore = "writes disposable credentials to Windows Credential Manager"]
+fn windows_backup_restores_with_another_key_and_after_a_lost_key() {
+    let hasher = CredentialHasher::with_cost(HashCost::FAST_FOR_TESTS);
+    let password = "synthetic backup password";
+    let now = chrono::Utc::now();
+    let old = TestCredential::new();
+    let old_dir = TempDir::new().unwrap();
+    let mut db = Database::open_or_create(&db_path(&old_dir), &old.provider())
+        .unwrap()
+        .database;
+    Migrator::shipped()
+        .run(&mut db, &old_dir.path().join(SAFETY_COPY_FOLDER))
+        .unwrap();
+    db.verify_audit_chain().unwrap();
+    let barangay = BarangayDetails {
+        barangay_name: "Barangay Synthetic".into(),
+        municipality: "Synthetic Town".into(),
+        province: "Synthetic Province".into(),
+        region: "Synthetic Region".into(),
+        ..BarangayDetails::default()
+    };
+    let setup = FirstRunSetup {
+        barangay: &barangay,
+        username: "admin",
+        full_name: "Ana Admin",
+        password: "synthetic-password",
+    };
+    let admin = complete_first_run_setup(&mut db, &hasher, &setup, now).unwrap();
+    let admin = Actor {
+        user_id: admin.user.id,
+        role: Role::Administrator,
+    };
+    let usb = TempDir::new().unwrap();
+    let file = create_backup(
+        &mut db,
+        &admin,
+        usb.path(),
+        password,
+        HashCost::FAST_FOR_TESTS,
+        now,
+    )
+    .unwrap();
+
+    let new = TestCredential::new();
+    let new_dir = TempDir::new().unwrap();
+    let path = db_path(&new_dir);
+    let restore = || {
+        let keys = new.provider();
+        assert!(allowed_without_login(None, &path, &keys));
+        let prepared = prepare(&file, password, &path, None, &keys).unwrap();
+        let kept = replace(&mut None, prepared, &path, &keys, None).unwrap();
+        let opened = Database::open_or_create(&path, &keys).unwrap().database;
+        assert!(!setup_needed(opened.connection()).unwrap());
+        opened.close().unwrap();
+        assert!(!allowed_without_login(None, &path, &keys));
+        kept
+    };
+    assert_eq!(restore(), None);
+    let first_key = new.provider().load_key().unwrap();
+    assert_ne!(first_key, old.provider().load_key().unwrap());
+
+    let before = snapshot(&path);
+    new.delete();
+    let kept = restore().unwrap();
+    assert_eq!(
+        snapshot(&kept),
+        before,
+        "the locked database is kept as it was"
+    );
+    assert_ne!(new.provider().load_key().unwrap(), first_key);
+    println!("restore with another key and after a lost key: OK");
 }
