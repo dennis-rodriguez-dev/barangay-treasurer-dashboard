@@ -35,7 +35,10 @@
   const summary = $derived<SummaryLine[]>(
     preview
       ? [
-          { label: 'Barangay', value: `${preview.barangayName}, ${preview.place}` },
+          {
+            label: 'Barangay',
+            value: [preview.barangayName, preview.place].filter(Boolean).join(', '),
+          },
           { label: 'Newest record', value: preview.newestRecord },
           { label: 'Backup file', value: preview.fileName },
         ]

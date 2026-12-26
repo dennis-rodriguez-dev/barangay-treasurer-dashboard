@@ -42,7 +42,7 @@ The database opens only with a key kept by Windows on one computer (0002), so a 
 19. After a restore every session ends and everyone logs in again. The restored audit log gets a `backup.restore` entry.
 20. A broken audit chain ([0004](0004-audit-log-hash-chain.md), rule 13) is recovered by restoring an earlier, intact backup. The Administrator can do this from the read-only login. There is no "accept the broken chain" option.
 21. How the rules above are met:
-    - **Structure** means exactly the tables, indexes and triggers that this version's migrations make, so a backup with an added or missing trigger is refused. A backup without an Administrator, a barangay profile or an audit entry is refused too.
+    - **Structure** means exactly the tables, indexes and triggers that this version's migrations make, so a backup with an added or missing trigger is refused. A backup without an Administrator or an audit entry is refused too.
     - "How recent" is the time of the newest audit log entry, because every change makes one.
     - The prepared copy is checked again after the confirmation, and gets its `backup.restore` entry **before** it takes the database's place, so a restored database always has the entry.
     - A healthy database is locked for the app alone before it is copied. If a second window has it open, nothing is replaced.

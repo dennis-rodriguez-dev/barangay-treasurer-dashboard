@@ -62,8 +62,8 @@ pub struct PreparedRestore {
 /// What a checked backup holds, for the user to confirm.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RestoreSummary {
-    /// The barangay the records belong to.
-    pub barangay: BarangayDetails,
+    /// The barangay the records belong to, if its profile was saved.
+    pub barangay: Option<BarangayDetails>,
     /// When the newest entry in the audit log was made.
     pub newest_record: DateTime<Utc>,
     /// `true` if the backup came from an older version and was upgraded.
@@ -223,7 +223,8 @@ fn check(copy: &mut Database) -> StorageResult<()> {
 }
 
 /// Reads what the backup holds. Refuses one without records: no version,
-/// Administrator, barangay profile or audit entry.
+/// Administrator or audit entry. Every database that can be backed up has
+/// all three.
 fn summarize(copy: &Database, version: u32) -> StorageResult<RestoreSummary> {
     let c = copy.connection();
     let newest: Option<String> = c
@@ -234,9 +235,9 @@ fn summarize(copy: &Database, version: u32) -> StorageResult<RestoreSummary> {
         )
         .optional()?;
     let newest = newest.and_then(|at| DateTime::parse_from_rfc3339(&at).ok());
-    match (get_profile(c)?, newest) {
-        (Some(profile), Some(newest)) if version > 0 && !setup_needed(c)? => Ok(RestoreSummary {
-            barangay: profile.details,
+    match newest {
+        Some(newest) if version > 0 && !setup_needed(c)? => Ok(RestoreSummary {
+            barangay: get_profile(c)?.map(|profile| profile.details),
             newest_record: newest.with_timezone(&Utc),
             upgraded: version < Migrator::shipped().target_version(),
         }),

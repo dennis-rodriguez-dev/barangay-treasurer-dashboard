@@ -2331,13 +2331,13 @@ export type RestorePreview = {
  */
 fileName: string, 
 /**
- * The barangay the records belong to.
+ * The barangay the records belong to, or that its profile is not set up.
  */
 barangayName: string, 
 /**
- * Its city or municipality, and province.
+ * Its city or municipality, and province, if known.
  */
-place: string, 
+place: string | null, 
 /**
  * Date and time of the newest entry in its audit log, in words.
  */

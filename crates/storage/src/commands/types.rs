@@ -2057,10 +2057,10 @@ pub struct CheckRestoreRequest {
 pub struct RestorePreview {
     /// The backup file's name.
     pub file_name: String,
-    /// The barangay the records belong to.
+    /// The barangay the records belong to, or that its profile is not set up.
     pub barangay_name: String,
-    /// Its city or municipality, and province.
-    pub place: String,
+    /// Its city or municipality, and province, if known.
+    pub place: Option<String>,
     /// Date and time of the newest entry in its audit log, in words.
     pub newest_record: String,
     /// `true` if it came from an older version and was upgraded.

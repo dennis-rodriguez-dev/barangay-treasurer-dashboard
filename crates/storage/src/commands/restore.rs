@@ -150,11 +150,19 @@ fn check(
         keys.as_ref(),
     )?;
     let summary = prepared.summary();
-    let barangay = &summary.barangay;
+    let (barangay_name, place) = summary.barangay.as_ref().map_or_else(
+        || ("Barangay profile not set up".to_owned(), None),
+        |barangay| {
+            (
+                barangay.barangay_name.clone(),
+                Some(format!("{}, {}", barangay.municipality, barangay.province)),
+            )
+        },
+    );
     let preview = RestorePreview {
         file_name: prepared.backup_name().to_owned(),
-        barangay_name: barangay.barangay_name.clone(),
-        place: format!("{}, {}", barangay.municipality, barangay.province),
+        barangay_name,
+        place,
         newest_record: date_and_time(summary.newest_record),
         upgraded: summary.upgraded,
         kept_in: path.exists().then(|| {

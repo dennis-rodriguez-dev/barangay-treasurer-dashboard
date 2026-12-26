@@ -19,7 +19,7 @@ use treasurer_storage::commands::{
 };
 use treasurer_storage::restore::{PreparedRestore, prepare, replace};
 use treasurer_storage::setup::{FirstRunSetup, complete_first_run_setup};
-use treasurer_storage::users::create_user;
+use treasurer_storage::users::{create_first_administrator, create_user};
 use treasurer_storage::{
     Actor, Authenticator, DATABASE_FILE_NAME, Database, DatabaseKey, KeyProvider, MIGRATIONS,
     MemoryKeyProvider, Migration, Migrator, NewUser, SAFETY_COPY_FOLDER, StorageError,
@@ -180,7 +180,8 @@ fn a_new_computer_gets_every_record_from_the_file_and_its_password() {
 
     let new = Pc::new();
     let prepared = new.prepare(&file, None);
-    assert_eq!(prepared.summary().barangay.barangay_name, "Barangay Old");
+    let shown = prepared.summary().barangay.as_ref().unwrap();
+    assert_eq!(shown.barangay_name, "Barangay Old");
     assert!(!prepared.summary().upgraded);
     // Until it is confirmed, the computer has no database and no key.
     assert!(!new.path().exists());
@@ -490,6 +491,24 @@ fn a_backup_without_records_is_refused() {
     );
 }
 
+/// Every backup the app can make can be restored, also one made before the
+/// barangay profile was saved.
+#[test]
+fn a_backup_without_a_barangay_profile_is_restored() {
+    let old = Pc::new();
+    let mut db = old.open().unwrap();
+    create_first_administrator(&mut db, &HASHER, "admin", "Ana Admin", LOGIN_PASSWORD).unwrap();
+    let file = back_up(&mut db, old.dir.path());
+    let new = Pc::new();
+    let mut context = new.context(Some(new.open().unwrap()));
+    commands::choose_recovery_file(&mut context, Some(file)).unwrap();
+    let preview = check(&mut context, false, BACKUP_PASSWORD).unwrap();
+    assert_eq!(preview.barangay_name, "Barangay profile not set up");
+    assert_eq!(preview.place, None);
+    confirm(&mut context, false, true, &new).unwrap();
+    log_in(&mut context, "admin");
+}
+
 #[test]
 fn without_a_verified_copy_nothing_is_replaced() {
     let (pc, mut db) = Pc::set_up("Barangay Synthetic");
@@ -595,7 +614,10 @@ fn an_administrator_checks_confirms_and_everyone_logs_in_again() {
 
     let preview = check(&mut context, true, BACKUP_PASSWORD).unwrap();
     assert_eq!(preview.barangay_name, "Barangay Synthetic");
-    assert_eq!(preview.place, "Synthetic Town, Synthetic Province");
+    assert_eq!(
+        preview.place.as_deref(),
+        Some("Synthetic Town, Synthetic Province")
+    );
     assert!(preview.newest_record.ends_with('M'));
     assert_eq!(
         preview.kept_in,
