@@ -1,5 +1,6 @@
 mod commands;
 mod database;
+mod folder_window;
 
 use tauri::{Manager, RunEvent};
 
@@ -100,6 +101,9 @@ pub fn run() {
             commands::reset_user_password,
             commands::deactivate_user,
             commands::list_audit_log,
+            commands::get_backup_info,
+            commands::choose_backup_folder,
+            commands::create_backup,
             commands::get_about,
         ])
         .build(tauri::generate_context!())

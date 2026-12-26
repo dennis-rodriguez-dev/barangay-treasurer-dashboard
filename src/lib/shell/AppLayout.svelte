@@ -3,6 +3,7 @@
   import { ACCOUNT_PAGES, router } from '../router.svelte';
   import AboutPage from '../screens/AboutPage.svelte';
   import AuditLogPage from '../screens/AuditLogPage.svelte';
+  import BackupPage from '../screens/BackupPage.svelte';
   import CashbookPage from '../screens/CashbookPage.svelte';
   import ChartOfAccountsPage from '../screens/ChartOfAccountsPage.svelte';
   import ChangePasswordPage from '../screens/ChangePasswordPage.svelte';
@@ -75,6 +76,8 @@
         <UsersPage />
       {:else if page === 'audit-log'}
         <AuditLogPage />
+      {:else if page === 'backup'}
+        <BackupPage />
       {:else if page === 'about'}
         <AboutPage />
       {:else if page === 'change-password'}

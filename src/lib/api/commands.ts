@@ -4,6 +4,8 @@ import type {
   AccountSeedResult,
   AccountsInfo,
   AuditLogInfo,
+  BackupInfo,
+  BackupResult,
   BankAccountsInfo,
   BankCreditDetailInfo,
   BankCreditFormInfo,
@@ -30,6 +32,7 @@ import type {
   CompleteSetupRequest,
   CorrectReceiptRequest,
   CreateAccountRequest,
+  CreateBackupRequest,
   CreateBankAccountRequest,
   CreateBookletRequest,
   CreateFiscalYearRequest,
@@ -523,6 +526,27 @@ export function deactivateUser(request: UserIdRequest): Promise<UsersInfo> {
  */
 export function listAuditLog(request: ListAuditLogRequest): Promise<AuditLogInfo> {
   return invoke<AuditLogInfo>('list_audit_log', { request });
+}
+
+/**
+ * The last backup's date and the chosen folder (Administrator and Treasurer, `backup.create`).
+ * Reading them does not postpone the auto-lock.
+ */
+export function getBackupInfo(): Promise<BackupInfo> {
+  return invoke<BackupInfo>('get_backup_info');
+}
+
+/**
+ * Opens the Windows folder window. Rust keeps the folder picked; the UI only shows its name.
+ * Cancelling keeps the folder chosen before.
+ */
+export function chooseBackupFolder(): Promise<BackupInfo> {
+  return invoke<BackupInfo>('choose_backup_folder');
+}
+
+/** Saves an encrypted backup in the chosen folder. Never replaces an existing file. */
+export function createBackup(request: CreateBackupRequest): Promise<BackupResult> {
+  return invoke<BackupResult>('create_backup', { request });
 }
 
 /** The app version and license note, for every signed-in user. */

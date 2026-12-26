@@ -34,6 +34,8 @@ pub enum Page {
     Users,
     /// The read-only audit log viewer (M1-13, Administrator and Treasurer).
     AuditLog,
+    /// Encrypted backup files (M4, Administrator and Treasurer).
+    Backup,
     /// System settings: barangay profile, signatories, security, numbering
     /// and display (M1-10, Administrator).
     Settings,
@@ -58,6 +60,7 @@ impl Page {
         Page::ChartOfAccounts,
         Page::Users,
         Page::AuditLog,
+        Page::Backup,
         Page::Settings,
         Page::About,
         #[cfg(debug_assertions)]
@@ -76,6 +79,7 @@ impl Page {
             Page::ChartOfAccounts => "chart-of-accounts",
             Page::Users => "users",
             Page::AuditLog => "audit-log",
+            Page::Backup => "backup",
             Page::Settings => "settings",
             Page::About => "about",
             #[cfg(debug_assertions)]
@@ -95,6 +99,7 @@ impl Page {
             Page::ChartOfAccounts => "Chart of accounts",
             Page::Users => "Users",
             Page::AuditLog => "Audit log",
+            Page::Backup => "Backup",
             Page::Settings => "Settings",
             Page::About => "About",
             #[cfg(debug_assertions)]
@@ -119,6 +124,7 @@ impl Page {
             // feature, so accounts and the record of changes stay reachable
             // whatever the license state (decision 0010).
             Page::Settings | Page::Users | Page::AuditLog => Feature::LocalPasswordSecurity,
+            Page::Backup => Feature::BackupRestore,
             // About shows the license note, so it follows the license
             // platform feature, which is always on.
             Page::About => Feature::LicenseActivation,
@@ -139,6 +145,7 @@ impl Page {
             Page::ChartOfAccounts => Some(Permission::AccountsManage),
             Page::Users => Some(Permission::UsersManage),
             Page::AuditLog => Some(Permission::AuditView),
+            Page::Backup => Some(Permission::BackupCreate),
             Page::Settings => Some(Permission::SettingsManage),
             Page::About => None,
             #[cfg(debug_assertions)]
@@ -291,6 +298,12 @@ mod tests {
             assert_eq!(
                 menu.contains(&Page::AuditLog),
                 matches!(role, Role::Administrator | Role::Treasurer),
+                "{role:?}"
+            );
+            // The Encoder holds backup.create too (decision 0006).
+            assert_eq!(
+                menu.contains(&Page::Backup),
+                role != Role::Viewer,
                 "{role:?}"
             );
             assert!(menu.contains(&Page::About), "{role:?}");

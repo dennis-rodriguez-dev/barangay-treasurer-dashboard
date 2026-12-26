@@ -1,13 +1,15 @@
 <script lang="ts">
   import { session } from '../session.svelte';
 
-  /** The welcome card: who is signed in, for which barangay, and today's date. */
+  /** The welcome card: who is signed in, for which barangay, today's date and the last backup. */
   interface Props {
     /** Today's date in words, from Rust (Philippine time), or null while it loads. */
     todayLabel: string | null;
+    /** The last backup in words, from Rust, or null for a user who cannot make one. */
+    lastBackup: string | null;
   }
 
-  let { todayLabel }: Props = $props();
+  let { todayLabel, lastBackup }: Props = $props();
   const user = $derived(session.info?.user);
   const barangay = $derived(session.info?.barangayName ?? null);
 </script>
@@ -23,6 +25,10 @@
     </dd>
     <dt>Today</dt>
     <dd>{todayLabel ?? '…'}</dd>
+    {#if lastBackup}
+      <dt>Last backup</dt>
+      <dd>{lastBackup}</dd>
+    {/if}
   </dl>
 </section>
 

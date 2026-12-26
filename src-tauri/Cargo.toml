@@ -26,6 +26,11 @@ tauri-plugin-log = "2"
 treasurer-core = { path = "../crates/core" }
 treasurer-storage = { path = "../crates/storage" }
 
+[target.'cfg(windows)'.dependencies]
+# The normal Windows "choose a folder" window for backups (M4-02, decision
+# 0019). Called from Rust only: the web view gets no file access.
+rfd = { version = "0.18.0", default-features = false }
+
 # The Tauri shell deliberately does not inherit [workspace.lints]: those
 # strict lints are for the business crates (crates/*), and the shell's
 # generated startup code uses `expect`. This empty table states that choice

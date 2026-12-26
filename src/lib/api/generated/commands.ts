@@ -2273,10 +2273,45 @@ today: string,
  */
 todayLabel: string, 
 /**
+ * The last backup's date and time in words, or `Never` (M4-03). `null`
+ * for a user who cannot make backups.
+ */
+lastBackup: string | null, 
+/**
  * The widgets this user sees, in dashboard order. Empty until later
  * milestones add widgets.
  */
 widgets: Array<WidgetEntry>, };
+
+export type BackupInfo = { 
+/**
+ * The last backup's date and time in words, or `Never`.
+ */
+lastBackup: string, 
+/**
+ * The folder picked for backups since the app started, if any.
+ */
+folder: string | null, 
+/**
+ * Fewest characters in a backup password.
+ */
+minPasswordChars: number, };
+
+export type CreateBackupRequest = { 
+/**
+ * The backup password. It is not saved anywhere.
+ */
+password: string, };
+
+export type BackupResult = { 
+/**
+ * The new file's name.
+ */
+fileName: string, 
+/**
+ * The Backup page after it.
+ */
+info: BackupInfo, };
 
 export type CommandErrorKind = "databaseUnavailable" | "notSignedIn" | "sessionEnded" | "passwordChangeRequired" | "featureUnavailable" | "permissionDenied" | "readOnly" | "failed";
 

@@ -870,6 +870,39 @@ pub const REOPEN_MONTH: CommandSpec = CommandSpec {
     allowed_before_password_change: false,
 };
 
+/// The last backup's date and the chosen folder.
+pub const GET_BACKUP_INFO: CommandSpec = CommandSpec {
+    name: "get_backup_info",
+    access: Access::Permitted {
+        feature: Feature::BackupRestore,
+        permission: Permission::BackupCreate,
+    },
+    counts_as_activity: false,
+    allowed_before_password_change: false,
+};
+
+/// Opens the folder window and keeps the folder picked for backups.
+pub const CHOOSE_BACKUP_FOLDER: CommandSpec = CommandSpec {
+    name: "choose_backup_folder",
+    access: Access::Permitted {
+        feature: Feature::BackupRestore,
+        permission: Permission::BackupCreate,
+    },
+    counts_as_activity: true,
+    allowed_before_password_change: false,
+};
+
+/// Saves an encrypted backup in the chosen folder.
+pub const CREATE_BACKUP: CommandSpec = CommandSpec {
+    name: "create_backup",
+    access: Access::Permitted {
+        feature: Feature::BackupRestore,
+        permission: Permission::BackupCreate,
+    },
+    counts_as_activity: true,
+    allowed_before_password_change: false,
+};
+
 /// Every command, in the order the shell registers them.
 pub const COMMANDS: &[CommandSpec] = &[
     GET_DATABASE_STATUS,
@@ -949,5 +982,8 @@ pub const COMMANDS: &[CommandSpec] = &[
     RESET_USER_PASSWORD,
     DEACTIVATE_USER,
     LIST_AUDIT_LOG,
+    GET_BACKUP_INFO,
+    CHOOSE_BACKUP_FOLDER,
+    CREATE_BACKUP,
     GET_ABOUT,
 ];

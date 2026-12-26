@@ -4,38 +4,39 @@
 //! decided here. Every command registered in `lib.rs` must be in the
 //! command table (`treasurer_storage::commands::table`); a test checks it.
 //!
-//! Commands that hash a password run on a background thread (`async`), so
+//! Commands that hash a password or make a backup run on a background thread (`async`), so
 //! the window stays responsive during the deliberate Argon2id delay.
 
 use std::sync::MutexGuard;
 
-use tauri::State;
+use tauri::{State, WebviewWindow};
 use treasurer_core::auth::Moment;
 use treasurer_storage::CommandContext;
 use treasurer_storage::commands::{
-    self as guarded, AboutInfo, AccountSeedResult, AccountsInfo, AuditLogInfo, BankAccountsInfo,
-    BankCreditDetailInfo, BankCreditFormInfo, BankCreditIdRequest, BankCreditPreviewInfo,
-    BankCreditRequest, BankCreditsInfo, BookletsInfo, CancelBankCreditRequest,
-    CancelDepositRequest, CancelRcdRequest, CancelReceiptRequest, CancelUnusedReceiptRequest,
-    CashbookFormInfo, CashbookInfo, CashbookRequest, ChangePasswordRequest, ChangeUserRoleRequest,
-    ClosePreviewInfo, CommandError, CommandErrorKind, CompleteSetupRequest, CorrectReceiptRequest,
-    CreateAccountRequest, CreateBankAccountRequest, CreateBookletRequest, CreateFiscalYearRequest,
-    CreateFundRequest, CreateUserRequest, DashboardInfo, DepositDetailInfo, DepositFormInfo,
-    DepositIdRequest, DepositPreviewInfo, DepositRequest, DepositsInfo, FiscalYearsInfo,
-    FundTemplateResult, FundsInfo, ListAccountsRequest, ListAuditLogRequest,
-    ListBankCreditsRequest, ListDepositsRequest, ListRcdsRequest, ListReceiptsRequest,
-    LoginRequest, MonthIdRequest, MonthsInfo, OpeningBalancesInfo, OpeningBalancesRequest,
-    OpeningPreviewInfo, PostReceiptRequest, PreviewReceiptRequest, RcdDetailInfo, RcdFormInfo,
-    RcdIdRequest, RcdPreviewInfo, RcdRequest, RcdsInfo, ReceiptFormInfo, ReceiptPreviewInfo,
-    ReceiptsInfo, RecoveryResetRequest, RecoveryResetResponse, ReopenMonthRequest,
-    SaveBarangayProfileRequest, SaveDisplayRequest, SaveNumberingRequest,
-    SaveSecuritySettingsRequest, SaveSignatoriesRequest, SecuritySettingsInfo, SessionInfo,
-    SetActiveRequest, SetFeatureEnabledRequest, SettingsInfo, SetupResponse, UpdateAccountRequest,
-    UpdateBankAccountRequest, UpdateBookletRequest, UpdateFundRequest, UserChangeResult,
-    UserIdRequest, UsersInfo, table,
+    self as guarded, AboutInfo, AccountSeedResult, AccountsInfo, AuditLogInfo, BackupInfo,
+    BackupResult, BankAccountsInfo, BankCreditDetailInfo, BankCreditFormInfo, BankCreditIdRequest,
+    BankCreditPreviewInfo, BankCreditRequest, BankCreditsInfo, BookletsInfo,
+    CancelBankCreditRequest, CancelDepositRequest, CancelRcdRequest, CancelReceiptRequest,
+    CancelUnusedReceiptRequest, CashbookFormInfo, CashbookInfo, CashbookRequest,
+    ChangePasswordRequest, ChangeUserRoleRequest, ClosePreviewInfo, CommandError, CommandErrorKind,
+    CompleteSetupRequest, CorrectReceiptRequest, CreateAccountRequest, CreateBackupRequest,
+    CreateBankAccountRequest, CreateBookletRequest, CreateFiscalYearRequest, CreateFundRequest,
+    CreateUserRequest, DashboardInfo, DepositDetailInfo, DepositFormInfo, DepositIdRequest,
+    DepositPreviewInfo, DepositRequest, DepositsInfo, FiscalYearsInfo, FundTemplateResult,
+    FundsInfo, ListAccountsRequest, ListAuditLogRequest, ListBankCreditsRequest,
+    ListDepositsRequest, ListRcdsRequest, ListReceiptsRequest, LoginRequest, MonthIdRequest,
+    MonthsInfo, OpeningBalancesInfo, OpeningBalancesRequest, OpeningPreviewInfo,
+    PostReceiptRequest, PreviewReceiptRequest, RcdDetailInfo, RcdFormInfo, RcdIdRequest,
+    RcdPreviewInfo, RcdRequest, RcdsInfo, ReceiptFormInfo, ReceiptPreviewInfo, ReceiptsInfo,
+    RecoveryResetRequest, RecoveryResetResponse, ReopenMonthRequest, SaveBarangayProfileRequest,
+    SaveDisplayRequest, SaveNumberingRequest, SaveSecuritySettingsRequest, SaveSignatoriesRequest,
+    SecuritySettingsInfo, SessionInfo, SetActiveRequest, SetFeatureEnabledRequest, SettingsInfo,
+    SetupResponse, UpdateAccountRequest, UpdateBankAccountRequest, UpdateBookletRequest,
+    UpdateFundRequest, UserChangeResult, UserIdRequest, UsersInfo, table,
 };
 
 use crate::database::{DatabaseState, DatabaseStatus};
+use crate::folder_window;
 
 fn context<'a>(
     state: &'a State<'_, DatabaseState>,
@@ -620,6 +621,31 @@ pub fn list_audit_log(
     request: ListAuditLogRequest,
 ) -> Result<AuditLogInfo, CommandError> {
     guarded::list_audit_log(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn get_backup_info(state: State<'_, DatabaseState>) -> Result<BackupInfo, CommandError> {
+    guarded::get_backup_info(&mut *context(&state)?, Moment::now())
+}
+
+/// Checks that the user may back up, opens the folder window, and keeps the
+/// answer. The database is not held while the window is open.
+#[tauri::command(async)]
+pub fn choose_backup_folder(
+    window: WebviewWindow,
+    state: State<'_, DatabaseState>,
+) -> Result<BackupInfo, CommandError> {
+    guarded::choose_backup_folder(&mut *context(&state)?, None, Moment::now())?;
+    let picked = folder_window::pick_backup_folder(&window);
+    guarded::choose_backup_folder(&mut *context(&state)?, picked, Moment::now())
+}
+
+#[tauri::command(async)]
+pub fn create_backup(
+    state: State<'_, DatabaseState>,
+    request: CreateBackupRequest,
+) -> Result<BackupResult, CommandError> {
+    guarded::create_backup(&mut *context(&state)?, request, Moment::now())
 }
 
 #[tauri::command]

@@ -1,4 +1,5 @@
-//! Encrypted backup files (M4-01, decision 0019). Synthetic data, temporary folders and in-memory keys.
+//! Encrypted backup files and their commands (M4-01 to M4-03, decision
+//! 0019). Synthetic data, temporary folders and in-memory keys.
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
@@ -8,14 +9,17 @@ use std::path::{Path, PathBuf};
 use chrono::Utc;
 use rusqlite::types::ValueRef;
 use tempfile::TempDir;
-use treasurer_core::auth::{CredentialHasher, HashCost};
-use treasurer_core::{BarangayDetails, CoreError, Role};
+use treasurer_core::auth::{CredentialHasher, HashCost, Moment};
+use treasurer_core::{BarangayDetails, CoreError, Edition, Entitlements, Role};
 use treasurer_storage::backup::{BACKUP_HEADER_BYTES, BackupHeader, create_backup, last_backup};
+use treasurer_storage::commands::{
+    self, CommandContext, CommandError, CommandErrorKind, CreateBackupRequest, LoginRequest, Secret,
+};
 use treasurer_storage::profile::save_barangay_details;
 use treasurer_storage::users::{create_first_administrator, create_user};
 use treasurer_storage::{
-    Actor, DATABASE_FILE_NAME, Database, MemoryKeyProvider, Migrator, NewUser, SAFETY_COPY_FOLDER,
-    StorageError,
+    Actor, Authenticator, DATABASE_FILE_NAME, Database, MemoryKeyProvider, Migrator, NewUser,
+    SAFETY_COPY_FOLDER, StorageError,
 };
 
 const FAST: HashCost = HashCost::FAST_FOR_TESTS;
@@ -437,4 +441,133 @@ fn a_short_password_and_a_role_without_the_permission_are_refused() {
     );
     assert!(matches!(result, Err(StorageError::PermissionDenied)));
     assert_eq!(names(&folder), Vec::<String>::new());
+}
+
+// ----- Through the command guard -------------------------------------------
+
+fn context(s: Setup, licensed: Entitlements) -> (TempDir, CommandContext) {
+    let context = CommandContext::new(Some(s.db), Authenticator::new(HASHER), licensed)
+        .with_backup_cost(FAST);
+    (s.dir, context)
+}
+
+fn standard() -> Entitlements {
+    Entitlements::for_edition(Edition::Standard)
+}
+
+fn login(context: &mut CommandContext, username: &str, now: Moment) {
+    commands::login(
+        context,
+        LoginRequest {
+            username: username.to_owned(),
+            password: Secret::new(LOGIN_PASSWORD),
+        },
+        now,
+    )
+    .unwrap();
+}
+
+fn request() -> CreateBackupRequest {
+    CreateBackupRequest {
+        password: Secret::new(BACKUP_PASSWORD),
+    }
+}
+
+/// All three commands are refused with `kind`.
+fn all_refused(context: &mut CommandContext, folder: &Path, kind: CommandErrorKind, now: Moment) {
+    let errors: [CommandError; 3] = [
+        commands::get_backup_info(context, now).unwrap_err(),
+        commands::choose_backup_folder(context, Some(folder.to_path_buf()), now).unwrap_err(),
+        commands::create_backup(context, request(), now).unwrap_err(),
+    ];
+    for error in errors {
+        assert_eq!(error.kind, kind);
+    }
+    assert_eq!(names(folder), Vec::<String>::new());
+}
+
+#[test]
+fn the_guard_checks_session_then_feature_then_permission() {
+    let now = Moment::now();
+    let (dir, mut c) = context(setup(), standard());
+    let usb = dir.path().join("usb");
+    all_refused(&mut c, &usb, CommandErrorKind::NotSignedIn, now);
+
+    let (dir, mut c) = context(setup(), Entitlements::platform_only());
+    let usb = dir.path().join("usb");
+    login(&mut c, "admin", now);
+    all_refused(&mut c, &usb, CommandErrorKind::FeatureUnavailable, now);
+    let dashboard = commands::get_dashboard(&mut c, now);
+    assert!(dashboard.is_err() || dashboard.unwrap().last_backup.is_none());
+
+    // A Viewer (no account can be given that role any more).
+    let s = setup();
+    s.db.connection()
+        .execute(
+            "UPDATE users SET role_id = (SELECT id FROM roles WHERE key = 'viewer') \
+             WHERE username = 'treasurer'",
+            [],
+        )
+        .unwrap();
+    let (dir, mut c) = context(s, standard());
+    let usb = dir.path().join("usb");
+    login(&mut c, "treasurer", now);
+    all_refused(&mut c, &usb, CommandErrorKind::PermissionDenied, now);
+    let dashboard = commands::get_dashboard(&mut c, now).unwrap();
+    assert_eq!(dashboard.last_backup, None);
+}
+
+#[test]
+fn both_roles_can_back_up_and_see_when() {
+    for username in ["admin", "treasurer"] {
+        let now = Moment::now();
+        let (dir, mut c) = context(setup(), standard());
+        let usb = dir.path().join("usb");
+        login(&mut c, username, now);
+
+        let info = commands::get_backup_info(&mut c, now).unwrap();
+        assert_eq!(info.last_backup, "Never");
+        assert_eq!((info.folder, info.min_password_chars), (None, 12));
+        let dashboard = commands::get_dashboard(&mut c, now).unwrap();
+        assert_eq!(dashboard.last_backup.as_deref(), Some("Never"));
+
+        // No folder yet, then a cancelled window: nothing is chosen.
+        let error = commands::create_backup(&mut c, request(), now).unwrap_err();
+        assert_eq!(error.message, "Choose a folder for the backup first.");
+        let info = commands::choose_backup_folder(&mut c, None, now).unwrap();
+        assert_eq!(info.folder, None);
+
+        commands::choose_backup_folder(&mut c, Some(usb.clone()), now).unwrap();
+        // Cancelling later keeps the folder.
+        let info = commands::choose_backup_folder(&mut c, None, now).unwrap();
+        assert_eq!(info.folder, Some(usb.display().to_string()));
+
+        let result = commands::create_backup(&mut c, request(), now).unwrap();
+        assert_eq!(names(&usb), [result.file_name.as_str()]);
+        assert_ne!(result.info.last_backup, "Never");
+        let dashboard = commands::get_dashboard(&mut c, now).unwrap();
+        assert_eq!(dashboard.last_backup, Some(result.info.last_backup));
+        assert!(open_elsewhere(&usb.join(result.file_name), BACKUP_PASSWORD).is_ok());
+    }
+}
+
+#[test]
+fn a_failed_backup_does_not_move_the_last_backup_date() {
+    let now = Moment::now();
+    let (dir, mut c) = context(setup(), standard());
+    login(&mut c, "treasurer", now);
+    let gone = dir.path().join("unplugged");
+    commands::choose_backup_folder(&mut c, Some(gone), now).unwrap();
+    let error = commands::create_backup(&mut c, request(), now).unwrap_err();
+    assert_eq!(error.kind, CommandErrorKind::Failed);
+    assert!(!format!("{error:?}").contains(BACKUP_PASSWORD));
+    let info = commands::get_backup_info(&mut c, now).unwrap();
+    assert_eq!(info.last_backup, "Never");
+}
+
+#[test]
+fn the_backup_password_is_redacted_and_the_ui_cannot_send_a_folder() {
+    assert!(!format!("{:?}", request()).contains(BACKUP_PASSWORD));
+    let extra = r#"{"password":"synthetic backup password","folder":"C:\\Windows"}"#;
+    assert!(serde_json::from_str::<CreateBackupRequest>(extra).is_err());
 }

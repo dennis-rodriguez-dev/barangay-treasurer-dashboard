@@ -8,6 +8,9 @@ export const RECOVERY_CODE = 'abcde fghjk-mnpqr stvwx';
 /** The temporary password the stand-in hands out after creating an account or a reset. */
 export const TEMPORARY_PASSWORD = 'TEMP7K2M9QX4';
 
+/** The password typed for a backup file. */
+export const BACKUP_PASSWORD = 'synthetic-backup-phrase';
+
 /** Every password the tests type, which must never reach the console or the address. */
 const SECRETS = [
   ADMIN.password,
@@ -16,6 +19,7 @@ const SECRETS = [
   'new-synthetic-phrase-42',
   'something-else-42',
   TEMPORARY_PASSWORD,
+  BACKUP_PASSWORD,
 ];
 
 export interface MockConfig {
@@ -42,6 +46,7 @@ export interface MockConfig {
   monthsClosed?: number;
   treasurerName?: string;
   setupNeeded?: boolean;
+  backupPickCancelled?: boolean;
 }
 
 interface Fixtures {

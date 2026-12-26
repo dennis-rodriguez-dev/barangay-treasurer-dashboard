@@ -64,7 +64,7 @@
   });
 </script>
 
-<WelcomeCard todayLabel={info?.todayLabel ?? null} />
+<WelcomeCard todayLabel={info?.todayLabel ?? null} lastBackup={info?.lastBackup ?? null} />
 
 {#if error}
   <div class="error" role="alert">
