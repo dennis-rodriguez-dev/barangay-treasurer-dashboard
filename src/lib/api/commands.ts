@@ -6,6 +6,11 @@ import type {
   AuditLogInfo,
   BackupInfo,
   BackupResult,
+  CheckRestoreRequest,
+  RestoreFileInfo,
+  RestorePreview,
+  RestoreRequest,
+  RestoreResult,
   BankAccountsInfo,
   BankCreditDetailInfo,
   BankCreditFormInfo,
@@ -547,6 +552,37 @@ export function chooseBackupFolder(): Promise<BackupInfo> {
 /** Saves an encrypted backup in the chosen folder. Never replaces an existing file. */
 export function createBackup(request: CreateBackupRequest): Promise<BackupResult> {
   return invoke<BackupResult>('create_backup', { request });
+}
+
+/**
+ * The three steps of a restore (decision 0019). `signedIn` is for an Administrator
+ * (`backup.restore`). `recovery` needs no login, and Rust refuses it unless no Administrator
+ * exists yet, or the database is missing or cannot be unlocked.
+ */
+export type RestoreWay = 'signedIn' | 'recovery';
+
+/** Opens the Windows file window. Rust keeps the file picked; the UI only shows its name. */
+export function chooseRestoreFile(way: RestoreWay): Promise<RestoreFileInfo> {
+  return invoke<RestoreFileInfo>(
+    way === 'signedIn' ? 'choose_restore_file' : 'choose_recovery_file',
+  );
+}
+
+/** Checks the picked backup and its password, and says what it holds. Replaces nothing. */
+export function checkRestoreFile(
+  way: RestoreWay,
+  request: CheckRestoreRequest,
+): Promise<RestorePreview> {
+  return invoke<RestorePreview>(way === 'signedIn' ? 'check_restore_file' : 'check_recovery_file', {
+    request,
+  });
+}
+
+/** Keeps the current records, then puts the checked backup in their place. Ends the session. */
+export function restoreBackup(way: RestoreWay, request: RestoreRequest): Promise<RestoreResult> {
+  return invoke<RestoreResult>(way === 'signedIn' ? 'restore_backup' : 'restore_recovery_file', {
+    request,
+  });
 }
 
 /** The app version and license note, for every signed-in user. */

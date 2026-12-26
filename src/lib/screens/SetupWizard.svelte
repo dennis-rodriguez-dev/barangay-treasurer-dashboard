@@ -14,6 +14,7 @@
   import StrengthMeter from '../components/StrengthMeter.svelte';
   import TextField from '../components/TextField.svelte';
   import { messageOf, session } from '../session.svelte';
+  import RestoreForm from './RestoreForm.svelte';
 
   type Step = 'welcome' | 'profile' | 'administrator' | 'code' | 'treasurer' | 'finish';
   const STEPS: { key: Step; label: string }[] = [
@@ -26,6 +27,8 @@
   ];
 
   let step = $state<Step>('welcome');
+  /** Restoring a backup instead of setting up (M4-06), from the first step only. */
+  let restoring = $state(false);
   const stepNumber = $derived(STEPS.findIndex((item) => item.key === step) + 1);
   let error = $state('');
   let busy = $state(false);
@@ -64,12 +67,19 @@
 
   async function go(next: Step) {
     error = '';
+    restoring = false;
     step = next;
     await tick();
     // A step with a form starts in its first field; the others start at their title.
     if (!document.activeElement?.closest('form')) {
       document.getElementById('setup-title')?.focus();
     }
+  }
+
+  async function restoreInstead() {
+    restoring = true;
+    await tick();
+    document.getElementById('setup-title')?.focus();
   }
 
   function profileNext(event: SubmitEvent) {
@@ -161,7 +171,17 @@
 
     {#if error}<p class="message error no-print" role="alert">{error}</p>{/if}
 
-    {#if step === 'welcome'}
+    {#if restoring}
+      <h1 id="setup-title" tabindex="-1">Restore a backup</h1>
+      <p>
+        Bring the barangay's records to this computer from a backup file. You need the file and its
+        backup password. You do not need to do the setup.
+      </p>
+      <RestoreForm way="recovery" />
+      <div class="form-actions">
+        <Button variant="link" onclick={() => go('welcome')}>Back to setup</Button>
+      </div>
+    {:else if step === 'welcome'}
       <h1 id="setup-title" tabindex="-1">Welcome</h1>
       <p>
         This sets up the app on this computer. It takes about five minutes. You will need the
@@ -174,6 +194,9 @@
       </p>
       <div class="form-actions">
         <Button onclick={() => go('profile')}>Start setup</Button>
+        {#if session.database?.restoreOffered}
+          <Button variant="secondary" onclick={restoreInstead}>Restore a backup instead</Button>
+        {/if}
       </div>
     {:else if step === 'profile'}
       <h1 id="setup-title" tabindex="-1">Barangay profile</h1>

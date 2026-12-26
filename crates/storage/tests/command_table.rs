@@ -53,8 +53,9 @@ fn the_shell_registers_exactly_the_commands_in_the_table() {
 }
 
 #[test]
-/// Decision 0007 listed three; decision 0014 adds first-run setup.
-fn only_these_four_commands_are_public() {
+/// Decision 0007 listed three; decision 0014 adds first-run setup, and
+/// decision 0019 (rule 18) the three that restore when nobody can log in.
+fn only_these_seven_commands_are_public() {
     let public: Vec<&str> = table::COMMANDS
         .iter()
         .filter(|spec| spec.access == Access::Public)
@@ -66,7 +67,10 @@ fn only_these_four_commands_are_public() {
             "get_database_status",
             "login",
             "reset_password_with_recovery_code",
-            "complete_first_run_setup"
+            "complete_first_run_setup",
+            "choose_recovery_file",
+            "check_recovery_file",
+            "restore_recovery_file"
         ]
     );
 }
@@ -243,6 +247,27 @@ fn the_settings_and_fiscal_year_commands_have_the_approved_guards() {
             spec.name
         );
         assert_eq!(spec.counts_as_activity, activity, "{}", spec.name);
+        assert!(!spec.allowed_before_password_change, "{}", spec.name);
+    }
+}
+
+#[test]
+fn restoring_over_records_needs_the_administrator_permission() {
+    use treasurer_core::{Feature, Permission};
+    for spec in [
+        table::CHOOSE_RESTORE_FILE,
+        table::CHECK_RESTORE_FILE,
+        table::RESTORE_BACKUP,
+    ] {
+        assert_eq!(
+            spec.access,
+            Access::Permitted {
+                feature: Feature::BackupRestore,
+                permission: Permission::BackupRestore,
+            },
+            "{}",
+            spec.name
+        );
         assert!(!spec.allowed_before_password_change, "{}", spec.name);
     }
 }

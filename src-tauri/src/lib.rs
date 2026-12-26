@@ -104,6 +104,12 @@ pub fn run() {
             commands::get_backup_info,
             commands::choose_backup_folder,
             commands::create_backup,
+            commands::choose_restore_file,
+            commands::check_restore_file,
+            commands::restore_backup,
+            commands::choose_recovery_file,
+            commands::check_recovery_file,
+            commands::restore_recovery_file,
             commands::get_about,
         ])
         .build(tauri::generate_context!())

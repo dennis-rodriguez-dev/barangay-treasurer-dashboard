@@ -2,7 +2,8 @@
   /**
    * Backup (Administrator and Treasurer, decision 0019). Rust opens the folder window, keeps the
    * folder, checks the password and writes the file; this page only shows what it returns. The
-   * password is asked for twice because nobody can recover it.
+   * password is asked for twice because nobody can recover it. Restoring is shown to the
+   * Administrator only; Rust refuses it for anyone else.
    */
   import {
     chooseBackupFolder,
@@ -14,6 +15,7 @@
   import PasswordField from '../components/PasswordField.svelte';
   import { notifyDataChanged } from '../dashboard/refresh.svelte';
   import { messageOf, session } from '../session.svelte';
+  import RestoreForm from './RestoreForm.svelte';
 
   let info = $state<BackupInfo | null>(null);
   let loadError = $state('');
@@ -134,12 +136,23 @@
         </Button>
       </div>
     </form>
+    {#if session.info?.permissions.includes('backup.restore')}
+      <h2 class="restore">Restore a backup</h2>
+      <p>
+        Replaces every record on this computer with the records in a backup file. The records here
+        now are kept, not deleted.
+      </p>
+      <RestoreForm way="signedIn" />
+    {/if}
   </div>
 {/if}
 
 <style>
   .narrow {
     max-width: 36rem;
+  }
+  .restore {
+    margin-top: 2.5rem;
   }
   .folder {
     display: flex;

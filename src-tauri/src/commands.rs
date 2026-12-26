@@ -9,7 +9,7 @@
 
 use std::sync::MutexGuard;
 
-use tauri::{State, WebviewWindow};
+use tauri::{AppHandle, State, WebviewWindow};
 use treasurer_core::auth::Moment;
 use treasurer_storage::CommandContext;
 use treasurer_storage::commands::{
@@ -18,24 +18,26 @@ use treasurer_storage::commands::{
     BankCreditPreviewInfo, BankCreditRequest, BankCreditsInfo, BookletsInfo,
     CancelBankCreditRequest, CancelDepositRequest, CancelRcdRequest, CancelReceiptRequest,
     CancelUnusedReceiptRequest, CashbookFormInfo, CashbookInfo, CashbookRequest,
-    ChangePasswordRequest, ChangeUserRoleRequest, ClosePreviewInfo, CommandError, CommandErrorKind,
-    CompleteSetupRequest, CorrectReceiptRequest, CreateAccountRequest, CreateBackupRequest,
-    CreateBankAccountRequest, CreateBookletRequest, CreateFiscalYearRequest, CreateFundRequest,
-    CreateUserRequest, DashboardInfo, DepositDetailInfo, DepositFormInfo, DepositIdRequest,
-    DepositPreviewInfo, DepositRequest, DepositsInfo, FiscalYearsInfo, FundTemplateResult,
-    FundsInfo, ListAccountsRequest, ListAuditLogRequest, ListBankCreditsRequest,
-    ListDepositsRequest, ListRcdsRequest, ListReceiptsRequest, LoginRequest, MonthIdRequest,
-    MonthsInfo, OpeningBalancesInfo, OpeningBalancesRequest, OpeningPreviewInfo,
-    PostReceiptRequest, PreviewReceiptRequest, RcdDetailInfo, RcdFormInfo, RcdIdRequest,
-    RcdPreviewInfo, RcdRequest, RcdsInfo, ReceiptFormInfo, ReceiptPreviewInfo, ReceiptsInfo,
-    RecoveryResetRequest, RecoveryResetResponse, ReopenMonthRequest, SaveBarangayProfileRequest,
-    SaveDisplayRequest, SaveNumberingRequest, SaveSecuritySettingsRequest, SaveSignatoriesRequest,
-    SecuritySettingsInfo, SessionInfo, SetActiveRequest, SetFeatureEnabledRequest, SettingsInfo,
-    SetupResponse, UpdateAccountRequest, UpdateBankAccountRequest, UpdateBookletRequest,
-    UpdateFundRequest, UserChangeResult, UserIdRequest, UsersInfo, table,
+    ChangePasswordRequest, ChangeUserRoleRequest, CheckRestoreRequest, ClosePreviewInfo,
+    CommandError, CommandErrorKind, CompleteSetupRequest, CorrectReceiptRequest,
+    CreateAccountRequest, CreateBackupRequest, CreateBankAccountRequest, CreateBookletRequest,
+    CreateFiscalYearRequest, CreateFundRequest, CreateUserRequest, DashboardInfo,
+    DepositDetailInfo, DepositFormInfo, DepositIdRequest, DepositPreviewInfo, DepositRequest,
+    DepositsInfo, FiscalYearsInfo, FundTemplateResult, FundsInfo, ListAccountsRequest,
+    ListAuditLogRequest, ListBankCreditsRequest, ListDepositsRequest, ListRcdsRequest,
+    ListReceiptsRequest, LoginRequest, MonthIdRequest, MonthsInfo, OpeningBalancesInfo,
+    OpeningBalancesRequest, OpeningPreviewInfo, PostReceiptRequest, PreviewReceiptRequest,
+    RcdDetailInfo, RcdFormInfo, RcdIdRequest, RcdPreviewInfo, RcdRequest, RcdsInfo,
+    ReceiptFormInfo, ReceiptPreviewInfo, ReceiptsInfo, RecoveryResetRequest, RecoveryResetResponse,
+    ReopenMonthRequest, RestoreFileInfo, RestorePreview, RestoreRequest, RestoreResult,
+    SaveBarangayProfileRequest, SaveDisplayRequest, SaveNumberingRequest,
+    SaveSecuritySettingsRequest, SaveSignatoriesRequest, SecuritySettingsInfo, SessionInfo,
+    SetActiveRequest, SetFeatureEnabledRequest, SettingsInfo, SetupResponse, UpdateAccountRequest,
+    UpdateBankAccountRequest, UpdateBookletRequest, UpdateFundRequest, UserChangeResult,
+    UserIdRequest, UsersInfo, table,
 };
 
-use crate::database::{DatabaseState, DatabaseStatus};
+use crate::database::{self, DatabaseState, DatabaseStatus};
 use crate::folder_window;
 
 fn context<'a>(
@@ -47,14 +49,17 @@ fn context<'a>(
         .map_err(|_| CommandError::new(CommandErrorKind::Failed))
 }
 
-/// Returns the startup database status. Public: it runs before anyone logs
+/// Returns the status of opening the database, at startup or after a restore. Public: it runs before anyone logs
 /// in and returns only the status, never any records.
 #[tauri::command]
 pub fn get_database_status(
     state: State<'_, DatabaseState>,
 ) -> Result<DatabaseStatus, CommandError> {
-    context(&state)?.run_public(&table::GET_DATABASE_STATUS, |access| {
-        let mut status = state.status.clone();
+    let mut context = context(&state)?;
+    let restore_offered = context.restore_allowed_without_login();
+    context.run_public(&table::GET_DATABASE_STATUS, |access| {
+        let mut status = state.status()?.clone();
+        status.restore_offered = restore_offered;
         // If the check cannot run (for example a damaged database), setup
         // is not offered.
         status.setup_needed = access.database.is_some_and(|database| {
@@ -646,6 +651,65 @@ pub fn create_backup(
     request: CreateBackupRequest,
 ) -> Result<BackupResult, CommandError> {
     guarded::create_backup(&mut *context(&state)?, request, Moment::now())
+}
+
+/// Checks that the user may restore, opens the file window, and keeps the
+/// answer. The database is not held while the window is open.
+#[tauri::command(async)]
+pub fn choose_restore_file(
+    window: WebviewWindow,
+    state: State<'_, DatabaseState>,
+) -> Result<RestoreFileInfo, CommandError> {
+    guarded::choose_restore_file(&mut *context(&state)?, None, Moment::now())?;
+    let picked = folder_window::pick_backup_file(&window);
+    guarded::choose_restore_file(&mut *context(&state)?, picked, Moment::now())
+}
+
+#[tauri::command(async)]
+pub fn check_restore_file(
+    state: State<'_, DatabaseState>,
+    request: CheckRestoreRequest,
+) -> Result<RestorePreview, CommandError> {
+    guarded::check_restore_file(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command(async)]
+pub fn restore_backup(
+    app: AppHandle,
+    state: State<'_, DatabaseState>,
+    request: RestoreRequest,
+) -> Result<RestoreResult, CommandError> {
+    let reopen = || database::reopen(&app, &state);
+    guarded::restore_backup(&mut *context(&state)?, request, reopen, Moment::now())
+}
+
+/// As `choose_restore_file`, before anyone can log in.
+#[tauri::command(async)]
+pub fn choose_recovery_file(
+    window: WebviewWindow,
+    state: State<'_, DatabaseState>,
+) -> Result<RestoreFileInfo, CommandError> {
+    guarded::choose_recovery_file(&mut *context(&state)?, None)?;
+    let picked = folder_window::pick_backup_file(&window);
+    guarded::choose_recovery_file(&mut *context(&state)?, picked)
+}
+
+#[tauri::command(async)]
+pub fn check_recovery_file(
+    state: State<'_, DatabaseState>,
+    request: CheckRestoreRequest,
+) -> Result<RestorePreview, CommandError> {
+    guarded::check_recovery_file(&mut *context(&state)?, request)
+}
+
+#[tauri::command(async)]
+pub fn restore_recovery_file(
+    app: AppHandle,
+    state: State<'_, DatabaseState>,
+    request: RestoreRequest,
+) -> Result<RestoreResult, CommandError> {
+    let reopen = || database::reopen(&app, &state);
+    guarded::restore_recovery_file(&mut *context(&state)?, request, reopen)
 }
 
 #[tauri::command]

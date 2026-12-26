@@ -11,7 +11,7 @@
 //! database and key. Release builds do not contain that code.
 
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use serde::Serialize;
@@ -19,9 +19,9 @@ use tauri::{AppHandle, Manager};
 use treasurer_core::Entitlements;
 use treasurer_core::auth::CredentialHasher;
 use treasurer_storage::{
-    AuditChainStatus, Authenticator, CommandContext, CredentialStoreKeyProvider,
-    DATABASE_FILE_NAME, Database, Migrator, SAFETY_COPY_FOLDER, close_stale_sessions,
-    role_matrix_differences,
+    AuditChainStatus, Authenticator, CommandContext, CommandError, CommandErrorKind,
+    CredentialStoreKeyProvider, DATABASE_FILE_NAME, Database, Migrator, SAFETY_COPY_FOLDER,
+    close_stale_sessions, role_matrix_differences,
 };
 
 /// What the app holds for its whole run.
@@ -29,8 +29,18 @@ pub struct DatabaseState {
     /// The database, the authenticator, the session and the entitlements,
     /// behind one lock. Every command goes through it (M1-08).
     pub context: Mutex<CommandContext>,
-    /// What happened at startup, shown in the UI.
-    pub status: DatabaseStatus,
+    /// What happened when the database was last opened, shown in the UI.
+    /// Never locked before `context`, only while holding it.
+    status: Mutex<DatabaseStatus>,
+}
+
+impl DatabaseState {
+    /// What happened when the database was last opened.
+    pub fn status(&self) -> Result<MutexGuard<'_, DatabaseStatus>, CommandError> {
+        self.status
+            .lock()
+            .map_err(|_| CommandError::new(CommandErrorKind::Failed))
+    }
 }
 
 /// Overall result of opening the database at startup.
@@ -78,6 +88,9 @@ pub struct DatabaseStatus {
     /// `true` while no Administrator exists, so the first-run setup wizard
     /// must run (M1-14). Read again at every `get_database_status` call.
     pub setup_needed: bool,
+    /// `true` if a backup can be restored without a login (M4-06, decision
+    /// 0019, rule 18). Read again at every `get_database_status` call.
+    pub restore_offered: bool,
 }
 
 /// State of the audit log's hash chain at startup.
@@ -168,6 +181,7 @@ impl DatabaseStatus {
             dev_profile: None,
             role_matrix_problem: None,
             setup_needed: false,
+            restore_offered: false,
         }
     }
 }
@@ -180,6 +194,36 @@ fn micros(duration: Duration) -> u64 {
 /// local app data folder and runs the integrity check. Never panics: any
 /// failure becomes an error status so the app can still start and explain it.
 pub fn open_at_startup(app: &AppHandle) -> DatabaseState {
+    let (database, status) = open_and_log(app);
+    let mut context = CommandContext::new(
+        database,
+        Authenticator::new(CredentialHasher::standard()),
+        licensed_entitlements(),
+    );
+    // Without a place there is no key store, so nothing can be restored.
+    if let Ok(location) = locate(app) {
+        context = context.with_database_place(
+            location.folder.join(DATABASE_FILE_NAME),
+            Arc::new(location.keys),
+        );
+    }
+    DatabaseState {
+        context: Mutex::new(context),
+        status: Mutex::new(status),
+    }
+}
+
+/// Opens the database again after a restore closed it, with the same checks
+/// as at startup, and updates the status.
+pub fn reopen(app: &AppHandle, state: &DatabaseState) -> Option<Database> {
+    let (database, status) = open_and_log(app);
+    if let Ok(mut current) = state.status.lock() {
+        *current = status;
+    }
+    database
+}
+
+fn open_and_log(app: &AppHandle) -> (Option<Database>, DatabaseStatus) {
     let (database, status) = open(app);
     match status.health {
         DatabaseHealth::Ready => log::info!(
@@ -217,15 +261,7 @@ pub fn open_at_startup(app: &AppHandle) -> DatabaseState {
                 .unwrap_or("database not ready")
         ),
     }
-    let context = CommandContext::new(
-        database,
-        Authenticator::new(CredentialHasher::standard()),
-        licensed_entitlements(),
-    );
-    DatabaseState {
-        context: Mutex::new(context),
-        status,
-    }
+    (database, status)
 }
 
 /// What the built-in development license grants (M1-07, decision 0007).
@@ -344,6 +380,7 @@ fn open_at(location: Location) -> (Option<Database>, DatabaseStatus) {
         dev_profile: None,
         role_matrix_problem: None,
         setup_needed: false,
+        restore_offered: false,
     };
     let report = match report {
         Ok(report) => report,

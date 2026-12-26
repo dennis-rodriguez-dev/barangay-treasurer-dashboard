@@ -2029,6 +2029,65 @@ pub struct BackupResult {
     pub info: BackupInfo,
 }
 
+/// The backup file picked for a restore (M4-05, M4-06).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct RestoreFileInfo {
+    /// The file picked, if any.
+    pub file: Option<String>,
+}
+
+/// `check_restore_file` and `check_recovery_file`: the password of the
+/// backup file. The file is the one picked before; it is never sent by the
+/// UI.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct CheckRestoreRequest {
+    /// The backup password. It is not saved anywhere.
+    #[cfg_attr(test, ts(type = "string"))]
+    pub password: Secret,
+}
+
+/// What a checked backup holds, for the user to confirm.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct RestorePreview {
+    /// The backup file's name.
+    pub file_name: String,
+    /// The barangay the records belong to.
+    pub barangay_name: String,
+    /// Its city or municipality, and province.
+    pub place: String,
+    /// Date and time of the newest entry in its audit log, in words.
+    pub newest_record: String,
+    /// `true` if it came from an older version and was upgraded.
+    pub upgraded: bool,
+    /// The folder where the records now on this computer will be kept, or
+    /// `None` if there are none.
+    pub kept_in: Option<String>,
+}
+
+/// `restore_backup` and `restore_recovery_file`: the user's confirmation.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct RestoreRequest {
+    /// Must be `true`: the user has seen the preview and confirmed.
+    pub confirmed: bool,
+}
+
+/// A finished restore. Everyone must log in again.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct RestoreResult {
+    /// Where the replaced records are kept, if there were any.
+    pub kept: Option<String>,
+}
+
 /// Why a command was refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -2254,6 +2313,11 @@ mod typescript {
             BackupInfo::decl(&config),
             CreateBackupRequest::decl(&config),
             BackupResult::decl(&config),
+            RestoreFileInfo::decl(&config),
+            CheckRestoreRequest::decl(&config),
+            RestorePreview::decl(&config),
+            RestoreRequest::decl(&config),
+            RestoreResult::decl(&config),
             CommandErrorKind::decl(&config),
             CommandError::decl(&config),
         ];
