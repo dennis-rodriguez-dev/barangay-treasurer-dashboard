@@ -37,6 +37,7 @@ use rusqlite::backup::{Backup, StepResult};
 use crate::database::{APPLICATION_ID, Database, unlock};
 use crate::error::{StorageError, StorageResult};
 use crate::integrity::IntegrityReport;
+use crate::key::DatabaseKey;
 
 /// Name of the folder, next to the database, that holds safety copies.
 pub const SAFETY_COPY_FOLDER: &str = "safety-copies";
@@ -71,7 +72,7 @@ pub(crate) fn create_verified(
     fs::create_dir_all(folder).map_err(|source| failed("create the safety copy folder", source))?;
 
     let (final_path, partial_path) = claim_names(folder, schema_version)?;
-    match copy_and_verify(database, &partial_path) {
+    match copy_and_verify(database, &partial_path, database.key()) {
         Ok(()) => {}
         Err(error) => {
             // Remove only the incomplete file this attempt created. The
@@ -126,9 +127,17 @@ fn claim_names(folder: &Path, schema_version: u32) -> StorageResult<(PathBuf, Pa
     })
 }
 
-fn copy_and_verify(database: &Database, partial_path: &Path) -> StorageResult<()> {
+/// Copies `database` into the empty file at `partial_path`, encrypted with
+/// `key`, and verifies the copy. `key` is the database's own key for a safety
+/// copy, and the backup key for a backup ([`crate::backup`]). Pages are
+/// decrypted in memory only, so nothing unencrypted reaches the disk.
+pub(crate) fn copy_and_verify(
+    database: &Database,
+    partial_path: &Path,
+    key: &DatabaseKey,
+) -> StorageResult<()> {
     {
-        let mut copy = unlock(partial_path, database.key())?;
+        let mut copy = unlock(partial_path, key)?;
         {
             let backup = Backup::new(database.connection(), &mut copy)?;
             // -1 copies every page in one step, under one read snapshot, so
@@ -144,7 +153,7 @@ fn copy_and_verify(database: &Database, partial_path: &Path) -> StorageResult<()
     }
     flush_to_disk(partial_path)?;
 
-    let copy = unlock(partial_path, database.key())?;
+    let copy = unlock(partial_path, key)?;
     let result = verify(database.connection(), &copy);
     copy.close()
         .map_err(|(_, error)| StorageError::from(error))?;
@@ -227,7 +236,9 @@ pub(crate) fn table_row_counts(connection: &Connection) -> StorageResult<Vec<(St
 /// in use. Antivirus scanners and the search indexer often open a new file
 /// for a moment right after it is written, which makes a rename fail with
 /// "Access is denied" or a sharing violation. Waits about one second at most.
-fn retry_if_busy(mut operation: impl FnMut() -> std::io::Result<()>) -> std::io::Result<()> {
+pub(crate) fn retry_if_busy(
+    mut operation: impl FnMut() -> std::io::Result<()>,
+) -> std::io::Result<()> {
     const ATTEMPTS: u32 = 10;
     let mut attempt = 1;
     loop {

@@ -8,12 +8,17 @@
 //! Secrets (passwords, recovery codes, session tokens) are never written to
 //! errors, `Debug` output, the technical log or the audit log.
 
+pub mod backup_password;
 pub mod lockout;
 pub mod password;
 pub mod recovery_code;
 pub mod session;
 pub mod temporary_password;
 
+pub use backup_password::{
+    BACKUP_KEY_BYTES, BACKUP_SALT_BYTES, MIN_BACKUP_PASSWORD_CHARS, check_new_backup_password,
+    derive_backup_key,
+};
 pub use lockout::{
     FailureOutcome, LOCKOUT_DURATION, LOCKOUT_MINUTES, LockState, MAX_FAILED_ATTEMPTS, lock_state,
     minutes_left, record_failure,

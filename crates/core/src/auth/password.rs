@@ -52,6 +52,14 @@ impl HashCost {
         parallelism: 1,
     };
 
+    /// The cost of a backup key: 64 MiB, 3 passes, 1 lane, about three times
+    /// a login (decision 0019). Paid once per backup.
+    pub const BACKUP: HashCost = HashCost {
+        memory_kib: 64 * 1024,
+        iterations: 3,
+        parallelism: 1,
+    };
+
     /// The OWASP Password Storage Cheat Sheet's minimum Argon2id cost with
     /// one pass: 46 MiB. [`Self::STANDARD`] must never go below it.
     pub const OWASP_MINIMUM_ONE_PASS: HashCost = HashCost {
@@ -68,7 +76,7 @@ impl HashCost {
         parallelism: 1,
     };
 
-    fn params(self) -> CoreResult<Params> {
+    pub(super) fn params(self) -> CoreResult<Params> {
         Params::new(
             self.memory_kib,
             self.iterations,
@@ -155,7 +163,7 @@ impl CredentialHasher {
     }
 }
 
-fn argon2(params: Params) -> Argon2<'static> {
+pub(super) fn argon2(params: Params) -> Argon2<'static> {
     Argon2::new(Algorithm::Argon2id, Version::V0x13, params)
 }
 
