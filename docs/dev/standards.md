@@ -48,6 +48,9 @@ These standards apply to every pull request. CI enforces the ones marked **(CI)*
   - Use the schema conventions in [database-schema.md](database-schema.md) (`STRICT` tables, `_centavos`, basis points, UTC timestamps) and update that file and `tests/expected_schema.sql` in the same pull request.
   - Never `UPDATE` or `DELETE` audit log entries, and never drop the `audit_log_no_update` and `audit_log_no_delete` triggers. A restructure of `audit_log` must copy every entry unchanged and recreate both triggers in the same migration.
   - Never upgrade without the runner (`Migrator`), so the safety copy, checks and single transaction always apply.
+- Backups follow [decision 0019](decisions/0019-backup-and-restore.md):
+  - Make a backup only with `backup::create_backup`. Never change file format version 1, never replace an existing file, and never save, log or audit the backup password.
+  - A folder or file picked by the user comes from a window Rust opened. No command accepts a path from the UI.
 - Money follows [decision 0001](decisions/0001-money-in-whole-centavos.md):
   - Use `treasurer_core::Money` for every amount and its checked methods (`checked_add`, `checked_sub`, `checked_sum`) for arithmetic.
   - Percentages are `u32` basis points (20% is `2000`). Use `Money::percent` for a single percentage and `Money::allocate` when parts must add up to the whole.
@@ -99,7 +102,7 @@ Never write passwords, recovery codes, encryption keys (including the database k
 
 - **Threats considered:** a stolen or shared office PC, a copied database or backup, forged licenses, tampered updates, and malicious content in the web view.
 - **Passwords:** Argon2id, tuned to about 0.5 seconds on the developer's PC; lockout for 5 minutes after 5 failed attempts; auto-lock after 10 minutes of inactivity by default; a hashed, single-use recovery code for Administrators ([decision 0006](decisions/0006-authentication-sessions-and-roles.md)).
-- **Data at rest:** SQLCipher-encrypted database with a random 256-bit key kept in Windows Credential Manager ([decision 0002](decisions/0002-database-encryption-key.md)); backups encrypted with a separate backup password (M4, [decision 0011](decisions/0011-two-role-standard-product-and-mvp-scope.md)).
+- **Data at rest:** SQLCipher-encrypted database with a random 256-bit key kept in Windows Credential Manager ([decision 0002](decisions/0002-database-encryption-key.md)); backups encrypted with a separate backup password ([decision 0019](decisions/0019-backup-and-restore.md)).
 - **Web view:** strict Content Security Policy (no remote sources, no `eval`); Tauri capabilities grant only the permissions the UI needs; prototype freezing enabled.
 - **Keys:** development signing keys live outside the repository; production keys are generated only at commercial release (see `docs/deferred-commercial-release/commercial-licensing.md`).
 - **Dependencies:** add a crate or npm package only when it is clearly needed; prefer well-maintained, widely used packages; review new dependencies in the pull request description.
