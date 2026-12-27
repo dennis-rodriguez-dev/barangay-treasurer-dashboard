@@ -1971,7 +1971,7 @@ pub struct BudgetEntryInfo {
     pub can_edit: bool,
     /// `true` for a posted budget, if this user may cancel it.
     pub can_cancel: bool,
-    /// `true` for a cancelled budget, if this user may start a draft from it.
+    /// `true` for a cancelled budget, if this user may start a draft from it now.
     pub can_copy: bool,
 }
 

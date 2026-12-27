@@ -96,16 +96,14 @@ pub fn get_budget(
         let role = guarded.actor.role;
         let items = budget::posted_items(c, request.fiscal_year_id)?;
         let entries = budget::list_entries(c, request.fiscal_year_id)?;
+        let is_free = is_free(&entries);
         Ok(BudgetInfo {
             totals: totals_info(budget::totals(&items)?),
             items: items.into_iter().map(item_info).collect(),
-            can_start: role.allows(Permission::BudgetManage)
-                && entries
-                    .iter()
-                    .all(|entry| entry.status == BudgetStatus::Cancelled),
+            can_start: role.allows(Permission::BudgetManage) && is_free,
             entries: entries
                 .into_iter()
-                .map(|entry| entry_info(entry, role))
+                .map(|entry| entry_info(entry, role, is_free))
                 .collect(),
         })
     })
@@ -276,14 +274,23 @@ pub fn cancel_budget(
 fn detail(connection: &Connection, id: i64, role: Role) -> StorageResult<BudgetDetailInfo> {
     let entry = budget::get_entry(connection, id)?;
     let lines = budget::get_budget_lines(connection, id)?;
+    let is_free = is_free(&budget::list_entries(connection, entry.fiscal_year_id)?);
     Ok(BudgetDetailInfo {
-        entry: entry_info(entry, role),
+        entry: entry_info(entry, role, is_free),
         totals: totals_info(budget::totals(&lines)?),
         items: lines.into_iter().map(item_info).collect(),
     })
 }
 
-fn entry_info(entry: BudgetEntry, role: Role) -> BudgetEntryInfo {
+/// Whether a year's annual budget can be started: it has no draft and no
+/// posted one.
+fn is_free(entries: &[BudgetEntry]) -> bool {
+    entries
+        .iter()
+        .all(|entry| entry.status == BudgetStatus::Cancelled)
+}
+
+fn entry_info(entry: BudgetEntry, role: Role, is_free: bool) -> BudgetEntryInfo {
     let may_change = role.allows(Permission::BudgetManage);
     BudgetEntryInfo {
         id: entry.id,
@@ -301,7 +308,7 @@ fn entry_info(entry: BudgetEntry, role: Role) -> BudgetEntryInfo {
         reason: entry.reason.unwrap_or_default(),
         can_edit: may_change && entry.status == BudgetStatus::Draft,
         can_cancel: may_change && entry.status == BudgetStatus::Posted,
-        can_copy: may_change && entry.status == BudgetStatus::Cancelled,
+        can_copy: may_change && is_free && entry.status == BudgetStatus::Cancelled,
     }
 }
 

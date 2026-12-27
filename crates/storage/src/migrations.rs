@@ -429,7 +429,7 @@ mod tests {
     #[test]
     fn shipped_migrations_are_numbered_without_gaps() {
         assert!(Migrator::new(MIGRATIONS, "test").is_ok());
-        assert_eq!(Migrator::shipped().target_version(), 7);
+        assert_eq!(Migrator::shipped().target_version(), 8);
     }
 
     #[test]
