@@ -50,6 +50,6 @@ Small findings from the PR #21 review, fixed in PR 2:
 - The payor and check number fields accept more characters than Rust does; match the limits.
 - If a cancellation saves but the list then fails to reload, show the error on the page.
 
-Open, not tied to a task: the [intermittent `PRAGMA key` test failure](../dev/testing.md#known-issue-intermittent-pragma-key-failure-open).
+The intermittent `PRAGMA key` test failure noted here was [solved in M6](../dev/testing.md#solved-intermittent-pragma-key-failure-m6-01).
 
 There is no backup until M4: use synthetic data only.
