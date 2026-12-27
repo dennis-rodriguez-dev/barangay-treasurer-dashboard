@@ -432,7 +432,7 @@ fn sqlite_itself_refuses_changes_in_a_closed_month() {
         )
     };
     s.sqlite_refuses(&closing(JAN), "months are closed in order");
-    s.sqlite_refuses(&closing(NOV), "months are closed in order");
+    s.sqlite_refuses(&closing(NOV), "the month closing exists");
     s.db.connection().execute(&closing(DEC), []).unwrap();
     s.sqlite_refuses(closed, "only with its closing record");
 }

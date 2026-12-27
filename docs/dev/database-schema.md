@@ -2,7 +2,7 @@
 
 The tables in the encrypted database and the migration that created them. The SQL in `crates/storage/migrations/` is the source of truth; `crates/storage/tests/expected_schema.sql` is the full current schema, checked by CI. Rules for changing the schema: [decision 0003](decisions/0003-migrations-and-safety-copies.md).
 
-**Current version: 9** (migration 0009, M6-03).
+**Current version: 10** (migration 0010, a fix before M6 part 2).
 
 ## Conventions
 
@@ -129,31 +129,16 @@ Triggers also refuse:
 - cancelling an annual budget that vouchers use, unless a draft for the same year covers what is obligated;
 - unmarking a continuing item while a voucher of a later year uses it.
 
-## Known gap: `INSERT OR REPLACE` with direct SQL (open)
+## Triggers against `REPLACE` (migration 0010)
 
-**Status: open, not fixed.** Found on 2026-12-27 in the review of [PR #39](https://github.com/dennis-rodriguez-dev/barangay-treasurer-dashboard/pull/39). When `INSERT OR REPLACE` meets an existing row, SQLite removes that row without firing its delete or update triggers. Someone who runs their own SQL on the unlocked database can therefore overwrite some rows that the triggers are meant to keep.
+When `INSERT OR REPLACE` or `UPDATE OR REPLACE` meets an existing row, SQLite removes that row without firing its delete triggers. The app never uses `REPLACE` and no command accepts SQL, but someone with the key could run their own SQL on the database. Before version 10 they could overwrite posted records this way.
 
-**The app cannot do this.** No app code uses `REPLACE`, and no command accepts SQL. The database file is encrypted, so it takes the key as well.
-
-Tested on 2026-12-27 by trying to overwrite each column of up to 40 rows of every table of the golden month, before and after the month was closed:
-
-| Table | What could be overwritten |
-| --- | --- |
-| `audit_log` | Every column. The hash chain is what reveals a changed entry ([decision 0004](decisions/0004-audit-log-hash-chain.md)) |
-| `official_receipts`, `rcds`, `deposits`, `bank_credits` | Several columns while the month is open, for example the total of a receipt, deposit or bank credit. Refused once the month is closed |
-| `rcd_booklets` | Most columns, even after the month is closed |
-| `or_booklets` | The series and numbers of a booklet in use |
-| `opening_balances` | The row can be replaced; only its timestamps were shown to change |
-| `bank_accounts` | The row can be replaced while no posted deposit uses the opening balances |
-| `month_closings` | The month a closing belongs to |
-| `accounting_periods`, `appropriations` | The month or year they belong to; for `appropriations` also the fund, account and continuing mark |
-
-- `suppliers` (migration 0009) was not in that test. It has a delete trigger but no guard against `REPLACE`, so a supplier no voucher uses could be removed the same way.
-- Tables whose rows the app may edit anyway, such as `funds`, `accounts` and `users`, are not listed.
-- Changing a status this way was not tested.
-- `official_receipt_lines`, `rcd_receipts`, `rcd_totals`, `deposit_items`, `bank_credit_lines`, `opening_cash_items`, `month_closing_balances`, `budget_entries` and `budget_entry_lines` refused every attempt. `vouchers`, `voucher_lines` and `checks` refuse it by design and have tests.
-
-Where a decision says a rule holds "even with direct SQL", read it with this exception. A fix needs its own approved change: either a new migration with triggers like `vouchers_never_replaced`, or SQLite's `recursive_triggers` setting, which makes `REPLACE` fire delete triggers but changes a connection setting ([decision 0002](decisions/0002-database-encryption-key.md)).
+- **Rule:** every table with a delete trigger also has a `<table>_never_replaced` trigger. It refuses an insert that meets the primary key or a unique index of an existing row. Drafts in `budget_entries` and `budget_entry_lines` are exempt, because they may be deleted.
+- **Updates:** `or_booklets`, `bank_accounts`, `suppliers`, `budget_entries` and `budget_entry_lines` also have a `<table>_never_replaced_update` trigger. In the other tables, the update triggers already refuse a change to a key.
+- **New tables:** a new table with a delete trigger needs the same protection. A test in `golden_month.rs` fails without it.
+- **No upserts:** `INSERT … ON CONFLICT DO UPDATE` fires the insert triggers too, so it is refused on these tables. Update first, then insert what is missing.
+- **Records:** migration 0010 adds triggers only. No existing row changes.
+- **Not covered:** tables whose rows the app may edit or delete anyway, such as `funds`, `accounts`, `users` and `settings`. Triggers also can't stop someone with the key from dropping them; the audit log's hash chain is there to reveal changes to its entries ([decision 0004](decisions/0004-audit-log-hash-chain.md)).
 
 ## Change history
 
@@ -168,3 +153,4 @@ Where a decision says a rule holds "even with direct SQL", read it with this exc
 | 7 | `0007_month_closing.sql` | M3-07 | Month closings and their balances, with triggers that keep closed months unchanged |
 | 8 | `0008_budget.sql` | M5-01 | Budget items, annual and supplemental budgets and their lines, with triggers that keep a posted budget final |
 | 9 | `0009_disbursements.sql` | M6-03 | Suppliers, disbursement vouchers, their lines and checks, with triggers that keep a posted voucher final and every budget item within its appropriation |
+| 10 | `0010_never_replaced.sql` | Fix before M6 part 2 | Triggers only: a row that may not be deleted may not be replaced either |

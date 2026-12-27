@@ -220,7 +220,8 @@ fn schema_version_records_each_migration() {
             (6, "bank_credits"),
             (7, "month_closing"),
             (8, "budget"),
-            (9, "disbursements")
+            (9, "disbursements"),
+            (10, "never_replaced")
         ]
     );
     for ((_, _, checksum, applied_at, app_version), migration) in rows.iter().zip(MIGRATIONS) {
