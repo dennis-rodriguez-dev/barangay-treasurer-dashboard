@@ -2,7 +2,7 @@
 
 An offline-first Windows desktop application for Philippine barangay treasurers. It records collections, official receipts, deposits, disbursements, budget, bank reconciliation and property, and computes cashbooks, fund balances and standard reports from that single record.
 
-> **Status:** pre-release, in active development. **M1 - Foundation is complete**: every task and exit-gate item is done ([M1 plan](docs/milestones/M1-foundation-plan.md)). **M2 - Collections and official receipts is complete**: receipts, booklets, and posting and printing an RCD ([M2 plan](docs/milestones/M2-collections-plan.md)). **M3 - Cashbook, deposits and month close is complete**: bank accounts, opening balances, deposits, bank credits, both cashbooks with a printout, and closing and reopening months ([M3 plan](docs/milestones/M3-cashbook-plan.md)). **M4 - Backup and restore is in progress**: encrypted backup files are done (Part 1), and restore is in review (Part 2) ([M4 plan](docs/milestones/M4-backup-plan.md)). Not ready for use with real barangay data.
+> **Status:** pre-release, in active development. **M1 - Foundation is complete**: every task and exit-gate item is done ([M1 plan](docs/milestones/M1-foundation-plan.md)). **M2 - Collections and official receipts is complete**: receipts, booklets, and posting and printing an RCD ([M2 plan](docs/milestones/M2-collections-plan.md)). **M3 - Cashbook, deposits and month close is complete**: bank accounts, opening balances, deposits, bank credits, both cashbooks with a printout, and closing and reopening months ([M3 plan](docs/milestones/M3-cashbook-plan.md)). **M4 - Backup and restore is complete**: encrypted backup files, restore on the same or a new PC, and the last-backup date ([M4 plan](docs/milestones/M4-backup-plan.md)). Not ready for use with real barangay data.
 
 ## Project overview
 
@@ -140,7 +140,7 @@ npx tauri build    # Windows installer (unsigned during MVP development)
 | M1 | Foundation: encrypted database, users, roles, audit log, funds, chart of accounts, setup wizard | **Complete** |
 | M2 | Collections and official receipts | **Complete** |
 | M3 | Cashbook, deposits and month close | **Complete** |
-| M4 | Backup and restore | In progress |
+| M4 | Backup and restore | **Complete** |
 | M5 | Budget monitoring | Planned |
 | M6 | Disbursements, checks and suppliers | Planned |
 | M7 | Bank reconciliation | Planned |
