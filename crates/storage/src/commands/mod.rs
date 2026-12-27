@@ -8,6 +8,7 @@
 
 mod backup;
 mod bank_credits;
+mod budget;
 mod cashbook;
 mod collections;
 mod deposits;
@@ -39,6 +40,11 @@ pub use bank_credits::{
     cancel_bank_credit, get_bank_credit, get_bank_credit_form, list_bank_credits, post_bank_credit,
     preview_bank_credit,
 };
+pub use budget::{
+    cancel_budget, copy_cancelled_budget, discard_budget_draft, get_budget, get_budget_entry,
+    get_budget_form, post_budget, preview_budget, remove_budget_item, save_budget_item,
+    save_budget_ordinance, start_annual_budget,
+};
 pub use cashbook::{get_cashbook, get_cashbook_form};
 pub use collections::{
     cancel_receipt, cancel_unused_receipt, correct_receipt, create_or_booklet, get_receipt_form,
@@ -61,14 +67,15 @@ pub use types::{
     AuditFieldInfo, AuditLogInfo, BackupInfo, BackupResult, BankAccountInfo, BankAccountsInfo,
     BankCreditDetailInfo, BankCreditFormInfo, BankCreditIdRequest, BankCreditInfo,
     BankCreditPreviewInfo, BankCreditRequest, BankCreditsInfo, BarangayProfileInfo, BookletInfo,
-    BookletsInfo, CancelBankCreditRequest, CancelDepositRequest, CancelRcdRequest,
-    CancelReceiptRequest, CancelUnusedReceiptRequest, CashbookFormInfo, CashbookInfo,
-    CashbookLineInfo, CashbookRequest, ChangePasswordRequest, ChangeUserRoleRequest,
-    CheckRestoreRequest, ClosePreviewInfo, CommandError, CommandErrorKind, CompleteSetupRequest,
-    CorrectReceiptRequest, CreateAccountRequest, CreateBackupRequest, CreateBankAccountRequest,
-    CreateBookletRequest, CreateFiscalYearRequest, CreateFundRequest, CreateUserRequest,
-    DashboardInfo, DepositDetailInfo, DepositFormInfo, DepositIdRequest, DepositInfo,
-    DepositItemInfo, DepositPreviewInfo, DepositRequest, DepositsInfo, FeatureSummary,
+    BookletsInfo, BudgetDetailInfo, BudgetEntryInfo, BudgetFormInfo, BudgetIdRequest, BudgetInfo,
+    BudgetItemInfo, BudgetRequest, BudgetTotalsInfo, CancelBankCreditRequest, CancelBudgetRequest,
+    CancelDepositRequest, CancelRcdRequest, CancelReceiptRequest, CancelUnusedReceiptRequest,
+    CashbookFormInfo, CashbookInfo, CashbookLineInfo, CashbookRequest, ChangePasswordRequest,
+    ChangeUserRoleRequest, CheckRestoreRequest, ClosePreviewInfo, CommandError, CommandErrorKind,
+    CompleteSetupRequest, CorrectReceiptRequest, CreateAccountRequest, CreateBackupRequest,
+    CreateBankAccountRequest, CreateBookletRequest, CreateFiscalYearRequest, CreateFundRequest,
+    CreateUserRequest, DashboardInfo, DepositDetailInfo, DepositFormInfo, DepositIdRequest,
+    DepositInfo, DepositItemInfo, DepositPreviewInfo, DepositRequest, DepositsInfo, FeatureSummary,
     FiscalYearInfo, FiscalYearsInfo, FundInfo, FundTemplateResult, FundsInfo, LabelledAmount,
     ListAccountsRequest, ListAuditLogRequest, ListBankCreditsRequest, ListDepositsRequest,
     ListRcdsRequest, ListReceiptsRequest, LoginRequest, MenuEntry, MonthIdRequest, MonthInfo,
@@ -78,8 +85,9 @@ pub use types::{
     RcdPreviewInfo, RcdQuantityInfo, RcdReceiptInfo, RcdReportInfo, RcdRequest, RcdTotalInfo,
     RcdsInfo, ReceiptBookletOption, ReceiptFormInfo, ReceiptInfo, ReceiptLineInfo,
     ReceiptLineRequest, ReceiptOption, ReceiptPreviewInfo, ReceiptPreviewLine, ReceiptRequest,
-    ReceiptsInfo, RecoveryResetRequest, RecoveryResetResponse, ReopenMonthRequest, RestoreFileInfo,
-    RestorePreview, RestoreRequest, RestoreResult, RoleOption, SaveBarangayProfileRequest,
+    ReceiptsInfo, RecoveryResetRequest, RecoveryResetResponse, RemoveBudgetItemRequest,
+    ReopenMonthRequest, RestoreFileInfo, RestorePreview, RestoreRequest, RestoreResult, RoleOption,
+    SaveBarangayProfileRequest, SaveBudgetItemRequest, SaveBudgetOrdinanceRequest,
     SaveDisplayRequest, SaveNumberingRequest, SaveSecuritySettingsRequest, SaveSignatoriesRequest,
     Secret, SecuritySettingsInfo, SessionInfo, SetActiveRequest, SetFeatureEnabledRequest,
     SettingsInfo, SetupResponse, SignatoriesInfo, UpdateAccountRequest, UpdateBankAccountRequest,

@@ -1815,6 +1815,194 @@ pub struct ReopenMonthRequest {
     pub reason: String,
 }
 
+/// What the Budget page offers (M5-03).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct BudgetFormInfo {
+    /// What to set up first, or empty.
+    pub not_ready: String,
+    /// The fiscal years, newest first.
+    pub years: Vec<ReceiptOption>,
+    /// The year to show first: the current one, or the newest.
+    pub year_id: i64,
+    /// Today, `YYYY-MM-DD`, the latest ordinance date allowed.
+    pub today: String,
+    /// Active expense accounts, for a user who may change budgets.
+    pub accounts: Vec<ReceiptOption>,
+    /// Active funds, in menu order, for a user who may change budgets.
+    pub funds: Vec<ReceiptOption>,
+    /// The General Fund, or the first active fund.
+    pub default_fund_id: Option<i64>,
+    /// The expense classes, in the order of the statement.
+    pub classes: Vec<AccountClassOption>,
+}
+
+/// `get_budget` and `start_annual_budget`: a fiscal year (M5-03).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct BudgetRequest {
+    /// The fiscal year.
+    pub fiscal_year_id: i64,
+}
+
+/// The commands that take only a budget (M5-02, M5-03).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct BudgetIdRequest {
+    /// The budget.
+    pub id: i64,
+}
+
+/// `save_budget_ordinance`: a draft's ordinance (M5-02).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct SaveBudgetOrdinanceRequest {
+    /// The draft.
+    pub id: i64,
+    /// Its number, or empty for now.
+    pub ordinance_number: String,
+    /// Its date, `YYYY-MM-DD`, or empty for now.
+    pub ordinance_date: String,
+}
+
+/// `save_budget_item`: adds an item to a draft or replaces one (M5-02).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct SaveBudgetItemRequest {
+    /// The draft.
+    pub id: i64,
+    /// The item to replace, or `null` to add one.
+    pub item_id: Option<i64>,
+    /// The expense account.
+    pub account_id: i64,
+    /// The fund.
+    pub fund_id: i64,
+    /// The key of the expense class.
+    pub expense_class: String,
+    /// The amount as typed.
+    pub amount: String,
+}
+
+/// `remove_budget_item`: takes an item out of a draft (M5-02).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct RemoveBudgetItemRequest {
+    /// The draft.
+    pub id: i64,
+    /// The item.
+    pub item_id: i64,
+}
+
+/// `cancel_budget`: the budget and why (M5-02).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct CancelBudgetRequest {
+    /// The budget.
+    pub id: i64,
+    /// Why it is cancelled.
+    pub reason: String,
+}
+
+/// One budget item (M5-03).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct BudgetItemInfo {
+    /// The item.
+    pub id: i64,
+    /// The expense account.
+    pub account_id: i64,
+    /// The fund.
+    pub fund_id: i64,
+    /// The key of the expense class.
+    pub expense_class: String,
+    /// The name of the expense class.
+    pub class_label: String,
+    /// The account's code and title.
+    pub account: String,
+    /// The fund's code.
+    pub fund: String,
+    /// The amount, for example `₱1,234.50`.
+    pub amount: String,
+}
+
+/// Budget items added up (M5-03).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct BudgetTotalsInfo {
+    /// Each expense class that has items.
+    pub classes: Vec<LabelledAmount>,
+    /// Each fund that has items.
+    pub funds: Vec<LabelledAmount>,
+    /// Everything.
+    pub total: String,
+}
+
+/// One annual budget: a draft, posted or cancelled (M5-03).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct BudgetEntryInfo {
+    /// The budget.
+    pub id: i64,
+    /// Its fiscal year.
+    pub year: i32,
+    /// The ordinance number. A draft may still lack it.
+    pub ordinance_number: String,
+    /// The ordinance date, `YYYY-MM-DD`. A draft may still lack it.
+    pub ordinance_date: String,
+    /// How many items it has.
+    pub item_count: u32,
+    /// The sum of its items.
+    pub total: String,
+    /// `Draft`, `Posted` or `Cancelled`.
+    pub status: String,
+    /// Why it was cancelled, or empty.
+    pub reason: String,
+    /// `true` for a draft, if this user may change it.
+    pub can_edit: bool,
+    /// `true` for a posted budget, if this user may cancel it.
+    pub can_cancel: bool,
+    /// `true` for a cancelled budget, if this user may start a draft from it.
+    pub can_copy: bool,
+}
+
+/// `get_budget`: what is appropriated in a fiscal year (M5-03).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct BudgetInfo {
+    /// Each posted budget item, by class, fund and account.
+    pub items: Vec<BudgetItemInfo>,
+    /// The items added up.
+    pub totals: BudgetTotalsInfo,
+    /// The year's annual budgets, newest first.
+    pub entries: Vec<BudgetEntryInfo>,
+    /// `true` if this user may start the annual budget now.
+    pub can_start: bool,
+}
+
+/// One budget with its items (M5-03).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct BudgetDetailInfo {
+    /// The budget.
+    pub entry: BudgetEntryInfo,
+    /// Its items, by class, fund and account.
+    pub items: Vec<BudgetItemInfo>,
+    /// The items added up.
+    pub totals: BudgetTotalsInfo,
+}
+
 /// `list_audit_log`: a range of Philippine dates and a page (M1-13).
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -2299,6 +2487,18 @@ mod typescript {
             MonthIdRequest::decl(&config),
             ClosePreviewInfo::decl(&config),
             ReopenMonthRequest::decl(&config),
+            BudgetFormInfo::decl(&config),
+            BudgetRequest::decl(&config),
+            BudgetIdRequest::decl(&config),
+            SaveBudgetOrdinanceRequest::decl(&config),
+            SaveBudgetItemRequest::decl(&config),
+            RemoveBudgetItemRequest::decl(&config),
+            CancelBudgetRequest::decl(&config),
+            BudgetItemInfo::decl(&config),
+            BudgetTotalsInfo::decl(&config),
+            BudgetEntryInfo::decl(&config),
+            BudgetInfo::decl(&config),
+            BudgetDetailInfo::decl(&config),
             ListAuditLogRequest::decl(&config),
             AuditFieldInfo::decl(&config),
             AuditEntryInfo::decl(&config),

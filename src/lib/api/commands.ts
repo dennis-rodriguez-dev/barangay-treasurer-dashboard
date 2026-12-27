@@ -24,6 +24,15 @@ import type {
   CancelRcdRequest,
   CancelReceiptRequest,
   CancelUnusedReceiptRequest,
+  BudgetDetailInfo,
+  BudgetFormInfo,
+  BudgetIdRequest,
+  BudgetInfo,
+  BudgetRequest,
+  CancelBudgetRequest,
+  RemoveBudgetItemRequest,
+  SaveBudgetItemRequest,
+  SaveBudgetOrdinanceRequest,
   CashbookFormInfo,
   CashbookInfo,
   CashbookRequest,
@@ -492,6 +501,68 @@ export function cancelUnusedReceipt(request: CancelUnusedReceiptRequest): Promis
 /** Replaces a wrongly typed entry (`transactions.cancel`). Both entries are kept. */
 export function correctReceipt(request: CorrectReceiptRequest): Promise<void> {
   return invoke<void>('correct_receipt', { request });
+}
+
+/** What the Budget page offers. Whoever sees reports reads budgets; only `budget.manage` changes them. */
+export function getBudgetForm(): Promise<BudgetFormInfo> {
+  return invoke<BudgetFormInfo>('get_budget_form');
+}
+
+/** What is appropriated in a fiscal year. */
+export function getBudget(request: BudgetRequest): Promise<BudgetInfo> {
+  return invoke<BudgetInfo>('get_budget', { request });
+}
+
+/** One budget with its items. */
+export function getBudgetEntry(request: BudgetIdRequest): Promise<BudgetDetailInfo> {
+  return invoke<BudgetDetailInfo>('get_budget_entry', { request });
+}
+
+/** Starts the draft of a year's annual budget. */
+export function startAnnualBudget(request: BudgetRequest): Promise<BudgetDetailInfo> {
+  return invoke<BudgetDetailInfo>('start_annual_budget', { request });
+}
+
+/** Starts a draft with the items of a cancelled budget. */
+export function copyCancelledBudget(request: BudgetIdRequest): Promise<BudgetDetailInfo> {
+  return invoke<BudgetDetailInfo>('copy_cancelled_budget', { request });
+}
+
+/** Saves a draft's ordinance number and date. */
+export function saveBudgetOrdinance(
+  request: SaveBudgetOrdinanceRequest,
+): Promise<BudgetDetailInfo> {
+  return invoke<BudgetDetailInfo>('save_budget_ordinance', { request });
+}
+
+/** Adds an item to a draft, or replaces one. */
+export function saveBudgetItem(request: SaveBudgetItemRequest): Promise<BudgetDetailInfo> {
+  return invoke<BudgetDetailInfo>('save_budget_item', { request });
+}
+
+/** Takes an item out of a draft. */
+export function removeBudgetItem(request: RemoveBudgetItemRequest): Promise<BudgetDetailInfo> {
+  return invoke<BudgetDetailInfo>('remove_budget_item', { request });
+}
+
+/** Removes a draft. Only a draft can be removed. */
+export function discardBudgetDraft(request: BudgetIdRequest): Promise<void> {
+  return invoke<void>('discard_budget_draft', { request });
+}
+
+/** Checks that a draft can be posted and adds it up. Saves nothing. */
+export function previewBudget(request: BudgetIdRequest): Promise<BudgetDetailInfo> {
+  return invoke<BudgetDetailInfo>('preview_budget', { request });
+}
+
+/** Posts a draft. */
+export function postBudget(request: BudgetIdRequest): Promise<BudgetDetailInfo> {
+  return invoke<BudgetDetailInfo>('post_budget', { request });
+}
+
+/** Cancels a posted budget, with a reason. */
+export function cancelBudget(request: CancelBudgetRequest): Promise<BudgetDetailInfo> {
+  return invoke<BudgetDetailInfo>('cancel_budget', { request });
 }
 
 /**

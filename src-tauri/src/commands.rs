@@ -15,8 +15,9 @@ use treasurer_storage::CommandContext;
 use treasurer_storage::commands::{
     self as guarded, AboutInfo, AccountSeedResult, AccountsInfo, AuditLogInfo, BackupInfo,
     BackupResult, BankAccountsInfo, BankCreditDetailInfo, BankCreditFormInfo, BankCreditIdRequest,
-    BankCreditPreviewInfo, BankCreditRequest, BankCreditsInfo, BookletsInfo,
-    CancelBankCreditRequest, CancelDepositRequest, CancelRcdRequest, CancelReceiptRequest,
+    BankCreditPreviewInfo, BankCreditRequest, BankCreditsInfo, BookletsInfo, BudgetDetailInfo,
+    BudgetFormInfo, BudgetIdRequest, BudgetInfo, BudgetRequest, CancelBankCreditRequest,
+    CancelBudgetRequest, CancelDepositRequest, CancelRcdRequest, CancelReceiptRequest,
     CancelUnusedReceiptRequest, CashbookFormInfo, CashbookInfo, CashbookRequest,
     ChangePasswordRequest, ChangeUserRoleRequest, CheckRestoreRequest, ClosePreviewInfo,
     CommandError, CommandErrorKind, CompleteSetupRequest, CorrectReceiptRequest,
@@ -29,12 +30,12 @@ use treasurer_storage::commands::{
     OpeningBalancesRequest, OpeningPreviewInfo, PostReceiptRequest, PreviewReceiptRequest,
     RcdDetailInfo, RcdFormInfo, RcdIdRequest, RcdPreviewInfo, RcdRequest, RcdsInfo,
     ReceiptFormInfo, ReceiptPreviewInfo, ReceiptsInfo, RecoveryResetRequest, RecoveryResetResponse,
-    ReopenMonthRequest, RestoreFileInfo, RestorePreview, RestoreRequest, RestoreResult,
-    SaveBarangayProfileRequest, SaveDisplayRequest, SaveNumberingRequest,
-    SaveSecuritySettingsRequest, SaveSignatoriesRequest, SecuritySettingsInfo, SessionInfo,
-    SetActiveRequest, SetFeatureEnabledRequest, SettingsInfo, SetupResponse, UpdateAccountRequest,
-    UpdateBankAccountRequest, UpdateBookletRequest, UpdateFundRequest, UserChangeResult,
-    UserIdRequest, UsersInfo, table,
+    RemoveBudgetItemRequest, ReopenMonthRequest, RestoreFileInfo, RestorePreview, RestoreRequest,
+    RestoreResult, SaveBarangayProfileRequest, SaveBudgetItemRequest, SaveBudgetOrdinanceRequest,
+    SaveDisplayRequest, SaveNumberingRequest, SaveSecuritySettingsRequest, SaveSignatoriesRequest,
+    SecuritySettingsInfo, SessionInfo, SetActiveRequest, SetFeatureEnabledRequest, SettingsInfo,
+    SetupResponse, UpdateAccountRequest, UpdateBankAccountRequest, UpdateBookletRequest,
+    UpdateFundRequest, UserChangeResult, UserIdRequest, UsersInfo, table,
 };
 
 use crate::database::{self, DatabaseState, DatabaseStatus};
@@ -581,6 +582,99 @@ pub fn reopen_month(
     request: ReopenMonthRequest,
 ) -> Result<MonthsInfo, CommandError> {
     guarded::reopen_month(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn get_budget_form(state: State<'_, DatabaseState>) -> Result<BudgetFormInfo, CommandError> {
+    guarded::get_budget_form(&mut *context(&state)?, Moment::now())
+}
+
+#[tauri::command]
+pub fn get_budget(
+    state: State<'_, DatabaseState>,
+    request: BudgetRequest,
+) -> Result<BudgetInfo, CommandError> {
+    guarded::get_budget(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn get_budget_entry(
+    state: State<'_, DatabaseState>,
+    request: BudgetIdRequest,
+) -> Result<BudgetDetailInfo, CommandError> {
+    guarded::get_budget_entry(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn start_annual_budget(
+    state: State<'_, DatabaseState>,
+    request: BudgetRequest,
+) -> Result<BudgetDetailInfo, CommandError> {
+    guarded::start_annual_budget(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn copy_cancelled_budget(
+    state: State<'_, DatabaseState>,
+    request: BudgetIdRequest,
+) -> Result<BudgetDetailInfo, CommandError> {
+    guarded::copy_cancelled_budget(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn save_budget_ordinance(
+    state: State<'_, DatabaseState>,
+    request: SaveBudgetOrdinanceRequest,
+) -> Result<BudgetDetailInfo, CommandError> {
+    guarded::save_budget_ordinance(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn save_budget_item(
+    state: State<'_, DatabaseState>,
+    request: SaveBudgetItemRequest,
+) -> Result<BudgetDetailInfo, CommandError> {
+    guarded::save_budget_item(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn remove_budget_item(
+    state: State<'_, DatabaseState>,
+    request: RemoveBudgetItemRequest,
+) -> Result<BudgetDetailInfo, CommandError> {
+    guarded::remove_budget_item(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn discard_budget_draft(
+    state: State<'_, DatabaseState>,
+    request: BudgetIdRequest,
+) -> Result<(), CommandError> {
+    guarded::discard_budget_draft(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn preview_budget(
+    state: State<'_, DatabaseState>,
+    request: BudgetIdRequest,
+) -> Result<BudgetDetailInfo, CommandError> {
+    guarded::preview_budget(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn post_budget(
+    state: State<'_, DatabaseState>,
+    request: BudgetIdRequest,
+) -> Result<BudgetDetailInfo, CommandError> {
+    guarded::post_budget(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn cancel_budget(
+    state: State<'_, DatabaseState>,
+    request: CancelBudgetRequest,
+) -> Result<BudgetDetailInfo, CommandError> {
+    guarded::cancel_budget(&mut *context(&state)?, request, Moment::now())
 }
 
 #[tauri::command]

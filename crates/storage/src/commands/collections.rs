@@ -133,8 +133,7 @@ pub(super) struct LineOptions {
 }
 
 pub(super) fn line_options(connection: &Connection) -> Result<LineOptions, StorageError> {
-    let mut funds = list_funds(connection)?;
-    funds.retain(|fund| fund.is_active);
+    let (funds, default_fund_id) = fund_options(connection)?;
     Ok(LineOptions {
         accounts: search_accounts(connection, "")?
             .into_iter()
@@ -144,19 +143,30 @@ pub(super) fn line_options(connection: &Connection) -> Result<LineOptions, Stora
                 label: format!("{} {}", account.code, account.title),
             })
             .collect(),
-        default_fund_id: funds
-            .iter()
-            .find(|fund| fund.code == "GF")
-            .or(funds.first())
-            .map(|fund| fund.id),
-        funds: funds
-            .into_iter()
-            .map(|fund| ReceiptOption {
-                id: fund.id,
-                label: format!("{} {}", fund.code, fund.name),
-            })
-            .collect(),
+        funds,
+        default_fund_id,
     })
+}
+
+/// The active funds in menu order, and the General Fund or the first of them.
+pub(super) fn fund_options(
+    connection: &Connection,
+) -> Result<(Vec<ReceiptOption>, Option<i64>), StorageError> {
+    let mut funds = list_funds(connection)?;
+    funds.retain(|fund| fund.is_active);
+    let default_fund_id = funds
+        .iter()
+        .find(|fund| fund.code == "GF")
+        .or(funds.first())
+        .map(|fund| fund.id);
+    let options = funds
+        .into_iter()
+        .map(|fund| ReceiptOption {
+            id: fund.id,
+            label: format!("{} {}", fund.code, fund.name),
+        })
+        .collect();
+    Ok((options, default_fund_id))
 }
 
 /// `list_receipts`: one page, newest date first.
