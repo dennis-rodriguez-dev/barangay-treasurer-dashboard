@@ -7,10 +7,10 @@ Approved 2026-12-27, with all five recommendations. **In progress.** **Goal:** t
 | M6-01 | Fix for the [intermittent `PRAGMA key` failure](../dev/testing.md#solved-intermittent-pragma-key-failure-m6-01) | The database library is built with SQLCipher's recommended start-up option on Linux and Windows, and a test fails if the option is ever lost | Done (PR #39) |
 | M6-02 | Suppliers directory: add, edit, search, deactivate | The Treasurer does it by keyboard alone; a supplier is never deleted; renaming one never changes a posted voucher | Done (PR #39) |
 | M6-03 | Voucher and check tables, rules and protection | A posted voucher cannot be changed or deleted, even with direct SQL; the upgrade leaves every existing record as it was | Done (PR #39) |
-| M6-04 | Disbursements page: post, list, search and cancel a DV | A DV is posted by keyboard alone, with its number, check and obligation saved together or not at all; the Administrator can read it and change nothing | In review |
-| M6-05 | Obligations in the budget and SAOB | Every obligation comes from a posted DV; no budget item is ever over-obligated, on any date | In review |
-| M6-06 | Checks in cash in bank and in month closing | Each check issued is one entry out; a closed month refuses any voucher change | In review |
-| M6-07 | Check register, and replacing a spoiled check | Every check number used in the app is listed once, cancelled ones included, and the total agrees with cash in bank to the centavo | In review |
+| M6-04 | Disbursements page: post, list, search and cancel a DV | A DV is posted by keyboard alone, with its number, check and obligation saved together or not at all; the Administrator can read it and change nothing | Done (PR #42) |
+| M6-05 | Obligations in the budget and SAOB | Every obligation comes from a posted DV; no budget item is ever over-obligated, on any date | Done (PR #42) |
+| M6-06 | Checks in cash in bank and in month closing | Each check issued is one entry out; a closed month refuses any voucher change | Done (PR #42) |
+| M6-07 | Check register, and replacing a spoiled check | Every check number used in the app is listed once, cancelled ones included, and the total agrees with cash in bank to the centavo | Done (PR #42) |
 | M6-08 | DV printout; replacing an annual budget that vouchers already use | It prints on A4 portrait; a replacement that does not cover what is obligated is refused and changes nothing | Planned |
 | M6-09 | Golden month extended, milestone verification, documentation | All totals match hand-worked figures to the centavo; the exit gate is ticked | Planned |
 
