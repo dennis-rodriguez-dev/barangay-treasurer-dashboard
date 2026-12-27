@@ -117,9 +117,9 @@ Rules and reasons: [decision 0021](decisions/0021-disbursements-and-checks.md). 
 | Table | Purpose | Notes | Used from |
 | --- | --- | --- | --- |
 | `suppliers` | Name, address, TIN, contact number, active or not | A name is used once, whatever its capitals; deactivated, never deleted | M6-02 |
-| `vouchers` | One row per disbursement voucher: number, yearly serial, date, period, payee and names as printed, particulars, bank account, total, status | A posted one can change once, to `cancelled`, with a reason, time and user, after its check is cancelled. The number and the yearly serial are unique, cancelled ones included | Part 2 of M6 |
-| `voucher_lines` | The budget item and amount of each line: an obligation | 1 to 10 per voucher, adding up to its total; never changed | Part 2 of M6 |
-| `checks` | Every check number used, with its voucher and bank account | A number is used once per bank account, ignoring leading zeros. A voucher has one `issued` check; a spoiled one stays as `cancelled` | Part 2 of M6 |
+| `vouchers` | One row per disbursement voucher: number, yearly serial, date, period, payee and names as printed, particulars, bank account, total, status | A posted one can change once, to `cancelled`, with a reason, time and user, after its check is cancelled. The number and the yearly serial are unique, cancelled ones included | M6-04 |
+| `voucher_lines` | The budget item and amount of each line: an obligation | 1 to 10 per voucher, adding up to its total; never changed | M6-04 |
+| `checks` | Every check number used, with its voucher and bank account | A number is used once per bank account, ignoring leading zeros. A voucher has one `issued` check; a spoiled one stays as `cancelled` | M6-04 |
 
 Triggers also refuse:
 

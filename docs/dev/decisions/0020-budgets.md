@@ -49,19 +49,19 @@ A barangay may spend only what an ordinance appropriates. The annual budget sets
 - A year has one supplemental draft at a time. An item keeps the class it has in the posted budget.
 - The whole year is checked, not only the ordinance's own date: a supplemental budget entered late is refused if it would leave an item below zero on the date of a later one.
 - A marked item continues into every later year, not only the next, for as long as it stays marked and has a balance. The manual (p. 144) lets capital outlay continue until it is spent, reverted or completed. To end one, the Treasurer removes the mark. It is shown apart and is never part of the later year's budget total.
-- The mark belongs to the item, so it stays if the budget is cancelled and posted again. Until M6 records obligations, the balance is the whole appropriation.
+- The mark belongs to the item, so it stays if the budget is cancelled and posted again. The balance is what vouchers have not obligated (M6-05).
 
 ## How rules 13 and 14 are met (M5-06)
 
 - The statement covers a fiscal year up to the end of a month the reader picks. The annual budget counts from 1 January and a supplemental one from its ordinance date.
 - It has two parts, the current year and what continues from earlier years. Each lists its items by expense class with the original amount, the net change by supplemental budgets, the total, the obligations and the balance, then subtotals and totals. An item emptied by a supplemental budget stays listed, so the change can be traced.
 - A continuing item shows the amounts of the year it was appropriated in, so its row still adds up to its balance.
-- Every obligation is 0.00 until M6 records disbursement vouchers. The screen and the paper both say so, and that the layout has not been checked against the official COA form.
+- Obligations are the posted disbursement vouchers ([0021](0021-disbursements-and-checks.md)). The screen and the paper both say so, and that the layout has not been checked against the official COA form.
 - Nothing is stored, so a late ordinance or a changed mark changes an earlier statement when it is opened again. The print date is on every copy.
 
 ## Consequences
 
 - Two projects under the same account and fund are one item. To follow one alone, the Treasurer adds an account for it.
 - Set-asides, the limit on Personal Services and the estimated income are not checked.
-- Obligations are recorded when a disbursement voucher is posted (M6), which will refer to the budget item. M6 must decide what cancelling an annual budget means once vouchers use it.
+- Obligations are recorded when a disbursement voucher is posted (M6), which refers to the budget item. What cancelling an annual budget means once vouchers use it is in [0021](0021-disbursements-and-checks.md), rule 13.
 - The standard account list has three provisional capital outlay codes. An existing database gets them only when the Treasurer loads the list again.

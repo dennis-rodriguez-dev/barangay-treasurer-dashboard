@@ -40,7 +40,7 @@ The roadmap asks for deposits, opening balances and cashbooks "computed from pos
     - The same bank account, date and reference (whatever its capitals) cannot be posted twice, so one bank memo is never counted twice. A cancelled credit does not count.
 13. Both cashbooks are computed from posted records each time they are opened. No balance is typed or stored while a month is open.
     - **Cash in treasury** starts from the money on hand. Each posted RCD is one entry in, on its last day, and each posted deposit one entry out. On the same day, collections come first.
-    - **Cash in bank** is one book per bank account and starts from its opening balance. Each posted deposit and bank credit is one entry in. Nothing goes out until checks (M6) and bank charges (M7), and the page says so.
+    - **Cash in bank** is one book per bank account and starts from its opening balance. Each posted deposit and bank credit is one entry in. Each check issued is one entry out ([0021](0021-disbursements-and-checks.md)). Bank charges come in M7, and the page says so.
     - Cancelled records are not entries. Receipts not in an RCD yet are not entries either: cash in treasury shows their number and total in a note.
     - The months run from the start month to the current one, and each opens with the closing balance of the one before.
 
