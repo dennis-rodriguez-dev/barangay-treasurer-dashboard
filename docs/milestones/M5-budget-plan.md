@@ -29,5 +29,5 @@ Obligations are recorded when a disbursement voucher is posted, which is M6. Unt
 - [x] The Administrator can view and print, and change nothing: every command is tried with each role and the UI bypassed
 - [x] Existing records, accounts, users and backups are unchanged and usable after the upgrade: a version 7 database is compared before and after, and an older backup of the golden month is restored, upgraded and gives the same totals
 - [x] No network request, new dependency, role matrix change or extra feature
-- [ ] `npm run verify` passes and CI is green on Linux and Windows
+- [x] `npm run verify` passes and CI is green on Linux and Windows
 - [x] README and documentation updated
