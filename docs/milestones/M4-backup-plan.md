@@ -17,18 +17,20 @@ Approved 2026-12-26, with all five recommendations and the restore safeguards ad
 | PR | Tasks | Migration | Manual Windows check |
 | --- | --- | --- | --- |
 | 1. Encrypted backup and last-backup date, merged 2026-12-26 ([PR #32](https://github.com/dennis-rodriguez-dev/barangay-treasurer-dashboard/pull/32)) | M4-01 to M4-03 | None | None; the folder window is checked in the one M4 session |
-| 2. Restore and completion | M4-04 to M4-07 | None | The one M4 session: a backup with the real folder window, a restore as a second Windows user, and a restore after a lost key |
+| 2. Restore and completion | M4-04 to M4-07 | None | The one M4 session, passed 2026-12-27: a backup with the real folder window, a restore as a second Windows user, and a restore after a lost key |
 
 ## Exit gate
 
-- [ ] Every "Done when" line above
-- [ ] A backup made on one PC restores on another with only the file and its password
-- [ ] No path deletes the preserved records or replaces a saved key
-- [ ] The Treasurer can back up but cannot restore over existing records
-- [ ] A restored older backup is upgraded, with identical totals
-- [ ] No password or key in the audit log, technical log, errors or responses
-- [ ] No network request, migration, role matrix change or extra feature
-- [ ] CI is green on Linux and Windows, and the Windows session passes
-- [ ] README and documentation updated
+Shown by automated tests, CI and the Windows session of 2026-12-27.
 
-The boxes are ticked after the Windows session passes. Until then, use synthetic data only.
+- [x] Every "Done when" line above
+- [x] A backup made on one PC restores on another with only the file and its password
+- [x] No path deletes the preserved records or replaces a saved key
+- [x] The Treasurer can back up but cannot restore over existing records
+- [x] A restored older backup is upgraded, with identical totals
+- [x] No password or key in the audit log, technical log, errors or responses
+- [x] No network request, migration, role matrix change or extra feature
+- [x] CI is green on Linux and Windows, and the Windows session passes
+- [x] README and documentation updated
+
+The app is still pre-release: use synthetic data only.

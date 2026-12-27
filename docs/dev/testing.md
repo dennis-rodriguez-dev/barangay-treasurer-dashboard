@@ -42,7 +42,7 @@ New tests for each milestone task go into the same suites (unit tests in `crates
 
 ## Golden month
 
-[`tests/fixtures/golden-month/`](../../tests/fixtures/golden-month/README.md) holds a synthetic month of events, from opening balances to the month close, and the totals worked out from it by hand. `crates/storage/tests/golden_month.rs` runs it on Linux and Windows. It is also backed up, restored with another key and compared again (M4-07). Later milestones add their own events and expected totals to it. Never copy the app's output into the expected file.
+[`tests/fixtures/golden-month/`](../../tests/fixtures/golden-month/README.md) holds a synthetic month of events, from opening balances to the month close, and the totals worked out from it by hand. `crates/storage/tests/golden_month.rs` runs it on Linux and Windows. It is also backed up, restored with another key and compared again, both from the current version and from an older one that is upgraded (M4-07). Later milestones add their own events and expected totals to it. Never copy the app's output into the expected file.
 
 ## Known issue: intermittent `PRAGMA key` failure (open)
 
