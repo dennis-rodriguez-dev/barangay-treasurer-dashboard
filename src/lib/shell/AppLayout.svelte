@@ -11,6 +11,7 @@
   import CollectionsPage from '../screens/CollectionsPage.svelte';
   import DashboardPage from '../screens/DashboardPage.svelte';
   import DepositsPage from '../screens/DepositsPage.svelte';
+  import DisbursementsPage from '../screens/DisbursementsPage.svelte';
   import FiscalYearsPage from '../screens/FiscalYearsPage.svelte';
   import FundsPage from '../screens/FundsPage.svelte';
   import NotAvailablePage from '../screens/NotAvailablePage.svelte';
@@ -68,6 +69,8 @@
         <CashbookPage />
       {:else if page === 'budget'}
         <BudgetPage />
+      {:else if page === 'disbursements'}
+        <DisbursementsPage />
       {:else if page === 'suppliers'}
         <SuppliersPage />
       {:else if page === 'settings'}

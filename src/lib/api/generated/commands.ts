@@ -2406,7 +2406,7 @@ supplemental: string,
  */
 total: string, 
 /**
- * What is obligated. Zero until M6.
+ * What posted disbursement vouchers obligate.
  */
 obligations: string, 
 /**
@@ -2603,6 +2603,356 @@ suppliers: Array<SupplierInfo>,
  * How many suppliers exist in all.
  */
 total: number, };
+
+export type VoucherFormRequest = { 
+/**
+ * The voucher's date, `YYYY-MM-DD`, or empty for today.
+ */
+date: string, };
+
+export type VoucherFormInfo = { 
+/**
+ * What to set up first, or empty.
+ */
+notReady: string, 
+/**
+ * Today, `YYYY-MM-DD`, the latest date allowed.
+ */
+today: string, 
+/**
+ * The first day of the start month, or empty.
+ */
+earliest: string, 
+/**
+ * The active bank accounts.
+ */
+bankAccounts: Array<ReceiptOption>, 
+/**
+ * The active suppliers.
+ */
+suppliers: Array<ReceiptOption>, 
+/**
+ * The budget items of the date, each with what is left to obligate.
+ */
+items: Array<ReceiptOption>, 
+/**
+ * Why there are no budget items, or empty.
+ */
+itemsNote: string, 
+/**
+ * Most budget items on one voucher.
+ */
+maxLines: number, };
+
+export type VoucherLineRequest = { 
+/**
+ * The budget item.
+ */
+itemId: number, 
+/**
+ * The amount as typed.
+ */
+amount: string, };
+
+export type VoucherRequest = { 
+/**
+ * The date of the voucher and its check, `YYYY-MM-DD`.
+ */
+date: string, 
+/**
+ * The supplier paid, or `null` for a typed payee.
+ */
+supplierId: number | null, 
+/**
+ * A typed payee's name.
+ */
+payeeName: string, 
+/**
+ * A typed payee's address, or empty.
+ */
+payeeAddress: string, 
+/**
+ * A typed payee's TIN, or empty.
+ */
+payeeTin: string, 
+/**
+ * What it is for.
+ */
+particulars: string, 
+/**
+ * The bank account.
+ */
+bankAccountId: number, 
+/**
+ * The number printed on the check.
+ */
+checkNumber: string, 
+/**
+ * What it is charged to.
+ */
+lines: Array<VoucherLineRequest>, };
+
+export type VoucherPreviewInfo = { 
+/**
+ * The date in words.
+ */
+date: string, 
+/**
+ * Who is paid.
+ */
+payee: string, 
+/**
+ * The payee's address, or empty.
+ */
+address: string, 
+/**
+ * The payee's TIN, or empty.
+ */
+tin: string, 
+/**
+ * What it is for.
+ */
+particulars: string, 
+/**
+ * The bank and account number.
+ */
+account: string, 
+/**
+ * The check number.
+ */
+checkNumber: string, 
+/**
+ * What it is charged to.
+ */
+lines: Array<LabelledAmount>, 
+/**
+ * The amount of the check.
+ */
+total: string, 
+/**
+ * A warning if the check is more than the bank book balance, or empty.
+ */
+warning: string, };
+
+export type ListVouchersRequest = { 
+/**
+ * Part of a number, payee, particulars or check number; empty lists all.
+ */
+query: string, 
+/**
+ * The page, from 1.
+ */
+page: number, };
+
+export type VoucherIdRequest = { 
+/**
+ * The voucher's id.
+ */
+id: number, };
+
+export type CancelVoucherRequest = { 
+/**
+ * The voucher's id.
+ */
+id: number, 
+/**
+ * Why.
+ */
+reason: string, };
+
+export type ReplaceCheckRequest = { 
+/**
+ * The voucher's id.
+ */
+id: number, 
+/**
+ * The number of the new check.
+ */
+checkNumber: string, 
+/**
+ * What happened to the old one.
+ */
+reason: string, };
+
+export type VoucherInfo = { 
+/**
+ * The voucher's id.
+ */
+id: number, 
+/**
+ * The voucher number.
+ */
+number: string, 
+/**
+ * The date, `YYYY-MM-DD`.
+ */
+date: string, 
+/**
+ * Who is paid.
+ */
+payee: string, 
+/**
+ * What it is for.
+ */
+particulars: string, 
+/**
+ * The bank and account number.
+ */
+account: string, 
+/**
+ * Its check, or the last one if it is cancelled.
+ */
+checkNumber: string, 
+/**
+ * The amount.
+ */
+total: string, 
+/**
+ * `Posted` or `Cancelled`.
+ */
+status: string, 
+/**
+ * Why it was cancelled, or empty.
+ */
+reason: string, };
+
+export type VouchersInfo = { 
+/**
+ * The vouchers, newest first.
+ */
+vouchers: Array<VoucherInfo>, 
+/**
+ * The page shown, from 1.
+ */
+page: number, 
+/**
+ * Pages in the list.
+ */
+pages: number, 
+/**
+ * Vouchers that match the search.
+ */
+total: number, 
+/**
+ * `true` if the user may post a voucher.
+ */
+canPost: boolean, };
+
+export type VoucherDetailInfo = { 
+/**
+ * The voucher.
+ */
+voucher: VoucherInfo, 
+/**
+ * The payee's address, or empty.
+ */
+address: string, 
+/**
+ * The payee's TIN, or empty.
+ */
+tin: string, 
+/**
+ * What it is charged to.
+ */
+lines: Array<LabelledAmount>, 
+/**
+ * Its checks, the first one first.
+ */
+checks: Array<CheckInfo>, 
+/**
+ * `true` if the user may cancel it now.
+ */
+canCancel: boolean, 
+/**
+ * `true` if the user may replace its check now.
+ */
+canReplaceCheck: boolean, };
+
+export type ListChecksRequest = { 
+/**
+ * Only this bank account, or `null` for all.
+ */
+bankAccountId: number | null, 
+/**
+ * Only this month, or `null` for all.
+ */
+monthId: number | null, 
+/**
+ * The page, from 1.
+ */
+page: number, };
+
+export type CheckInfo = { 
+/**
+ * The check's id.
+ */
+id: number, 
+/**
+ * The date, `YYYY-MM-DD`.
+ */
+date: string, 
+/**
+ * The number as printed.
+ */
+number: string, 
+/**
+ * The bank and account number.
+ */
+account: string, 
+/**
+ * The number of its voucher.
+ */
+voucher: string, 
+/**
+ * Who it pays.
+ */
+payee: string, 
+/**
+ * The amount written on it.
+ */
+amount: string, 
+/**
+ * `Issued` or `Cancelled`.
+ */
+status: string, 
+/**
+ * Why it was cancelled, or empty.
+ */
+reason: string, };
+
+export type CheckRegisterInfo = { 
+/**
+ * The bank accounts to choose from.
+ */
+accounts: Array<ReceiptOption>, 
+/**
+ * The months to choose from, newest first.
+ */
+months: Array<ReceiptOption>, 
+/**
+ * The checks, newest first.
+ */
+checks: Array<CheckInfo>, 
+/**
+ * The page shown, from 1.
+ */
+page: number, 
+/**
+ * Pages in the list.
+ */
+pages: number, 
+/**
+ * Issued checks on all pages.
+ */
+issued: number, 
+/**
+ * Cancelled checks on all pages.
+ */
+cancelled: number, 
+/**
+ * What the issued checks on all pages add up to.
+ */
+issuedTotal: string, };
 
 export type ListAuditLogRequest = { 
 /**

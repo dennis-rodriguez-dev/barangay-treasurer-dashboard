@@ -2078,7 +2078,7 @@ pub struct SaobAmountsInfo {
     pub supplemental: String,
     /// Both together.
     pub total: String,
-    /// What is obligated. Zero until M6.
+    /// What posted disbursement vouchers obligate.
     pub obligations: String,
     /// What is left.
     pub balance: String,
@@ -2159,6 +2159,271 @@ pub struct SaobInfo {
     pub punong_barangay_name: String,
     /// Today, in words.
     pub printed_on: String,
+}
+
+/// `get_voucher_form`: the date the budget items are for (M6-04).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct VoucherFormRequest {
+    /// The voucher's date, `YYYY-MM-DD`, or empty for today.
+    pub date: String,
+}
+
+/// What the voucher form offers (M6-04).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct VoucherFormInfo {
+    /// What to set up first, or empty.
+    pub not_ready: String,
+    /// Today, `YYYY-MM-DD`, the latest date allowed.
+    pub today: String,
+    /// The first day of the start month, or empty.
+    pub earliest: String,
+    /// The active bank accounts.
+    pub bank_accounts: Vec<ReceiptOption>,
+    /// The active suppliers.
+    pub suppliers: Vec<ReceiptOption>,
+    /// The budget items of the date, each with what is left to obligate.
+    pub items: Vec<ReceiptOption>,
+    /// Why there are no budget items, or empty.
+    pub items_note: String,
+    /// Most budget items on one voucher.
+    pub max_lines: u32,
+}
+
+/// One budget item of a voucher as typed (M6-04).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct VoucherLineRequest {
+    /// The budget item.
+    pub item_id: i64,
+    /// The amount as typed.
+    pub amount: String,
+}
+
+/// `preview_voucher` and `post_voucher` (M6-04).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct VoucherRequest {
+    /// The date of the voucher and its check, `YYYY-MM-DD`.
+    pub date: String,
+    /// The supplier paid, or `null` for a typed payee.
+    pub supplier_id: Option<i64>,
+    /// A typed payee's name.
+    pub payee_name: String,
+    /// A typed payee's address, or empty.
+    pub payee_address: String,
+    /// A typed payee's TIN, or empty.
+    pub payee_tin: String,
+    /// What it is for.
+    pub particulars: String,
+    /// The bank account.
+    pub bank_account_id: i64,
+    /// The number printed on the check.
+    pub check_number: String,
+    /// What it is charged to.
+    pub lines: Vec<VoucherLineRequest>,
+}
+
+/// A checked voucher, before it is posted (M6-04).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct VoucherPreviewInfo {
+    /// The date in words.
+    pub date: String,
+    /// Who is paid.
+    pub payee: String,
+    /// The payee's address, or empty.
+    pub address: String,
+    /// The payee's TIN, or empty.
+    pub tin: String,
+    /// What it is for.
+    pub particulars: String,
+    /// The bank and account number.
+    pub account: String,
+    /// The check number.
+    pub check_number: String,
+    /// What it is charged to.
+    pub lines: Vec<LabelledAmount>,
+    /// The amount of the check.
+    pub total: String,
+    /// A warning if the check is more than the bank book balance, or empty.
+    pub warning: String,
+}
+
+/// `list_vouchers`: what to search for, and the page (M6-04).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ListVouchersRequest {
+    /// Part of a number, payee, particulars or check number; empty lists all.
+    pub query: String,
+    /// The page, from 1.
+    pub page: u32,
+}
+
+/// `get_voucher`: which voucher (M6-04).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct VoucherIdRequest {
+    /// The voucher's id.
+    pub id: i64,
+}
+
+/// `cancel_voucher` (M6-04).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct CancelVoucherRequest {
+    /// The voucher's id.
+    pub id: i64,
+    /// Why.
+    pub reason: String,
+}
+
+/// `replace_check` (M6-07).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ReplaceCheckRequest {
+    /// The voucher's id.
+    pub id: i64,
+    /// The number of the new check.
+    pub check_number: String,
+    /// What happened to the old one.
+    pub reason: String,
+}
+
+/// One voucher in the list (M6-04).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct VoucherInfo {
+    /// The voucher's id.
+    pub id: i64,
+    /// The voucher number.
+    pub number: String,
+    /// The date, `YYYY-MM-DD`.
+    pub date: String,
+    /// Who is paid.
+    pub payee: String,
+    /// What it is for.
+    pub particulars: String,
+    /// The bank and account number.
+    pub account: String,
+    /// Its check, or the last one if it is cancelled.
+    pub check_number: String,
+    /// The amount.
+    pub total: String,
+    /// `Posted` or `Cancelled`.
+    pub status: String,
+    /// Why it was cancelled, or empty.
+    pub reason: String,
+}
+
+/// A page of vouchers (M6-04).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct VouchersInfo {
+    /// The vouchers, newest first.
+    pub vouchers: Vec<VoucherInfo>,
+    /// The page shown, from 1.
+    pub page: u32,
+    /// Pages in the list.
+    pub pages: u32,
+    /// Vouchers that match the search.
+    pub total: u32,
+    /// `true` if the user may post a voucher.
+    pub can_post: bool,
+}
+
+/// One voucher, what it is charged to and its checks (M6-04).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct VoucherDetailInfo {
+    /// The voucher.
+    pub voucher: VoucherInfo,
+    /// The payee's address, or empty.
+    pub address: String,
+    /// The payee's TIN, or empty.
+    pub tin: String,
+    /// What it is charged to.
+    pub lines: Vec<LabelledAmount>,
+    /// Its checks, the first one first.
+    pub checks: Vec<CheckInfo>,
+    /// `true` if the user may cancel it now.
+    pub can_cancel: bool,
+    /// `true` if the user may replace its check now.
+    pub can_replace_check: bool,
+}
+
+/// `list_checks`: which checks (M6-07).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ListChecksRequest {
+    /// Only this bank account, or `null` for all.
+    pub bank_account_id: Option<i64>,
+    /// Only this month, or `null` for all.
+    pub month_id: Option<i64>,
+    /// The page, from 1.
+    pub page: u32,
+}
+
+/// One check number used (M6-07).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct CheckInfo {
+    /// The check's id.
+    pub id: i64,
+    /// The date, `YYYY-MM-DD`.
+    pub date: String,
+    /// The number as printed.
+    pub number: String,
+    /// The bank and account number.
+    pub account: String,
+    /// The number of its voucher.
+    pub voucher: String,
+    /// Who it pays.
+    pub payee: String,
+    /// The amount written on it.
+    pub amount: String,
+    /// `Issued` or `Cancelled`.
+    pub status: String,
+    /// Why it was cancelled, or empty.
+    pub reason: String,
+}
+
+/// The check register (M6-07).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct CheckRegisterInfo {
+    /// The bank accounts to choose from.
+    pub accounts: Vec<ReceiptOption>,
+    /// The months to choose from, newest first.
+    pub months: Vec<ReceiptOption>,
+    /// The checks, newest first.
+    pub checks: Vec<CheckInfo>,
+    /// The page shown, from 1.
+    pub page: u32,
+    /// Pages in the list.
+    pub pages: u32,
+    /// Issued checks on all pages.
+    pub issued: u32,
+    /// Cancelled checks on all pages.
+    pub cancelled: u32,
+    /// What the issued checks on all pages add up to.
+    pub issued_total: String,
 }
 
 /// `list_suppliers`: what to search for (M6-02).
@@ -2743,6 +3008,21 @@ mod typescript {
             UpdateSupplierRequest::decl(&config),
             SupplierInfo::decl(&config),
             SuppliersInfo::decl(&config),
+            VoucherFormRequest::decl(&config),
+            VoucherFormInfo::decl(&config),
+            VoucherLineRequest::decl(&config),
+            VoucherRequest::decl(&config),
+            VoucherPreviewInfo::decl(&config),
+            ListVouchersRequest::decl(&config),
+            VoucherIdRequest::decl(&config),
+            CancelVoucherRequest::decl(&config),
+            ReplaceCheckRequest::decl(&config),
+            VoucherInfo::decl(&config),
+            VouchersInfo::decl(&config),
+            VoucherDetailInfo::decl(&config),
+            ListChecksRequest::decl(&config),
+            CheckInfo::decl(&config),
+            CheckRegisterInfo::decl(&config),
             ListAuditLogRequest::decl(&config),
             AuditFieldInfo::decl(&config),
             AuditEntryInfo::decl(&config),
