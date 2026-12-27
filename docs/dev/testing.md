@@ -56,6 +56,12 @@ New tests for each milestone task go into the same suites (unit tests in `crates
 
 It was also seen once in `permission_matrix`. It hits a different test each time, including suites unrelated to the change being tested. The numbers suggest a race when many encrypted databases open at the same moment in one process, but they are too few to prove it. The app opens its database in one place at start-up; whether the app can be affected has not been shown either way.
 
+Later occurrences:
+
+| Date | Where | What happened | Repeat runs |
+| --- | --- | --- | --- |
+| 2026-12-27 | PR #36, local Linux run. The UI tests and web checks were running at the same time | `collections_commands`: two tests failed in one run, both while opening their database (`setup`). The PR changes no code that opens a database | 0 failures in about 220 runs of the suite, four processes at a time; also none in a full rerun or in CI |
+
 To investigate: reproduce it in a loop, compare parallel and single-threaded runs over many more runs, and check how the bundled SQLCipher initialises on first use. Until it is solved, record each new occurrence here. Don't skip or weaken a test, add a silent retry, or change how the database is opened ([decision 0002](decisions/0002-database-encryption-key.md)) to hide it.
 
 ## What still needs the developer
