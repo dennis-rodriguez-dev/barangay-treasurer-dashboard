@@ -47,6 +47,8 @@
   }
 
   function closed() {
+    // The window reports a closing a moment late. By then the dialog may be open again.
+    if (dialog?.open) return;
     open = false;
     onclose?.();
   }
