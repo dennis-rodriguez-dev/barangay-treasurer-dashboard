@@ -1,27 +1,39 @@
 <script lang="ts">
   /**
-   * The annual budget of a fiscal year (M5-03, decision 0020). The Treasurer drafts, posts and
-   * cancels it; the Administrator reads it. Every figure comes from Rust.
+   * The annual and supplemental budgets of a fiscal year (M5-03 to M5-05, decision 0020). The
+   * Treasurer drafts, posts and cancels them and marks continuing items; the Administrator reads
+   * them. Every figure comes from Rust.
    */
   import { tick, untrack } from 'svelte';
   import {
     getBudget,
     getBudgetEntry,
     getBudgetForm,
+    setBudgetItemContinuing,
     startAnnualBudget,
+    startSupplementalBudget,
     type BudgetDetailInfo,
     type BudgetFormInfo,
     type BudgetInfo,
+    type BudgetItemInfo,
   } from '../api/commands';
   import Button from '../components/Button.svelte';
   import DataTable from '../components/DataTable.svelte';
   import SelectField from '../components/SelectField.svelte';
+  import Tabs from '../components/Tabs.svelte';
   import { messageOf, session } from '../session.svelte';
   import BudgetDetail from './budget/BudgetDetail.svelte';
   import BudgetDraft from './budget/BudgetDraft.svelte';
+  import BudgetEntries from './budget/BudgetEntries.svelte';
   import BudgetItems from './budget/BudgetItems.svelte';
   import BudgetTotals from './budget/BudgetTotals.svelte';
 
+  const tabs = [
+    { key: 'budget', label: 'Budget' },
+    { key: 'supplemental', label: 'Supplemental' },
+  ];
+
+  let selected = $state('budget');
   let form = $state<BudgetFormInfo | null>(null);
   let yearId = $state(0);
   let info = $state<BudgetInfo | null>(null);
@@ -85,6 +97,28 @@
     }
   }
 
+  /** Marks a posted item or takes the mark away. The table stays, so the focus does too. */
+  async function mark(item: BudgetItemInfo) {
+    if (busy) return;
+    busy = true;
+    error = '';
+    notice = '';
+    const mine = ++asked;
+    try {
+      await setBudgetItemContinuing({ id: item.id, continuing: !item.continuing });
+      const next = await getBudget({ fiscalYearId: yearId });
+      if (mine !== asked) return;
+      info = next;
+      notice = item.continuing
+        ? `${item.account} (${item.fund}) is no longer continuing. What is left at year end lapses.`
+        : `${item.account} (${item.fund}) is continuing. What is left at year end carries over.`;
+    } catch (failure) {
+      if (!session.handle(failure) && mine === asked) error = messageOf(failure);
+    } finally {
+      busy = false;
+    }
+  }
+
   async function close(message = '') {
     opened = null;
     notice = message;
@@ -101,8 +135,15 @@
       <BudgetDraft
         draft={opened}
         {form}
+        current={info?.items ?? []}
         onclose={close}
-        onposted={(posted) => show(posted, `The budget of ${posted.totals.total} was posted.`)}
+        onposted={(posted) =>
+          show(
+            posted,
+            posted.entry.supplemental
+              ? 'The supplemental budget was posted.'
+              : `The budget of ${posted.totals.total} was posted.`,
+          )}
       />
     {:else}
       <BudgetDetail
@@ -130,61 +171,101 @@
       />
     </div>
     {#if info}
-      <h2 bind:this={heading} tabindex="-1">Budget for {year}: {info.totals.total}</h2>
-      {#if info.canStart && !form.notReady}
-        <div class="toolbar">
-          <Button
-            disabled={busy}
-            onclick={() => open(() => startAnnualBudget({ fiscalYearId: yearId }))}
-          >
-            Start the annual budget
-          </Button>
-        </div>
-      {/if}
-      <BudgetItems
-        caption={`Posted budget items, ${year}`}
-        items={info.items}
-        empty="No budget is posted for this year."
-      />
-      {#if info.items.length > 0}
-        <BudgetTotals totals={info.totals} />
-      {/if}
-      {#if info.entries.length > 0}
-        <div class="entries">
-          <DataTable
-            caption={`Annual budgets, ${year}`}
-            columns={[
-              { key: 'number', label: 'Ordinance', wrap: true },
-              { key: 'date', label: 'Date' },
-              { key: 'items', label: 'Items', align: 'end' },
-              { key: 'total', label: 'Total', align: 'end' },
-              { key: 'status', label: 'Status' },
-              { key: 'reason', label: 'Reason', wrap: true },
-            ]}
-            rows={info.entries.map((entry) => ({
-              id: String(entry.id),
-              number: entry.ordinanceNumber,
-              date: entry.ordinanceDate,
-              items: String(entry.itemCount),
-              total: entry.total,
-              status: entry.status,
-              reason: entry.reason,
-            }))}
-            rowKey="id"
-            maxHeight="20rem"
-          >
-            {#snippet actions(row)}
-              <Button
-                variant="link"
-                disabled={busy}
-                onclick={() => open(() => getBudgetEntry({ id: Number(row.id) }))}
-              >
-                Open<span class="visually-hidden"> {row.number}, {row.status}</span>
+      {@const budget = info}
+      <Tabs label="Budget" {tabs} bind:selected>
+        {#snippet panel(key)}
+          {#if key === 'budget'}
+            <h2 bind:this={heading} tabindex="-1">Budget for {year}: {budget.totals.total}</h2>
+            {#if budget.canStart && !form?.notReady}
+              <div class="toolbar">
+                <Button
+                  disabled={busy}
+                  onclick={() => open(() => startAnnualBudget({ fiscalYearId: yearId }))}
+                >
+                  Start the annual budget
+                </Button>
+              </div>
+            {/if}
+            {#snippet marking(item: BudgetItemInfo)}
+              <Button variant="link" onclick={() => mark(item)}>
+                {item.continuing ? 'Remove mark' : 'Mark continuing'}<span class="visually-hidden">
+                  {item.account}, {item.fund}
+                </span>
               </Button>
             {/snippet}
-          </DataTable>
-        </div>
-      {/if}
+            <BudgetItems
+              caption={`Posted budget items, ${year}`}
+              items={budget.items}
+              empty="No budget is posted for this year."
+              marks
+              actions={budget.canMark && budget.items.length > 0 ? marking : undefined}
+            />
+            {#if budget.items.length > 0}
+              <BudgetTotals totals={budget.totals} />
+            {/if}
+            {#if budget.continuing.length > 0}
+              <div class="section">
+                <DataTable
+                  caption={`Continuing from earlier years: ${budget.continuingTotal}`}
+                  columns={[
+                    { key: 'year', label: 'Year' },
+                    { key: 'classLabel', label: 'Class', wrap: true },
+                    { key: 'account', label: 'Expense account', wrap: true },
+                    { key: 'fund', label: 'Fund' },
+                    { key: 'amount', label: 'Amount', align: 'end' },
+                  ]}
+                  rows={budget.continuing.map(({ year, item }) => ({
+                    id: String(item.id),
+                    year: String(year),
+                    classLabel: item.classLabel,
+                    account: item.account,
+                    fund: item.fund,
+                    amount: item.amount,
+                  }))}
+                  rowKey="id"
+                  maxHeight="20rem"
+                />
+                <p class="note">These are not part of the {year} budget total above.</p>
+              </div>
+            {/if}
+            {#if budget.entries.length > 0}
+              <div class="section">
+                <BudgetEntries
+                  caption={`Annual budgets, ${year}`}
+                  entries={budget.entries}
+                  disabled={busy}
+                  onopen={(id) => open(() => getBudgetEntry({ id }))}
+                />
+              </div>
+            {/if}
+          {:else}
+            <h2 bind:this={heading} tabindex="-1">Supplemental budgets for {year}</h2>
+            <p class="note">
+              A later ordinance that changes the posted budget, from its date. The Budget tab shows
+              each item with these changes included.
+            </p>
+            {#if budget.canStartSupplemental && !form?.notReady}
+              <div class="toolbar">
+                <Button
+                  disabled={busy}
+                  onclick={() => open(() => startSupplementalBudget({ fiscalYearId: yearId }))}
+                >
+                  Start a supplemental budget
+                </Button>
+              </div>
+            {:else if budget.items.length === 0}
+              <p class="message warning">Post the annual budget of {year} first.</p>
+            {/if}
+            <BudgetEntries
+              caption={`Supplemental budgets, ${year}`}
+              entries={budget.supplementals}
+              supplemental
+              disabled={busy}
+              onopen={(id) => open(() => getBudgetEntry({ id }))}
+            />
+          {/if}
+        {/snippet}
+      </Tabs>
     {:else if !error}
       <p role="status">Loading the budget…</p>
     {/if}
@@ -200,7 +281,10 @@
   .toolbar {
     margin-bottom: 1rem;
   }
-  .entries {
+  .section {
     margin-top: 1rem;
+  }
+  .note {
+    color: var(--text-muted);
   }
 </style>

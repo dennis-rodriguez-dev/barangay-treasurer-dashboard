@@ -13,7 +13,7 @@ import {
 } from './fixtures';
 import type { Page } from '@playwright/test';
 
-// The Budget page (M5-02, M5-03, decision 0020). The amounts and rules come from Rust; the
+// The Budget page (M5-02 to M5-05, decision 0020). The amounts and rules come from Rust; the
 // stand-in mimics them. The rules are tested in Rust (budget.rs and budget_commands.rs in
 // crates/storage/tests).
 
@@ -196,8 +196,139 @@ test('the Administrator reads the budget and can change nothing', async ({ page,
   await page.getByRole('button', { name: 'Open Ordinance No. 1, Posted' }).click();
   await expect(page.getByRole('region', { name: 'Budget items' })).toContainText('₱100.00');
   await expect(
-    page.getByRole('main').getByRole('button', { name: /Start|Cancel|Edit|Remove|Discard/ }),
+    page.getByRole('main').getByRole('button', { name: /Start|Cancel|Edit|Remove|Discard|Mark/ }),
   ).toHaveCount(0);
+  await page.getByRole('button', { name: 'Back to the budget' }).click();
+  await supplementalTab(page).click();
+  await expect(page.getByText('No supplemental budgets for this year.')).toBeVisible();
+  await expect(page.getByRole('tabpanel').getByRole('button', { name: /Start|Mark/ })).toHaveCount(
+    0,
+  );
+});
+
+const supplementalTab = (page: Page) => page.getByRole('tab', { name: 'Supplemental' });
+
+/** Starts a supplemental draft that is paid from savings, dated 1 June. */
+async function startSupplemental(page: Page) {
+  await supplementalTab(page).click();
+  await page.getByRole('button', { name: 'Start a supplemental budget' }).press('Enter');
+  await expect(
+    page.getByRole('heading', { name: 'Supplemental budget for 2026: draft' }),
+  ).toBeFocused();
+  await field(page, 'Ordinance number').fill('Ordinance No. 7');
+  await page.getByLabel('Ordinance date').fill('2026-06-01');
+  await page.getByRole('combobox', { name: 'Money from' }).selectOption({ label: 'Savings' });
+}
+
+const change = (page: Page) => page.getByRole('combobox', { name: 'Change' });
+
+test('the Treasurer moves savings by keyboard and the total budget stays the same', async ({
+  page,
+  openApp,
+}) => {
+  await openApp({ ...READY, budgetItems: 3 });
+  await logIn(page, TREASURER);
+  await openBudget(page);
+  await page.getByRole('tab', { name: 'Budget', exact: true }).press('ArrowRight');
+  await expect(page.getByRole('heading', { name: 'Supplemental budgets for 2026' })).toBeVisible();
+  await startSupplemental(page);
+
+  // An item keeps its class, and the page says what it has now.
+  await account(page).selectOption({ label: '5-09-100 Synthetic Expense 1' });
+  await expect(page.getByText('This item has ₱100.00 in the posted budget.')).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'Class' })).toHaveValue('2');
+  await change(page).selectOption({ label: 'Take out' });
+  await field(page, 'Amount').fill('40');
+  await field(page, 'Amount').press('Enter');
+  await expect(page.getByText('The item was added.')).toBeVisible();
+  await expect(change(page)).toHaveValue('1');
+  await page.getByRole('button', { name: 'Check and continue' }).press('Enter');
+  await expect(page.getByRole('alert')).toContainText('₱0.00 is added and ₱40.00 is taken out');
+  await account(page).selectOption({ label: '5-04-020 Machinery and Equipment' });
+  await expect(page.getByText('This item is not in the posted budget yet.')).toBeVisible();
+  await add(page, 'Capital Outlay', '5-04-020 Machinery and Equipment', '40');
+  await expect(page.getByText('Change in the total budget: ₱0.00')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Edit 5-09-100 Synthetic Expense 1, GF' }).click();
+  await expect(change(page)).toHaveValue('2');
+  await expect(field(page, 'Amount')).toHaveValue('40.00');
+  await page.getByRole('button', { name: 'Clear' }).click();
+
+  await page.getByRole('button', { name: 'Check and continue' }).press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Post the supplemental budget for 2026?' });
+  for (const text of ['Ordinance No. 7', 'Savings', 'Change in the total budget']) {
+    await expect(dialog).toContainText(text);
+  }
+  await expect(dialog.getByRole('button', { name: 'Go back' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  await expect(
+    page.getByRole('heading', { name: 'Supplemental budget for 2026: Posted' }),
+  ).toBeFocused();
+
+  await page.getByRole('button', { name: 'Back to the budget' }).press('Enter');
+  await expect(page.getByRole('heading', { name: 'Supplemental budgets for 2026' })).toBeFocused();
+  await supplementalTab(page).press('ArrowLeft');
+  await expect(page.getByRole('heading', { name: 'Budget for 2026: ₱300.00' })).toBeVisible();
+  const items = page.getByRole('region', { name: 'Posted budget items' });
+  await expect(items.getByRole('row', { name: /Synthetic Expense 1/ })).toContainText('₱60.00');
+  await expect(items.getByRole('row', { name: /Machinery/ })).toContainText('₱40.00');
+});
+
+test('a supplemental budget is cancelled with a reason and gives the amounts back', async ({
+  page,
+  openApp,
+}) => {
+  await openApp({ ...READY, budgetItems: 3 });
+  await logIn(page, TREASURER);
+  await openBudget(page);
+  await startSupplemental(page);
+  await page.getByRole('combobox', { name: 'Money from' }).selectOption({ label: 'New revenue' });
+  await add(page, OPERATING, '5-02-030 Office Supplies Expenses', '25.50');
+  await page.getByRole('button', { name: 'Check and continue' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Post' }).click();
+  await expect(page.getByText('The supplemental budget was posted.')).toBeVisible();
+  await page.getByRole('button', { name: 'Cancel this budget' }).click();
+  await field(page, 'Reason').fill('Wrong ordinance');
+  await page.keyboard.press('Enter');
+  await expect(
+    page.getByRole('heading', { name: 'Supplemental budget for 2026: Cancelled' }),
+  ).toBeFocused();
+  await page.getByRole('button', { name: 'Back to the budget' }).click();
+  await expect(page.getByRole('row', { name: /Ordinance No. 7/ })).toContainText('₱25.50');
+  await expect(page.getByRole('button', { name: 'Start a supplemental budget' })).toBeVisible();
+  await page.getByRole('tab', { name: 'Budget', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Budget for 2026: ₱300.00' })).toBeVisible();
+});
+
+test('a marked item continues into the next year, outside its total', async ({ page, openApp }) => {
+  await openApp({ ...READY, fiscalYears: [2026, 2027], budgetItems: 3 });
+  await logIn(page, TREASURER);
+  await openBudget(page);
+  const row = page.getByRole('row', { name: /Synthetic Expense 2/ });
+  await expect(row).toContainText('No');
+  await row.getByRole('button', { name: 'Mark continuing' }).press('Enter');
+  await expect(page.getByText('What is left at year end carries over.')).toBeVisible();
+  await expect(row).toContainText('Yes');
+  // The focus stays on the row's button.
+  await expect(row.getByRole('button', { name: 'Remove mark' })).toBeFocused();
+
+  const year = page.getByRole('combobox', { name: 'Fiscal year' });
+  await year.selectOption('2027');
+  await expect(page.getByRole('heading', { name: 'Budget for 2027: ₱0.00' })).toBeVisible();
+  const carried = page.getByRole('region', { name: 'Continuing from earlier years: ₱100.00' });
+  await expect(carried.getByRole('row', { name: /Synthetic Expense 2/ })).toContainText('2026');
+  await expect(page.getByText('not part of the 2027 budget total')).toBeVisible();
+  await supplementalTab(page).click();
+  await expect(page.getByText('Post the annual budget of 2027 first.')).toBeVisible();
+
+  await year.selectOption('2026');
+  await page.getByRole('tab', { name: 'Budget', exact: true }).click();
+  await row.getByRole('button', { name: 'Remove mark' }).click();
+  await expect(page.getByText('What is left at year end lapses.')).toBeVisible();
+  await year.selectOption('2027');
+  await expect(page.getByRole('heading', { name: 'Budget for 2027: ₱0.00' })).toBeVisible();
+  await expect(carried).toHaveCount(0);
 });
 
 test('the page says what to set up first', async ({ page, openApp }) => {
@@ -219,6 +350,18 @@ for (const size of [
     await openBudget(page);
     await expect(page.getByRole('heading', { name: 'Budget for 2026: ₱6,000.00' })).toBeVisible();
     await expectFitsWidth(page);
+    await startSupplemental(page);
+    await account(page).selectOption({ label: '5-09-100 Synthetic Expense 1' });
+    await change(page).selectOption({ label: 'Take out' });
+    await field(page, 'Amount').fill('99,999,999.99');
+    await field(page, 'Amount').press('Enter');
+    await expect(page.getByText('The item was added.')).toBeVisible();
+    await expectFitsWidth(page);
+    await page.getByRole('button', { name: 'Back to the budget' }).click();
+    await expect(page.getByRole('region', { name: 'Supplemental budgets' })).toBeVisible();
+    await expectFitsWidth(page);
+    await page.getByRole('tab', { name: 'Budget', exact: true }).click();
+    await page.getByRole('button', { name: 'Mark continuing' }).first().click();
     await page.getByRole('combobox', { name: 'Fiscal year' }).selectOption('2027');
     await page.getByRole('button', { name: 'Start the annual budget' }).click();
     await add(page, OPERATING, '5-02-030 Office Supplies Expenses', '99,999,999.99');

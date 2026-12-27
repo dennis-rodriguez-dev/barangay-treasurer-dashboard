@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * The draft of an annual budget (M5-02, decision 0020). Each item is saved as it is added, so
+   * The draft of an annual or supplemental budget (M5-02, M5-04, decision 0020). Each item is saved as it is added, so
    * the automatic lock loses nothing. A draft counts nowhere until it is posted. Rust checks
    * every rule and adds up the items.
    */
@@ -32,16 +32,20 @@
     /** The draft to start with; the screen keeps its own copy as it changes. */
     draft: BudgetDetailInfo;
     form: BudgetFormInfo;
+    /** The year's posted items, which a supplemental budget changes. */
+    current: BudgetItemInfo[];
     /** Back to the year's budget, with a message to show there. */
     onclose: (message?: string) => void;
     onposted: (posted: BudgetDetailInfo) => void;
   }
 
-  let { draft, form, onclose, onposted }: Props = $props();
+  let { draft, form, current, onclose, onposted }: Props = $props();
 
   let detail = $state(untrack(() => draft));
   let number = $state(untrack(() => draft.entry.ordinanceNumber));
   let date = $state(untrack(() => draft.entry.ordinanceDate));
+  /** The source's position in the form's list, from 1; 0 is none. */
+  let sourceNumber = $state(untrack(() => positionOf(form.sources, draft.entry.fundingSource)));
   let error = $state('');
   let notice = $state('');
   let busy = $state(false);
@@ -53,6 +57,8 @@
   let accountId = $state(0);
   let fundId = $state(untrack(() => form.defaultFundId ?? 0));
   let amount = $state('');
+  /** 1 adds the amount to the item, 2 takes it out. */
+  let change = $state(1);
   let itemError = $state('');
   let itemForm = $state<HTMLFormElement>();
 
@@ -64,6 +70,15 @@
   let heading = $state<HTMLHeadingElement>();
 
   const id = $derived(detail.entry.id);
+  const supplemental = $derived(detail.entry.supplemental);
+  const name = $derived(
+    `${supplemental ? 'Supplemental' : 'Annual'} budget for ${detail.entry.year}`,
+  );
+  const sources = $derived(form.sources.map(({ label }, index) => ({ id: index + 1, label })));
+  /** The posted item that the typed account and fund change, if there is one. */
+  const changed = $derived(
+    current.find((item) => item.accountId === accountId && item.fundId === fundId),
+  );
   const classes = $derived(form.classes.map(({ label }, index) => ({ id: index + 1, label })));
   const summary = $derived(
     preview
@@ -71,17 +86,33 @@
           { label: 'Fiscal year', value: String(preview.entry.year) },
           { label: 'Ordinance number', value: preview.entry.ordinanceNumber },
           { label: 'Ordinance date', value: preview.entry.ordinanceDate },
+          ...(supplemental ? [{ label: 'Money from', value: preview.entry.fundingLabel }] : []),
           { label: 'Items', value: String(preview.entry.itemCount) },
           ...[...preview.totals.classes, ...preview.totals.funds].map(({ label, amount }) => ({
             label,
             value: amount,
           })),
-          { label: 'Total', value: preview.totals.total },
+          ...(supplemental
+            ? [
+                { label: 'Added', value: preview.totals.added },
+                { label: 'Taken out', value: preview.totals.reduced },
+                { label: 'Change in the total budget', value: preview.totals.total },
+              ]
+            : [{ label: 'Total', value: preview.totals.total }]),
         ]
       : [],
   );
 
   $effect(() => heading?.focus());
+
+  function positionOf(list: { key: string }[], key: string): number {
+    return list.findIndex((option) => option.key === key) + 1;
+  }
+
+  /** An item keeps the class it has in the posted budget. */
+  function takeClass() {
+    if (supplemental && changed) classNumber = positionOf(form.classes, changed.expenseClass);
+  }
 
   /** Runs one command at a time; `show` gets a refusal's message. */
   async function run(
@@ -104,8 +135,20 @@
   /** Saves the ordinance if it was changed on this screen. */
   async function keepOrdinance() {
     const { ordinanceNumber, ordinanceDate } = detail.entry;
-    if (number === ordinanceNumber && date === ordinanceDate) return;
-    detail = await saveBudgetOrdinance({ id, ordinanceNumber: number, ordinanceDate: date });
+    const fundingSource = form.sources[sourceNumber - 1]?.key ?? '';
+    if (
+      number === ordinanceNumber &&
+      date === ordinanceDate &&
+      fundingSource === detail.entry.fundingSource
+    ) {
+      return;
+    }
+    detail = await saveBudgetOrdinance({
+      id,
+      ordinanceNumber: number,
+      ordinanceDate: date,
+      fundingSource,
+    });
     number = detail.entry.ordinanceNumber;
     date = detail.entry.ordinanceDate;
   }
@@ -122,6 +165,7 @@
     itemId = null;
     accountId = 0;
     amount = '';
+    change = 1;
     itemError = '';
   }
 
@@ -136,7 +180,15 @@
     void run(
       async () => {
         const expenseClass = form.classes[classNumber - 1]?.key ?? '';
-        detail = await saveBudgetItem({ id, itemId, accountId, fundId, expenseClass, amount });
+        detail = await saveBudgetItem({
+          id,
+          itemId,
+          accountId,
+          fundId,
+          expenseClass,
+          amount,
+          reduces: change === 2,
+        });
         notice = itemId === null ? 'The item was added.' : 'The item was changed.';
         clearItem();
       },
@@ -150,10 +202,11 @@
     notice = '';
     itemError = '';
     itemId = item.id;
-    classNumber = form.classes.findIndex(({ key }) => key === item.expenseClass) + 1;
+    classNumber = positionOf(form.classes, item.expenseClass);
     accountId = item.accountId;
     fundId = item.fundId;
-    amount = item.amount.replace('₱', '');
+    amount = item.amount.replace(/[-₱]/g, '');
+    change = item.reduces ? 2 : 1;
     void focusAccount();
   }
 
@@ -211,17 +264,35 @@
   }
 </script>
 
-<h2 bind:this={heading} tabindex="-1">Annual budget for {detail.entry.year}: draft</h2>
+<h2 bind:this={heading} tabindex="-1">{name}: draft</h2>
 <p class="intro">
   A draft counts nowhere until it is posted. Each item is saved as you add it, so you can stop and
   come back later.
+  {#if supplemental}
+    It changes the budget from its ordinance date. Savings and realignment move money between items,
+    so what is added must equal what is taken out.
+  {/if}
 </p>
 {#if notice}<p class="message info" role="status">{notice}</p>{/if}
 {#if error}<p class="message error" role="alert">{error}</p>{/if}
 
-<form class="ordinance" aria-label="Ordinance" onsubmit={saveOrdinance} novalidate>
+<form
+  class="ordinance"
+  class:supplemental
+  aria-label="Ordinance"
+  onsubmit={saveOrdinance}
+  novalidate
+>
   <TextField label="Ordinance number" bind:value={number} maxlength={40} />
   <DateField label="Ordinance date" bind:value={date} max={form.today} />
+  {#if supplemental}
+    <SelectField
+      label="Money from"
+      bind:value={sourceNumber}
+      options={sources}
+      placeholder="Choose a source"
+    />
+  {/if}
   <div class="button">
     <Button type="submit" variant="secondary" disabled={busy}>Save ordinance</Button>
   </div>
@@ -235,7 +306,7 @@
   novalidate
 >
   <h3>{itemId === null ? 'Add an item' : 'Change an item'}</h3>
-  <div class="fields">
+  <div class="fields" class:supplemental>
     <SelectField
       label="Class"
       bind:value={classNumber}
@@ -247,10 +318,28 @@
       bind:value={accountId}
       options={form.accounts}
       placeholder="Choose an expense account"
+      onchange={takeClass}
     />
-    <SelectField label="Fund" bind:value={fundId} options={form.funds} />
+    <SelectField label="Fund" bind:value={fundId} options={form.funds} onchange={takeClass} />
+    {#if supplemental}
+      <SelectField
+        label="Change"
+        bind:value={change}
+        options={[
+          { id: 1, label: 'Add' },
+          { id: 2, label: 'Take out' },
+        ]}
+      />
+    {/if}
     <PesoField label="Amount" bind:value={amount} />
   </div>
+  {#if supplemental && accountId !== 0}
+    <p class="intro">
+      {changed
+        ? `This item has ${changed.amount} in the posted budget.`
+        : 'This item is not in the posted budget yet.'}
+    </p>
+  {/if}
   {#if itemError}<p class="message error" role="alert">{itemError}</p>{/if}
   <div class="toolbar">
     <Button type="submit" variant="secondary" disabled={busy}>
@@ -273,7 +362,15 @@
 {#if detail.items.length > 0}
   <BudgetTotals totals={detail.totals} />
 {/if}
-<p class="total">Total of the draft: <strong>{detail.totals.total}</strong></p>
+{#if supplemental}
+  <p class="total">
+    Added: <strong>{detail.totals.added}</strong> · Taken out:
+    <strong>{detail.totals.reduced}</strong> · Change in the total budget:
+    <strong>{detail.totals.total}</strong>
+  </p>
+{:else}
+  <p class="total">Total of the draft: <strong>{detail.totals.total}</strong></p>
+{/if}
 
 <div class="toolbar">
   <Button {busy} busyLabel="Checking…" onclick={check}>Check and continue</Button>
@@ -292,7 +389,7 @@
 
 <ConfirmPost
   bind:open={confirming}
-  title={`Post the annual budget for ${detail.entry.year}?`}
+  title={`Post the ${name.charAt(0).toLowerCase()}${name.slice(1)}?`}
   {summary}
   onpost={post}
   error={postError}
@@ -320,6 +417,12 @@
   }
   .ordinance {
     grid-template-columns: minmax(0, 18rem) minmax(0, 12rem) auto;
+  }
+  .ordinance.supplemental {
+    grid-template-columns: repeat(3, minmax(0, 14rem)) auto;
+  }
+  .fields.supplemental {
+    grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
   }
   /* Level with the fields, below their labels. */
   .button {

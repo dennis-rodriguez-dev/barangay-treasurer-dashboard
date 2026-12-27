@@ -8,19 +8,22 @@
     caption: string;
     items: BudgetItemInfo[];
     empty: string;
+    /** Shows which items are marked as continuing. */
+    marks?: boolean;
     /** Buttons for one item, given its id. */
     actions?: Snippet<[BudgetItemInfo]>;
   }
 
-  let { caption, items, empty, actions }: Props = $props();
+  let { caption, items, empty, marks = false, actions }: Props = $props();
 
   const rows = $derived(
-    items.map(({ id, classLabel, account, fund, amount }) => ({
+    items.map(({ id, classLabel, account, fund, amount, continuing }) => ({
       id: String(id),
       classLabel,
       account,
       fund,
       amount,
+      continuing: continuing ? 'Yes' : 'No',
     })),
   );
   const itemOf = (id: string) => items.find((item) => String(item.id) === id);
@@ -38,6 +41,7 @@
     { key: 'account', label: 'Expense account', wrap: true },
     { key: 'fund', label: 'Fund' },
     { key: 'amount', label: 'Amount', align: 'end' },
+    ...(marks ? [{ key: 'continuing' as const, label: 'Continuing' }] : []),
   ]}
   {rows}
   rowKey="id"

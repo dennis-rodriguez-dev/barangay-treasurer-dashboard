@@ -5,8 +5,8 @@
 use chrono::Datelike;
 use rusqlite::Connection;
 use treasurer_core::auth::Moment;
-use treasurer_core::budget::{BudgetItemDetails, ExpenseClass, Ordinance};
-use treasurer_core::{Permission, Role, format_iso_date, ph_date_of};
+use treasurer_core::budget::{BudgetItemDetails, ExpenseClass, FundingSource, Ordinance};
+use treasurer_core::{Money, Permission, Role, format_iso_date, ph_date_of};
 
 use super::collections::fund_options;
 use super::guard::CommandContext;
@@ -14,12 +14,12 @@ use super::table;
 use super::types::{
     AccountClassOption, BudgetDetailInfo, BudgetEntryInfo, BudgetFormInfo, BudgetIdRequest,
     BudgetInfo, BudgetItemInfo, BudgetRequest, BudgetTotalsInfo, CancelBudgetRequest, CommandError,
-    LabelledAmount, ReceiptOption, RemoveBudgetItemRequest, SaveBudgetItemRequest,
-    SaveBudgetOrdinanceRequest,
+    ContinuingItemInfo, LabelledAmount, ReceiptOption, RemoveBudgetItemRequest,
+    SaveBudgetItemRequest, SaveBudgetOrdinanceRequest, SetContinuingRequest,
 };
 use crate::accounts::search_accounts;
-use crate::budget::{self, BudgetEntry, BudgetLine, BudgetStatus, BudgetTotals};
-use crate::error::StorageResult;
+use crate::budget::{self, BudgetEntry, BudgetKind, BudgetLine, BudgetStatus, BudgetTotals};
+use crate::error::{StorageError, StorageResult};
 use crate::fiscal_years::list_fiscal_years;
 
 /// `get_budget_form`: the fiscal years, and what a budget item can use.
@@ -81,6 +81,13 @@ pub fn get_budget_form(
                     label: class.label().to_owned(),
                 })
                 .collect(),
+            sources: FundingSource::ALL
+                .into_iter()
+                .map(|source| AccountClassOption {
+                    key: source.key().to_owned(),
+                    label: source.label().to_owned(),
+                })
+                .collect(),
         })
     })
 }
@@ -95,16 +102,37 @@ pub fn get_budget(
         let c = guarded.database.connection();
         let role = guarded.actor.role;
         let items = budget::posted_items(c, request.fiscal_year_id)?;
-        let entries = budget::list_entries(c, request.fiscal_year_id)?;
-        let is_free = is_free(&entries);
+        let may_change = role.allows(Permission::BudgetManage);
+        let annual = budget::list_entries(c, request.fiscal_year_id, BudgetKind::Annual)?;
+        let later = budget::list_entries(c, request.fiscal_year_id, BudgetKind::Supplemental)?;
+        let can_start_annual = may_change && can_start(BudgetKind::Annual, &annual, &later);
+        let can_start_supplemental =
+            may_change && can_start(BudgetKind::Supplemental, &annual, &later);
+        let continuing = budget::continuing_items(c, request.fiscal_year_id)?;
+        let continuing_total = Money::checked_sum(continuing.iter().map(|c| c.item.amount))
+            .map_err(StorageError::from)?;
         Ok(BudgetInfo {
             totals: totals_info(budget::totals(&items)?),
             items: items.into_iter().map(item_info).collect(),
-            can_start: role.allows(Permission::BudgetManage) && is_free,
-            entries: entries
+            can_start: can_start_annual,
+            entries: annual
                 .into_iter()
-                .map(|entry| entry_info(entry, role, is_free))
+                .map(|entry| entry_info(entry, role, can_start_annual))
                 .collect(),
+            supplementals: later
+                .into_iter()
+                .map(|entry| entry_info(entry, role, can_start_supplemental))
+                .collect(),
+            can_start_supplemental,
+            can_mark: may_change,
+            continuing: continuing
+                .into_iter()
+                .map(|continuing| ContinuingItemInfo {
+                    year: continuing.year,
+                    item: item_info(continuing.item),
+                })
+                .collect(),
+            continuing_total: continuing_total.to_string(),
         })
     })
 }
@@ -139,6 +167,41 @@ pub fn start_annual_budget(
     })
 }
 
+/// `start_supplemental_budget`: starts an empty draft and returns it.
+pub fn start_supplemental_budget(
+    context: &mut CommandContext,
+    request: BudgetRequest,
+    now: Moment,
+) -> Result<BudgetDetailInfo, CommandError> {
+    context.run(&table::START_SUPPLEMENTAL_BUDGET, now, |guarded| {
+        let role = guarded.actor.role;
+        let id = budget::start_supplemental_budget(
+            guarded.database,
+            &guarded.actor,
+            request.fiscal_year_id,
+            now.utc,
+        )?;
+        Ok(detail(guarded.database.connection(), id, role)?)
+    })
+}
+
+/// `set_budget_item_continuing`: marks a posted item, or takes the mark away.
+pub fn set_budget_item_continuing(
+    context: &mut CommandContext,
+    request: SetContinuingRequest,
+    now: Moment,
+) -> Result<(), CommandError> {
+    context.run(&table::SET_BUDGET_ITEM_CONTINUING, now, |guarded| {
+        budget::set_continuing(
+            guarded.database,
+            &guarded.actor,
+            request.id,
+            request.continuing,
+        )?;
+        Ok(())
+    })
+}
+
 /// `copy_cancelled_budget`: starts a draft from a cancelled budget and
 /// returns it.
 pub fn copy_cancelled_budget(
@@ -166,7 +229,17 @@ pub fn save_budget_ordinance(
             number: request.ordinance_number,
             date: request.ordinance_date,
         };
-        budget::save_ordinance(guarded.database, &guarded.actor, request.id, &ordinance)?;
+        let source = match request.funding_source.as_str() {
+            "" => None,
+            key => Some(FundingSource::from_key(key).map_err(StorageError::from)?),
+        };
+        budget::save_ordinance(
+            guarded.database,
+            &guarded.actor,
+            request.id,
+            &ordinance,
+            source,
+        )?;
         Ok(detail(guarded.database.connection(), request.id, role)?)
     })
 }
@@ -184,6 +257,7 @@ pub fn save_budget_item(
             account_id: request.account_id,
             expense_class: request.expense_class,
             amount: request.amount,
+            reduces: request.reduces,
         };
         budget::save_budget_item(
             guarded.database,
@@ -274,27 +348,39 @@ pub fn cancel_budget(
 fn detail(connection: &Connection, id: i64, role: Role) -> StorageResult<BudgetDetailInfo> {
     let entry = budget::get_entry(connection, id)?;
     let lines = budget::get_budget_lines(connection, id)?;
-    let is_free = is_free(&budget::list_entries(connection, entry.fiscal_year_id)?);
+    let list = |kind| budget::list_entries(connection, entry.fiscal_year_id, kind);
+    let can_start = can_start(
+        entry.kind,
+        &list(BudgetKind::Annual)?,
+        &list(BudgetKind::Supplemental)?,
+    );
     Ok(BudgetDetailInfo {
-        entry: entry_info(entry, role, is_free),
+        entry: entry_info(entry, role, can_start),
         totals: totals_info(budget::totals(&lines)?),
         items: lines.into_iter().map(item_info).collect(),
     })
 }
 
-/// Whether a year's annual budget can be started: it has no draft and no
-/// posted one.
-fn is_free(entries: &[BudgetEntry]) -> bool {
-    entries
-        .iter()
-        .all(|entry| entry.status == BudgetStatus::Cancelled)
+/// Whether a year can take a new draft of `kind`. It has one draft of each
+/// kind at most. An annual budget needs a year with no posted one, and a
+/// supplemental budget needs a posted annual one.
+fn can_start(kind: BudgetKind, annual: &[BudgetEntry], supplemental: &[BudgetEntry]) -> bool {
+    let has = |entries: &[BudgetEntry], status| entries.iter().any(|e| e.status == status);
+    let has_annual = has(annual, BudgetStatus::Posted);
+    match kind {
+        BudgetKind::Annual => !has_annual && !has(annual, BudgetStatus::Draft),
+        BudgetKind::Supplemental => has_annual && !has(supplemental, BudgetStatus::Draft),
+    }
 }
 
-fn entry_info(entry: BudgetEntry, role: Role, is_free: bool) -> BudgetEntryInfo {
+fn entry_info(entry: BudgetEntry, role: Role, can_start: bool) -> BudgetEntryInfo {
     let may_change = role.allows(Permission::BudgetManage);
     BudgetEntryInfo {
         id: entry.id,
         year: entry.year,
+        supplemental: entry.kind == BudgetKind::Supplemental,
+        funding_source: entry.source.map_or("", FundingSource::key).to_owned(),
+        funding_label: entry.source.map_or("", FundingSource::label).to_owned(),
         ordinance_number: entry.ordinance.number,
         ordinance_date: entry.ordinance.date,
         item_count: entry.item_count,
@@ -308,7 +394,7 @@ fn entry_info(entry: BudgetEntry, role: Role, is_free: bool) -> BudgetEntryInfo 
         reason: entry.reason.unwrap_or_default(),
         can_edit: may_change && entry.status == BudgetStatus::Draft,
         can_cancel: may_change && entry.status == BudgetStatus::Posted,
-        can_copy: may_change && is_free && entry.status == BudgetStatus::Cancelled,
+        can_copy: may_change && can_start && entry.status == BudgetStatus::Cancelled,
     }
 }
 
@@ -322,6 +408,8 @@ fn item_info(line: BudgetLine) -> BudgetItemInfo {
         account: line.account,
         fund: line.fund_code,
         amount: line.amount.to_string(),
+        reduces: line.amount.is_negative(),
+        continuing: line.is_continuing,
     }
 }
 
@@ -343,6 +431,8 @@ fn totals_info(totals: BudgetTotals) -> BudgetTotalsInfo {
                 amount: amount.to_string(),
             })
             .collect(),
+        added: totals.added.to_string(),
+        reduced: totals.reduced.to_string(),
         total: totals.total.to_string(),
     }
 }

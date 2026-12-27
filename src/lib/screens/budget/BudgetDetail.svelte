@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * A posted or cancelled annual budget (M5-03). It is never edited or deleted, only cancelled
+   * A posted or cancelled annual or supplemental budget (M5-03, M5-04). It is never edited or deleted, only cancelled
    * with a reason, and a cancelled one can be the start of a new draft.
    */
   import { tick, untrack } from 'svelte';
@@ -34,6 +34,7 @@
   let heading = $state<HTMLHeadingElement>();
 
   const entry = $derived(detail.entry);
+  const kind = $derived(entry.supplemental ? 'supplemental' : 'annual');
 
   $effect(() => heading?.focus());
 
@@ -70,7 +71,9 @@
   }
 </script>
 
-<h2 bind:this={heading} tabindex="-1">Annual budget for {entry.year}: {entry.status}</h2>
+<h2 bind:this={heading} tabindex="-1">
+  {entry.supplemental ? 'Supplemental' : 'Annual'} budget for {entry.year}: {entry.status}
+</h2>
 {#if notice}<p class="message info" role="status">{notice}</p>{/if}
 {#if error}<p class="message error" role="alert">{error}</p>{/if}
 {#if entry.reason}
@@ -97,6 +100,10 @@
 </div>
 <p>
   {entry.ordinanceNumber || 'No ordinance number yet'} · {entry.ordinanceDate || 'No date yet'} ·
+  {#if entry.supplemental}
+    {entry.fundingLabel} · Added: <strong>{detail.totals.added}</strong> · Taken out:
+    <strong>{detail.totals.reduced}</strong> · Change in the total budget:
+  {/if}
   <strong>{detail.totals.total}</strong>
 </p>
 <BudgetItems caption="Budget items" items={detail.items} empty="No items yet." />
@@ -104,7 +111,7 @@
   <BudgetTotals totals={detail.totals} />
 {/if}
 
-<Dialog bind:open={cancelling} title={`Cancel the annual budget for ${entry.year}?`} {busy}>
+<Dialog bind:open={cancelling} title={`Cancel the ${kind} budget for ${entry.year}?`} {busy}>
   <form onsubmit={cancel} novalidate>
     <p>It no longer counts. You can start a new draft from it afterwards. This can't be undone.</p>
     <TextField label="Reason" bind:value={reason} maxlength={200} autofocus />

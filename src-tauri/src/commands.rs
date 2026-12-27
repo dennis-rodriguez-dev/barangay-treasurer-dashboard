@@ -33,9 +33,10 @@ use treasurer_storage::commands::{
     RemoveBudgetItemRequest, ReopenMonthRequest, RestoreFileInfo, RestorePreview, RestoreRequest,
     RestoreResult, SaveBarangayProfileRequest, SaveBudgetItemRequest, SaveBudgetOrdinanceRequest,
     SaveDisplayRequest, SaveNumberingRequest, SaveSecuritySettingsRequest, SaveSignatoriesRequest,
-    SecuritySettingsInfo, SessionInfo, SetActiveRequest, SetFeatureEnabledRequest, SettingsInfo,
-    SetupResponse, UpdateAccountRequest, UpdateBankAccountRequest, UpdateBookletRequest,
-    UpdateFundRequest, UserChangeResult, UserIdRequest, UsersInfo, table,
+    SecuritySettingsInfo, SessionInfo, SetActiveRequest, SetContinuingRequest,
+    SetFeatureEnabledRequest, SettingsInfo, SetupResponse, UpdateAccountRequest,
+    UpdateBankAccountRequest, UpdateBookletRequest, UpdateFundRequest, UserChangeResult,
+    UserIdRequest, UsersInfo, table,
 };
 
 use crate::database::{self, DatabaseState, DatabaseStatus};
@@ -611,6 +612,22 @@ pub fn start_annual_budget(
     request: BudgetRequest,
 ) -> Result<BudgetDetailInfo, CommandError> {
     guarded::start_annual_budget(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn start_supplemental_budget(
+    state: State<'_, DatabaseState>,
+    request: BudgetRequest,
+) -> Result<BudgetDetailInfo, CommandError> {
+    guarded::start_supplemental_budget(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn set_budget_item_continuing(
+    state: State<'_, DatabaseState>,
+    request: SetContinuingRequest,
+) -> Result<(), CommandError> {
+    guarded::set_budget_item_continuing(&mut *context(&state)?, request, Moment::now())
 }
 
 #[tauri::command]

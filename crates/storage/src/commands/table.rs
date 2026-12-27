@@ -386,6 +386,28 @@ pub const START_ANNUAL_BUDGET: CommandSpec = CommandSpec {
     allowed_before_password_change: false,
 };
 
+/// Starts the draft of a supplemental budget (M5-04).
+pub const START_SUPPLEMENTAL_BUDGET: CommandSpec = CommandSpec {
+    name: "start_supplemental_budget",
+    access: Access::Permitted {
+        feature: Feature::BudgetMonitoring,
+        permission: Permission::BudgetManage,
+    },
+    counts_as_activity: true,
+    allowed_before_password_change: false,
+};
+
+/// Marks a posted item as continuing, or takes the mark away (M5-05).
+pub const SET_BUDGET_ITEM_CONTINUING: CommandSpec = CommandSpec {
+    name: "set_budget_item_continuing",
+    access: Access::Permitted {
+        feature: Feature::BudgetMonitoring,
+        permission: Permission::BudgetManage,
+    },
+    counts_as_activity: true,
+    allowed_before_password_change: false,
+};
+
 /// Starts a draft with the items of a cancelled budget.
 pub const COPY_CANCELLED_BUDGET: CommandSpec = CommandSpec {
     name: "copy_cancelled_budget",
@@ -1172,6 +1194,8 @@ pub const COMMANDS: &[CommandSpec] = &[
     GET_BUDGET,
     GET_BUDGET_ENTRY,
     START_ANNUAL_BUDGET,
+    START_SUPPLEMENTAL_BUDGET,
+    SET_BUDGET_ITEM_CONTINUING,
     COPY_CANCELLED_BUDGET,
     SAVE_BUDGET_ORDINANCE,
     SAVE_BUDGET_ITEM,
