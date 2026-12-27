@@ -31,12 +31,12 @@ use treasurer_storage::commands::{
     RcdDetailInfo, RcdFormInfo, RcdIdRequest, RcdPreviewInfo, RcdRequest, RcdsInfo,
     ReceiptFormInfo, ReceiptPreviewInfo, ReceiptsInfo, RecoveryResetRequest, RecoveryResetResponse,
     RemoveBudgetItemRequest, ReopenMonthRequest, RestoreFileInfo, RestorePreview, RestoreRequest,
-    RestoreResult, SaveBarangayProfileRequest, SaveBudgetItemRequest, SaveBudgetOrdinanceRequest,
-    SaveDisplayRequest, SaveNumberingRequest, SaveSecuritySettingsRequest, SaveSignatoriesRequest,
-    SecuritySettingsInfo, SessionInfo, SetActiveRequest, SetContinuingRequest,
-    SetFeatureEnabledRequest, SettingsInfo, SetupResponse, UpdateAccountRequest,
-    UpdateBankAccountRequest, UpdateBookletRequest, UpdateFundRequest, UserChangeResult,
-    UserIdRequest, UsersInfo, table,
+    RestoreResult, SaobInfo, SaobRequest, SaveBarangayProfileRequest, SaveBudgetItemRequest,
+    SaveBudgetOrdinanceRequest, SaveDisplayRequest, SaveNumberingRequest,
+    SaveSecuritySettingsRequest, SaveSignatoriesRequest, SecuritySettingsInfo, SessionInfo,
+    SetActiveRequest, SetContinuingRequest, SetFeatureEnabledRequest, SettingsInfo, SetupResponse,
+    UpdateAccountRequest, UpdateBankAccountRequest, UpdateBookletRequest, UpdateFundRequest,
+    UserChangeResult, UserIdRequest, UsersInfo, table,
 };
 
 use crate::database::{self, DatabaseState, DatabaseStatus};
@@ -596,6 +596,14 @@ pub fn get_budget(
     request: BudgetRequest,
 ) -> Result<BudgetInfo, CommandError> {
     guarded::get_budget(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn get_saob(
+    state: State<'_, DatabaseState>,
+    request: SaobRequest,
+) -> Result<SaobInfo, CommandError> {
+    guarded::get_saob(&mut *context(&state)?, request, Moment::now())
 }
 
 #[tauri::command]

@@ -20,7 +20,8 @@
 //! and the Report of Collections and Deposits ([`rcds`]). M3 adds bank accounts
 //! ([`bank_accounts`]), opening balances ([`opening_balances`]) and deposits
 //! ([`deposits`]). M4 adds the encrypted backup file ([`backup`])
-//! and restoring one ([`restore`]). M5 adds budgets ([`budget`]).
+//! and restoring one ([`restore`]). M5 adds budgets ([`budget`])
+//! and the statement computed from them ([`saob`]).
 //! Business rules stay in `treasurer-core`.
 //!
 //! The rules that protect existing records are recorded in
@@ -59,6 +60,7 @@ mod references;
 pub mod restore;
 pub mod roles;
 pub mod safety_copy;
+pub mod saob;
 pub mod settings;
 pub mod setup;
 pub mod users;

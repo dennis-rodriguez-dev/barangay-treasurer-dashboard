@@ -789,7 +789,7 @@ const ENTRY: &str = "SELECT e.id, e.fiscal_year_id, y.year, e.ordinance_number, 
      FROM budget_entries e JOIN fiscal_years y ON y.id = e.fiscal_year_id";
 
 /// A stored key the app does not know. The table's checks rule it out.
-fn unknown_key(column: usize, error: treasurer_core::CoreError) -> rusqlite::Error {
+pub(crate) fn unknown_key(column: usize, error: treasurer_core::CoreError) -> rusqlite::Error {
     rusqlite::Error::FromSqlConversionFailure(column, rusqlite::types::Type::Text, Box::new(error))
 }
 
@@ -852,10 +852,10 @@ fn get_draft(connection: &Connection, id: i64) -> StorageResult<BudgetEntry> {
     Ok(entry)
 }
 
-const LINE_COLUMNS: &str = "f.id, f.code, f.name, a.id, a.code || ' ' || a.title";
+pub(crate) const LINE_COLUMNS: &str = "f.id, f.code, f.name, a.id, a.code || ' ' || a.title";
 
 /// In the order of the statement: class, fund, account.
-const LINE_ORDER: &str = "CASE x.expense_class WHEN 'ps' THEN 1 WHEN 'mooe' THEN 2 \
+pub(crate) const LINE_ORDER: &str = "CASE x.expense_class WHEN 'ps' THEN 1 WHEN 'mooe' THEN 2 \
      WHEN 'fe' THEN 3 ELSE 4 END, f.sort_order, f.code, a.code";
 
 fn line_row(row: &Row<'_>) -> rusqlite::Result<BudgetLine> {
@@ -953,7 +953,7 @@ pub fn totals(lines: &[BudgetLine]) -> StorageResult<BudgetTotals> {
 
 // ----- Shared checks -----------------------------------------------------------------
 
-fn fiscal_year(connection: &Connection, id: i64) -> StorageResult<i32> {
+pub(crate) fn fiscal_year(connection: &Connection, id: i64) -> StorageResult<i32> {
     connection
         .query_row("SELECT year FROM fiscal_years WHERE id = ?1", [id], |row| {
             row.get(0)

@@ -97,6 +97,7 @@ pub fn run() {
             commands::reopen_month,
             commands::get_budget_form,
             commands::get_budget,
+            commands::get_saob,
             commands::get_budget_entry,
             commands::start_annual_budget,
             commands::start_supplemental_budget,

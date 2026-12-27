@@ -11,9 +11,14 @@
 #   deposit    | date | slip | what is deposited, whole: "opening" or RCD numbers
 #   credit     | date | reference | source | lines
 #   close      | month
+#   fiscal-year | year
+#   annual     | year | ordinance | date | items
+#   supplemental | year | ordinance | date | money from | items
+#   continuing | year | account | fund
 # A booklet is named by its first number. A payment is "cash", or "check"
 # with its bank, number and date after commas. Lines are "account fund
-# amount", separated by ";".
+# amount", separated by ";". Budget items have their class in front, and a "-"
+# before an amount that is taken out.
 
 booklet|  |0001001|0001015|2027-02-25
 
@@ -61,3 +66,13 @@ credit |2027-03-10|CM-001|National Tax Allotment|4-04-010 GF 80,000.00; 4-04-010
 deposit|2027-03-15|DS-002|2027-03-0003
 deposit|2027-03-22|DS-003|2027-03-0004
 close  |2027-03-01
+
+# M5: two years of budgets. They are entered after the month closed, because a
+# budget moves no cash. The last ordinance is dated in April.
+fiscal-year|2026
+annual|2026|Ordinance 1-2026|2026-01-05|co 5-04-010 DF 75,000.50; mooe 5-02-090 GF 10,000.00
+continuing|2026|5-04-010|DF
+annual|2027|Ordinance 9-2026|2026-12-10|ps 5-01-010 GF 600,000.00; mooe 5-02-030 GF 100,000.25; mooe 5-02-190 SK 80,000.00; co 5-04-010 DF 200,000.00
+supplemental|2027|Ordinance 1-2027|2027-02-15|excess_collections|mooe 5-02-030 GF 50,000.75
+supplemental|2027|Ordinance 2-2027|2027-03-31|savings|ps 5-01-010 GF -20,000.10; mooe 5-02-030 GF 20,000.10
+supplemental|2027|Ordinance 3-2027|2027-04-01|new_revenue|mooe 5-02-190 SK 5,000.00

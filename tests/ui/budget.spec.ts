@@ -9,11 +9,12 @@ import {
   failNext,
   field,
   logIn,
+  pagesOf,
   test,
 } from './fixtures';
 import type { Page } from '@playwright/test';
 
-// The Budget page (M5-02 to M5-05, decision 0020). The amounts and rules come from Rust; the
+// The Budget page (M5-02 to M5-06, decision 0020). The amounts and rules come from Rust; the
 // stand-in mimics them. The rules are tested in Rust (budget.rs and budget_commands.rs in
 // crates/storage/tests).
 
@@ -339,6 +340,213 @@ test('a marked item continues into the next year, outside its total', async ({ p
   await expect(carried).toHaveCount(0);
 });
 
+const printout = (page: Page) => page.locator('.printout');
+const statement = (page: Page) => page.getByRole('region', { name: /^Statement as of/ });
+const upTo = (page: Page) => page.getByRole('combobox', { name: 'Up to the end of' });
+const NO_OBLIGATIONS =
+  'Obligations are ₱0.00 because this version does not record disbursement vouchers yet.';
+
+async function openSaob(page: Page) {
+  await page.getByRole('tab', { name: 'SAOB' }).click();
+  await expect(statement(page)).toBeVisible();
+}
+
+/** The amounts of one row of the statement, in the order of its columns. */
+async function expectRow(page: Page, name: string, amounts: string[]) {
+  const row = statement(page)
+    .getByRole('row')
+    .filter({ has: page.getByRole('rowheader', { name, exact: true }) });
+  await expect(row.getByRole('cell')).toHaveText(amounts);
+}
+
+test('the statement follows the ordinances month by month and carries marked items', async ({
+  page,
+  openApp,
+}) => {
+  await openApp({ ...READY, fiscalYears: [2026, 2027], budgetItems: 2 });
+  await logIn(page, TREASURER);
+  await openBudget(page);
+  await page.getByRole('button', { name: 'Mark continuing' }).first().click();
+  await expect(page.getByText('What is left at year end carries over.')).toBeVisible();
+  await startSupplemental(page);
+  await account(page).selectOption({ label: '5-09-100 Synthetic Expense 1' });
+  await change(page).selectOption({ label: 'Take out' });
+  await field(page, 'Amount').fill('30');
+  await field(page, 'Amount').press('Enter');
+  await expect(change(page)).toHaveValue('1');
+  await add(page, 'Capital Outlay', '5-04-020 Machinery and Equipment', '30');
+  await expect(page.getByText('Change in the total budget: ₱0.00')).toBeVisible();
+  await page.getByRole('button', { name: 'Check and continue' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Post' }).click();
+  await page.getByRole('button', { name: 'Back to the budget' }).click();
+
+  // The tabs and the month work by keyboard.
+  await supplementalTab(page).press('ArrowRight');
+  await expect(statement(page)).toContainText('Statement as of 31 December 2026');
+  await expect(page.getByText(NO_OBLIGATIONS).first()).toBeVisible();
+  await expect(page.getByText('Provisional layout').first()).toBeVisible();
+  await expect(page.getByText('December 2026 has not ended yet').first()).toBeVisible();
+  const zero = '₱0.00';
+  await expectRow(page, '5-09-100 Synthetic Expense 1 (GF)', [
+    '₱100.00',
+    '-₱30.00',
+    '₱70.00',
+    zero,
+    '₱70.00',
+  ]);
+  await expectRow(page, `Subtotal, ${OPERATING}`, [
+    '₱200.00',
+    '-₱30.00',
+    '₱170.00',
+    zero,
+    '₱170.00',
+  ]);
+  await expectRow(page, 'Subtotal, Capital Outlay', [zero, '₱30.00', '₱30.00', zero, '₱30.00']);
+  await expectRow(page, 'Total, current year', ['₱200.00', zero, '₱200.00', zero, '₱200.00']);
+  await expect(statement(page).getByText('Total, current year and continuing')).toHaveCount(0);
+
+  // The ordinance is dated 1 June, so May does not have it.
+  await upTo(page).selectOption({ label: 'May' });
+  await expect(statement(page)).toContainText('Statement as of 31 May 2026');
+  await expect(page.getByText('has not ended yet')).toHaveCount(0);
+  await expect(statement(page).getByText('Machinery and Equipment')).toHaveCount(0);
+
+  await page.getByRole('combobox', { name: 'Fiscal year' }).selectOption('2027');
+  await expect(statement(page)).toContainText('Statement as of 31 January 2027');
+  await expect(upTo(page)).toHaveValue('1');
+  await expect(statement(page)).toContainText('No budget is posted for 2027.');
+  await expectRow(page, '5-09-100 Synthetic Expense 1 (GF), 2026', [
+    '₱100.00',
+    '-₱30.00',
+    '₱70.00',
+    zero,
+    '₱70.00',
+  ]);
+  const all = ['₱100.00', '-₱30.00', '₱70.00', zero, '₱70.00'];
+  await expectRow(page, 'Total, current year and continuing', all);
+});
+
+test('the Administrator reads and prints the statement alone on one A4 page', async ({
+  page,
+  openApp,
+}) => {
+  await openApp({
+    ...READY,
+    budgetItems: 5,
+    barangayName: 'Barangay Synthetic',
+    punongBarangayName: 'Pia Punong',
+    textSize: 'larger',
+  });
+  await page.evaluate(() => {
+    window.print = () => document.body.setAttribute('data-printed', 'yes');
+  });
+  await logIn(page, ADMIN);
+  await openBudget(page);
+  await openSaob(page);
+  // Nothing can be changed here.
+  await expect(page.getByRole('tabpanel').getByRole('button')).toHaveText(['Print']);
+  await expect(page.getByRole('tabpanel').getByRole('textbox')).toHaveCount(0);
+  await expect(printout(page)).toBeHidden();
+  const before = (await calls(page)).length;
+  await page.getByRole('button', { name: 'Print' }).press('Enter');
+  await expect(page.locator('body')).toHaveAttribute('data-printed', 'yes');
+  // It was read again just before printing, so the figures and the date are current.
+  expect((await calls(page)).slice(before)).toContain('get_saob');
+
+  await page.emulateMedia({ media: 'print' });
+  await expect(printout(page)).toBeVisible();
+  for (const text of [
+    'Barangay Synthetic',
+    'Statement of Appropriations, Obligations and Balances',
+    'Fiscal year 2026, as of 31 December 2026',
+    'Printed on Friday, 18 December 2026.',
+    NO_OBLIGATIONS,
+    'Provisional layout, not yet checked against the official COA form.',
+    'Chairperson, Committee on Appropriations',
+    'Pia Punong',
+  ]) {
+    await expect(printout(page)).toContainText(text);
+  }
+  const total = printout(page).getByRole('row', { name: /^Total, current year/ });
+  await expect(total.getByRole('cell')).toHaveText([
+    '₱500.00',
+    '₱0.00',
+    '₱500.00',
+    '₱0.00',
+    '₱500.00',
+  ]);
+  await expect(page.getByRole('navigation')).toHaveCount(0);
+  await expect(page.getByRole('tab')).toHaveCount(0);
+  await expect(page.getByRole('button')).toHaveCount(0);
+  const pdf = await page.pdf({
+    preferCSSPageSize: true,
+    ...(process.env.BTD_SHOTS ? { path: `${process.env.BTD_SHOTS}/saob-short.pdf` } : {}),
+  });
+  expect(pagesOf(pdf)).toEqual({ count: 1, a4: true });
+});
+
+test('a long statement flows over several pages with every item', async ({ page, openApp }) => {
+  await openApp({ ...READY, budgetItems: 150 });
+  await logIn(page, ADMIN);
+  await openBudget(page);
+  await openSaob(page);
+  await page.emulateMedia({ media: 'print' });
+  // The width of A4 between the margins, at 96 pixels an inch.
+  await page.setViewportSize({ width: 703, height: 1000 });
+  await expectFitsWidth(page);
+  await expect(printout(page).getByRole('row', { name: /Synthetic Expense/ })).toHaveCount(150);
+  const pdf = await page.pdf({
+    preferCSSPageSize: true,
+    ...(process.env.BTD_SHOTS ? { path: `${process.env.BTD_SHOTS}/saob-long.pdf` } : {}),
+  });
+  const pages = pagesOf(pdf);
+  expect(pages.a4).toBe(true);
+  // 150 items on one or two lines each; more pages would mean wasted or blank ones.
+  expect(pages.count).toBeGreaterThan(2);
+  expect(pages.count).toBeLessThan(9);
+});
+
+test('an amount of ₱100 million prints on one line', async ({ page, openApp }) => {
+  await openApp({ ...READY, budgetItems: 1 });
+  await logIn(page, TREASURER);
+  await openBudget(page);
+  await startSupplemental(page);
+  await page.getByRole('combobox', { name: 'Money from' }).selectOption({ label: 'New revenue' });
+  await add(page, OPERATING, '5-02-030 Office Supplies Expenses', '99,999,999.99');
+  await expect(page.getByText('The item was added.')).toBeVisible();
+  await page.getByRole('button', { name: 'Check and continue' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Post' }).click();
+  await page.getByRole('button', { name: 'Back to the budget' }).click();
+  await openSaob(page);
+  await page.emulateMedia({ media: 'print' });
+  await page.setViewportSize({ width: 703, height: 1000 });
+  await expect(printout(page)).toContainText('₱100,000,099.99');
+  const broken = await printout(page).evaluate((paper) =>
+    [...paper.querySelectorAll('td')]
+      .filter((cell) => {
+        const text = document.createRange();
+        text.selectNodeContents(cell);
+        return new Set([...text.getClientRects()].map(({ top }) => top)).size > 1;
+      })
+      .map((cell) => cell.textContent),
+  );
+  expect(broken).toEqual([]);
+});
+
+test('a failed statement shows no old figures', async ({ page, openApp }) => {
+  await openApp({ ...READY, budgetItems: 2 });
+  await logIn(page, TREASURER);
+  await openBudget(page);
+  await openSaob(page);
+  await failNext(page, 'get_saob', 'The statement could not be read.');
+  await upTo(page).selectOption({ label: 'March' });
+  await expect(page.getByRole('alert')).toHaveText('The statement could not be read.');
+  await expect(statement(page)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Print' })).toHaveCount(0);
+  await upTo(page).selectOption({ label: 'April' });
+  await expect(statement(page)).toContainText('Statement as of 30 April 2026');
+});
+
 test('the page says what to set up first', async ({ page, openApp }) => {
   await openApp();
   await logIn(page, TREASURER);
@@ -374,6 +582,15 @@ for (const size of [
     await page.getByRole('button', { name: 'Start the annual budget' }).click();
     await add(page, OPERATING, '5-02-030 Office Supplies Expenses', '99,999,999.99');
     await expect(page.getByText('The item was added.')).toBeVisible();
+    await expectFitsWidth(page);
+    await expectNoWindowScroll(page);
+    await field(page, 'Ordinance number').fill('Ordinance No. 8');
+    await page.getByLabel('Ordinance date').fill('2026-12-01');
+    await page.getByRole('button', { name: 'Check and continue' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Post' }).click();
+    await page.getByRole('button', { name: 'Back to the budget' }).click();
+    await openSaob(page);
+    await expect(statement(page)).toContainText('₱100,000,099.99');
     await expectFitsWidth(page);
     await expectNoWindowScroll(page);
   });

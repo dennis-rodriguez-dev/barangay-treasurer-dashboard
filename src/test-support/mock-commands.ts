@@ -30,6 +30,9 @@ import type {
   BudgetInfo,
   BudgetItemInfo,
   BudgetTotalsInfo,
+  SaobAmountsInfo,
+  SaobInfo,
+  SaobPartInfo,
   SaveBudgetItemRequest,
   CashbookInfo,
   CashbookRequest,
@@ -132,6 +135,8 @@ export interface MockConfig {
   rcdPosted?: boolean;
   /** The Treasurer's name under Settings. Blank by default, which blocks posting an RCD. */
   treasurerName?: string;
+  /** The Punong Barangay in Settings, Signatories. */
+  punongBarangayName?: string;
   /** The folder window is closed without choosing a folder. */
   backupPickCancelled?: boolean;
   /** With `databaseHealth: 'error'`: the database is missing or cannot be unlocked. */
@@ -213,7 +218,10 @@ let profile: SettingsInfo['profile'] = config.barangayName
       contact: '',
     }
   : null;
-let signatories = { punongBarangayName: '', treasurerName: config.treasurerName ?? '' };
+let signatories = {
+  punongBarangayName: config.punongBarangayName ?? '',
+  treasurerName: config.treasurerName ?? '',
+};
 let rcd = { pattern: '{YYYY}-{MM}-{SERIAL}', digits: '4' };
 let dv = { pattern: '{YYYY}-{MM}-{SERIAL}', digits: '4' };
 let textSize = config.textSize ?? 'normal';
@@ -1868,6 +1876,87 @@ function budgetInfo(year: number): BudgetInfo {
   };
 }
 
+/** Rust adds up the statement; the stand-in mimics it (M5-06). */
+function saobInfo(year: number, asked: number): SaobInfo {
+  const month = asked || (year < 2026 ? 12 : year > 2026 ? 1 : 12);
+  const until = `${year}-${String(month).padStart(2, '0')}-31`;
+  const months = Array.from({ length: 12 }, (_, index) => ({
+    id: index + 1,
+    label: new Date(2026, index, 1).toLocaleString('en-US', { month: 'long' }),
+  }));
+  const name = months[month - 1]!.label;
+  interface Line extends MockBudgetItem {
+    year: number;
+    amounts: [original: number, supplemental: number];
+  }
+  const linesOfYear = (of: number) => {
+    const lines: Line[] = [];
+    for (const budget of budgets) {
+      if (budget.year !== of || budget.status !== 'Posted') continue;
+      if (budget.supplemental && budget.date > until) continue;
+      for (const item of budget.items) {
+        let line = lines.find((l) => l.accountId === item.accountId && l.fundId === item.fundId);
+        if (!line) lines.push((line = { ...item, year: of, amounts: [0, 0] }));
+        line.amounts[budget.supplemental ? 1 : 0] += item.centavos;
+      }
+    }
+    return lines.sort((a, b) => a.fundId - b.fundId || a.accountId - b.accountId);
+  };
+  const sum = (lines: Line[]): SaobAmountsInfo => {
+    const add = (index: 0 | 1) => lines.reduce((total, line) => total + line.amounts[index], 0);
+    const total = signed(add(0) + add(1));
+    return {
+      original: signed(add(0)),
+      supplemental: signed(add(1)),
+      total,
+      obligations: pesos(0),
+      balance: total,
+    };
+  };
+  const part = (lines: Line[]): SaobPartInfo => ({
+    classes: EXPENSE_CLASSES.flatMap(({ key, label }) => {
+      const some = lines.filter((line) => line.expenseClass === key);
+      if (!some.length) return [];
+      const items = some.map((line) => {
+        const account = accounts.find((a) => a.id === line.accountId)!;
+        return {
+          year: line.year,
+          account: `${account.code} ${account.title}`,
+          fund: funds.find((fund) => fund.id === line.fundId)!.code,
+          amounts: sum([line]),
+        };
+      });
+      return [{ label, items, subtotal: sum(some) }];
+    }),
+    total: sum(lines),
+  });
+  const current = linesOfYear(year);
+  const carried = fiscalYears
+    .filter((other) => other.year < year)
+    .flatMap((other) => linesOfYear(other.year))
+    .filter((l) => continuing.has(`${l.year}:${l.accountId}:${l.fundId}`))
+    .filter(({ amounts }) => amounts[0] + amounts[1] > 0);
+  return {
+    year,
+    month,
+    months,
+    asOf: `${new Date(year, month, 0).getDate()} ${name} ${year}`,
+    state:
+      until > MOCK_TODAY ? `${name} ${year} has not ended yet, so these figures may change.` : '',
+    obligationsNote:
+      'Obligations are ₱0.00 because this version does not record disbursement vouchers yet. Amounts already obligated are not deducted from the balances.',
+    layoutNote: 'Provisional layout, not yet checked against the official COA form.',
+    current: part(current),
+    continuing: part(carried),
+    total: sum([...current, ...carried]),
+    barangayName: profile?.barangayName ?? '',
+    municipality: profile?.municipality ?? '',
+    province: profile?.province ?? '',
+    punongBarangayName: signatories.punongBarangayName,
+    printedOn: 'Friday, 18 December 2026',
+  };
+}
+
 function saveBudgetItem(request: SaveBudgetItemRequest): MockBudget {
   const { id, itemId, accountId, fundId, expenseClass, amount, reduces } = request;
   const budget = budgetDraft(id);
@@ -2599,6 +2688,11 @@ function handle(command: string, args: Args): unknown {
     case 'get_budget':
       guard(false);
       return budgetInfo((args?.request as { fiscalYearId: number }).fiscalYearId);
+    case 'get_saob': {
+      guard(false);
+      const { fiscalYearId, month } = args?.request as { fiscalYearId: number; month: number };
+      return saobInfo(fiscalYearId, month);
+    }
     case 'get_budget_entry':
       guard(false);
       return budgetDetail(budgetById((args?.request as { id: number }).id));
