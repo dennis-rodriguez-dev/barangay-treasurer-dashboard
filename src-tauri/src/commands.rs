@@ -22,20 +22,21 @@ use treasurer_storage::commands::{
     ChangePasswordRequest, ChangeUserRoleRequest, CheckRestoreRequest, ClosePreviewInfo,
     CommandError, CommandErrorKind, CompleteSetupRequest, CorrectReceiptRequest,
     CreateAccountRequest, CreateBackupRequest, CreateBankAccountRequest, CreateBookletRequest,
-    CreateFiscalYearRequest, CreateFundRequest, CreateUserRequest, DashboardInfo,
-    DepositDetailInfo, DepositFormInfo, DepositIdRequest, DepositPreviewInfo, DepositRequest,
-    DepositsInfo, FiscalYearsInfo, FundTemplateResult, FundsInfo, ListAccountsRequest,
-    ListAuditLogRequest, ListBankCreditsRequest, ListDepositsRequest, ListRcdsRequest,
-    ListReceiptsRequest, LoginRequest, MonthIdRequest, MonthsInfo, OpeningBalancesInfo,
-    OpeningBalancesRequest, OpeningPreviewInfo, PostReceiptRequest, PreviewReceiptRequest,
-    RcdDetailInfo, RcdFormInfo, RcdIdRequest, RcdPreviewInfo, RcdRequest, RcdsInfo,
-    ReceiptFormInfo, ReceiptPreviewInfo, ReceiptsInfo, RecoveryResetRequest, RecoveryResetResponse,
-    RemoveBudgetItemRequest, ReopenMonthRequest, RestoreFileInfo, RestorePreview, RestoreRequest,
-    RestoreResult, SaobInfo, SaobRequest, SaveBarangayProfileRequest, SaveBudgetItemRequest,
-    SaveBudgetOrdinanceRequest, SaveDisplayRequest, SaveNumberingRequest,
-    SaveSecuritySettingsRequest, SaveSignatoriesRequest, SecuritySettingsInfo, SessionInfo,
-    SetActiveRequest, SetContinuingRequest, SetFeatureEnabledRequest, SettingsInfo, SetupResponse,
-    UpdateAccountRequest, UpdateBankAccountRequest, UpdateBookletRequest, UpdateFundRequest,
+    CreateFiscalYearRequest, CreateFundRequest, CreateSupplierRequest, CreateUserRequest,
+    DashboardInfo, DepositDetailInfo, DepositFormInfo, DepositIdRequest, DepositPreviewInfo,
+    DepositRequest, DepositsInfo, FiscalYearsInfo, FundTemplateResult, FundsInfo,
+    ListAccountsRequest, ListAuditLogRequest, ListBankCreditsRequest, ListDepositsRequest,
+    ListRcdsRequest, ListReceiptsRequest, ListSuppliersRequest, LoginRequest, MonthIdRequest,
+    MonthsInfo, OpeningBalancesInfo, OpeningBalancesRequest, OpeningPreviewInfo,
+    PostReceiptRequest, PreviewReceiptRequest, RcdDetailInfo, RcdFormInfo, RcdIdRequest,
+    RcdPreviewInfo, RcdRequest, RcdsInfo, ReceiptFormInfo, ReceiptPreviewInfo, ReceiptsInfo,
+    RecoveryResetRequest, RecoveryResetResponse, RemoveBudgetItemRequest, ReopenMonthRequest,
+    RestoreFileInfo, RestorePreview, RestoreRequest, RestoreResult, SaobInfo, SaobRequest,
+    SaveBarangayProfileRequest, SaveBudgetItemRequest, SaveBudgetOrdinanceRequest,
+    SaveDisplayRequest, SaveNumberingRequest, SaveSecuritySettingsRequest, SaveSignatoriesRequest,
+    SecuritySettingsInfo, SessionInfo, SetActiveRequest, SetContinuingRequest,
+    SetFeatureEnabledRequest, SettingsInfo, SetupResponse, SuppliersInfo, UpdateAccountRequest,
+    UpdateBankAccountRequest, UpdateBookletRequest, UpdateFundRequest, UpdateSupplierRequest,
     UserChangeResult, UserIdRequest, UsersInfo, table,
 };
 
@@ -700,6 +701,38 @@ pub fn cancel_budget(
     request: CancelBudgetRequest,
 ) -> Result<BudgetDetailInfo, CommandError> {
     guarded::cancel_budget(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn list_suppliers(
+    state: State<'_, DatabaseState>,
+    request: ListSuppliersRequest,
+) -> Result<SuppliersInfo, CommandError> {
+    guarded::list_suppliers(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn create_supplier(
+    state: State<'_, DatabaseState>,
+    request: CreateSupplierRequest,
+) -> Result<(), CommandError> {
+    guarded::create_supplier(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn update_supplier(
+    state: State<'_, DatabaseState>,
+    request: UpdateSupplierRequest,
+) -> Result<(), CommandError> {
+    guarded::update_supplier(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn set_supplier_active(
+    state: State<'_, DatabaseState>,
+    request: SetActiveRequest,
+) -> Result<(), CommandError> {
+    guarded::set_supplier_active(&mut *context(&state)?, request, Moment::now())
 }
 
 #[tauri::command]

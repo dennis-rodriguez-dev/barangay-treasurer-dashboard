@@ -70,6 +70,7 @@ const MANY_ROWS = {
   depositsReady: true,
   bankCredits: 60,
   budgetItems: 60,
+  suppliers: 60,
 };
 const PAGES = {
   Administrator: {
@@ -83,6 +84,7 @@ const PAGES = {
       'Deposits',
       'Cashbook',
       'Budget',
+      'Suppliers',
       'Fiscal years',
       'Funds',
       'Chart of accounts',

@@ -26,6 +26,8 @@ pub enum Page {
     Cashbook,
     /// Annual budgets (M5, Treasurer; the Administrator reads).
     Budget,
+    /// The suppliers directory (M6, Treasurer).
+    Suppliers,
     /// Fiscal years and their 12 accounting periods (M1-10, Treasurer).
     FiscalYears,
     /// Funds and the standard fund template (M1-11, Treasurer).
@@ -58,6 +60,7 @@ impl Page {
         Page::Deposits,
         Page::Cashbook,
         Page::Budget,
+        Page::Suppliers,
         Page::FiscalYears,
         Page::Funds,
         Page::ChartOfAccounts,
@@ -78,6 +81,7 @@ impl Page {
             Page::Deposits => "deposits",
             Page::Cashbook => "cashbook",
             Page::Budget => "budget",
+            Page::Suppliers => "suppliers",
             Page::FiscalYears => "fiscal-years",
             Page::Funds => "funds",
             Page::ChartOfAccounts => "chart-of-accounts",
@@ -99,6 +103,7 @@ impl Page {
             Page::Deposits => "Deposits",
             Page::Cashbook => "Cashbook",
             Page::Budget => "Budget",
+            Page::Suppliers => "Suppliers",
             Page::FiscalYears => "Fiscal years",
             Page::Funds => "Funds",
             Page::ChartOfAccounts => "Chart of accounts",
@@ -119,6 +124,7 @@ impl Page {
             Page::Collections => Feature::CollectionsReceipts,
             Page::Deposits | Page::Cashbook => Feature::CashbookComputation,
             Page::Budget => Feature::BudgetMonitoring,
+            Page::Suppliers => Feature::SuppliersDirectory,
             // Fiscal years are financial set-up, so they follow the license
             // like funds (decision 0010).
             Page::FiscalYears => Feature::FundsMonitoring,
@@ -146,6 +152,7 @@ impl Page {
             Page::Collections => Some(Permission::CollectionsPost),
             Page::Deposits => Some(Permission::DepositsPost),
             Page::Cashbook | Page::Budget => Some(Permission::ReportsView),
+            Page::Suppliers => Some(Permission::SuppliersManage),
             Page::FiscalYears => Some(Permission::FiscalYearsManage),
             Page::Funds => Some(Permission::FundsManage),
             Page::ChartOfAccounts => Some(Permission::AccountsManage),
@@ -266,8 +273,9 @@ mod tests {
                 role == Role::Administrator,
                 "{role:?}"
             );
-            // The Encoder holds collections.post and deposits.post too, but no account can be
-            // given that role (decision 0011).
+            // The Encoder holds collections.post, deposits.post and
+            // suppliers.manage too, but no account can be given that role
+            // (decision 0011).
             assert_eq!(
                 menu.contains(&Page::Collections),
                 matches!(role, Role::Treasurer | Role::Encoder),
@@ -282,6 +290,11 @@ mod tests {
             // Treasurer can be given an account.
             assert!(menu.contains(&Page::Cashbook), "{role:?}");
             assert!(menu.contains(&Page::Budget), "{role:?}");
+            assert_eq!(
+                menu.contains(&Page::Suppliers),
+                matches!(role, Role::Treasurer | Role::Encoder),
+                "{role:?}"
+            );
             assert_eq!(
                 menu.contains(&Page::FiscalYears),
                 role == Role::Treasurer,

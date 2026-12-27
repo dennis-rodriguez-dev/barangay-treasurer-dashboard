@@ -67,6 +67,8 @@ import type {
   ReceiptsInfo,
   SecuritySettingsInfo,
   SessionInfo,
+  SupplierInfo,
+  SuppliersInfo,
   SettingsInfo,
   UserChangeResult,
   UsersInfo,
@@ -131,6 +133,8 @@ export interface MockConfig {
   monthsClosed?: number;
   /** With `collectionsReady`: posts an annual budget for 2026 with this many items of ₱100.00. */
   budgetItems?: number;
+  /** Synthetic suppliers already in the directory. */
+  suppliers?: number;
   /** Posts an RCD of the receipts recorded, before the page opens. The first is by check. */
   rcdPosted?: boolean;
   /** The Treasurer's name under Settings. Blank by default, which blocks posting an RCD. */
@@ -295,6 +299,7 @@ function sessionInfo(user: MockUser): SessionInfo {
     menu.push({ key: 'deposits', label: 'Deposits' });
     menu.push({ key: 'cashbook', label: 'Cashbook' });
     menu.push({ key: 'budget', label: 'Budget' });
+    menu.push({ key: 'suppliers', label: 'Suppliers' });
     menu.push({ key: 'fiscal-years', label: 'Fiscal years' });
     menu.push({ key: 'funds', label: 'Funds' });
     menu.push({ key: 'chart-of-accounts', label: 'Chart of accounts' });
@@ -636,6 +641,47 @@ function checkAccount(
     throw refuse('failed', `The account code ${code} is already used. Nothing was changed.`);
   }
   return { code, title, accountClass };
+}
+
+// Suppliers (M6-02). The real rules are tested in Rust (crates/storage/tests/suppliers.rs).
+const suppliers: SupplierInfo[] = [];
+
+for (let id = 1; id <= (config.suppliers ?? 0); id += 1) {
+  const name = `Synthetic Supplier ${String(id).padStart(2, '0')}`;
+  const details = { address: 'Synthetic Street', tin: '111-222-333', contactNumber: '' };
+  suppliers.push({ id, name, ...details, active: true, status: 'Active' });
+}
+
+function suppliersInfo(query: string): SuppliersInfo {
+  const needle = query.trim().toLowerCase();
+  return {
+    suppliers: suppliers
+      .filter((s) => `${s.name}\n${s.tin}`.toLowerCase().includes(needle))
+      .sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name)),
+    total: suppliers.length,
+  };
+}
+
+function saveSupplier(request: Request, id: number | null): null {
+  const name = (request.name ?? '').trim();
+  if (!name) {
+    throw refuse('failed', 'The supplier name is not valid: it is required. Nothing was changed.');
+  }
+  if (suppliers.some((s) => s.id !== id && s.name.toLowerCase() === name.toLowerCase())) {
+    throw refuse(
+      'failed',
+      'A supplier with this name is already in the directory. Nothing was changed.',
+    );
+  }
+  const { address = '', tin = '', contactNumber = '' } = request;
+  const details = { name, address, tin, contactNumber };
+  const existing = suppliers.find((s) => s.id === id);
+  if (existing) {
+    Object.assign(existing, details);
+  } else {
+    suppliers.push({ id: suppliers.length + 1, ...details, active: true, status: 'Active' });
+  }
+  return null;
 }
 
 /** The guard for the new commands: the role that has the permission, and no saving read-only. */
@@ -2432,6 +2478,26 @@ function handle(command: string, args: Args): unknown {
       }
       account.active = toggle?.active ?? account.active;
       account.status = account.active ? 'Active' : 'Inactive';
+      return null;
+    }
+    case 'list_suppliers':
+      guardFor('treasurer', false);
+      return suppliersInfo(request.query ?? '');
+    case 'create_supplier':
+      guardFor('treasurer', true);
+      return saveSupplier(request, null);
+    case 'update_supplier':
+      guardFor('treasurer', true);
+      return saveSupplier(request, (args?.request as { id: number }).id);
+    case 'set_supplier_active': {
+      guardFor('treasurer', true);
+      const toggle = args?.request as { id: number; active: boolean };
+      const supplier = suppliers.find((s) => s.id === toggle.id);
+      if (!supplier) {
+        throw refuse('failed', 'The supplier was not found. Nothing was changed.');
+      }
+      supplier.active = toggle.active;
+      supplier.status = toggle.active ? 'Active' : 'Inactive';
       return null;
     }
     case 'list_or_booklets':
