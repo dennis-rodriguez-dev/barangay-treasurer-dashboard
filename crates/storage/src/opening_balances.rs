@@ -279,7 +279,7 @@ fn lock_reason(connection: &Connection, start: &str) -> StorageResult<Option<&'s
 }
 
 /// What the oldest record is, and its date: a receipt in effect or
-/// cancelled, or a posted bank credit.
+/// cancelled, or a posted bank credit or voucher.
 fn oldest_record(connection: &Connection) -> StorageResult<Option<(String, String)>> {
     Ok(connection
         .query_row(
@@ -288,6 +288,9 @@ fn oldest_record(connection: &Connection) -> StorageResult<Option<(String, Strin
                  WHERE status <> 'replaced' \
                  UNION ALL \
                  SELECT 'bank credit', min(credit_date) FROM bank_credits \
+                 WHERE status = 'posted' \
+                 UNION ALL \
+                 SELECT 'voucher', min(voucher_date) FROM vouchers \
                  WHERE status = 'posted') \
              WHERE date IS NOT NULL ORDER BY date LIMIT 1",
             [],

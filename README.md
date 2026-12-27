@@ -2,7 +2,7 @@
 
 An offline-first Windows desktop application for Philippine barangay treasurers. It records collections, official receipts, deposits, disbursements, budget, bank reconciliation and property, and computes cashbooks, fund balances and standard reports from that single record.
 
-> **Status:** pre-release, in active development. **M1 - Foundation is complete**: every task and exit-gate item is done ([M1 plan](docs/milestones/M1-foundation-plan.md)). **M2 - Collections and official receipts is complete**: receipts, booklets, and posting and printing an RCD ([M2 plan](docs/milestones/M2-collections-plan.md)). **M3 - Cashbook, deposits and month close is complete**: bank accounts, opening balances, deposits, bank credits, both cashbooks with a printout, and closing and reopening months ([M3 plan](docs/milestones/M3-cashbook-plan.md)). **M4 - Backup and restore is complete**: encrypted backup files, restore on the same or a new PC, and the last-backup date ([M4 plan](docs/milestones/M4-backup-plan.md)). **M5 - Budget monitoring is complete**: annual and supplemental budgets, continuing items, and the statement of appropriations, obligations and balances (SAOB) on screen and paper, with a provisional layout and obligations at 0.00 until M6 ([M5 plan](docs/milestones/M5-budget-plan.md)). Not ready for use with real barangay data.
+> **Status:** pre-release, in active development. **M1 - Foundation is complete**: every task and exit-gate item is done ([M1 plan](docs/milestones/M1-foundation-plan.md)). **M2 - Collections and official receipts is complete**: receipts, booklets, and posting and printing an RCD ([M2 plan](docs/milestones/M2-collections-plan.md)). **M3 - Cashbook, deposits and month close is complete**: bank accounts, opening balances, deposits, bank credits, both cashbooks with a printout, and closing and reopening months ([M3 plan](docs/milestones/M3-cashbook-plan.md)). **M4 - Backup and restore is complete**: encrypted backup files, restore on the same or a new PC, and the last-backup date ([M4 plan](docs/milestones/M4-backup-plan.md)). **M5 - Budget monitoring is complete**: annual and supplemental budgets, continuing items, and the statement of appropriations, obligations and balances (SAOB) on screen and paper, with a provisional layout and obligations at 0.00 until vouchers are recorded ([M5 plan](docs/milestones/M5-budget-plan.md)). **M6 - Disbursements, checks and suppliers is in progress** ([M6 plan](docs/milestones/M6-disbursements-plan.md)). Not ready for use with real barangay data.
 
 ## Project overview
 
@@ -143,7 +143,7 @@ npx tauri build    # Windows installer (unsigned during MVP development)
 | M3 | Cashbook, deposits and month close | **Complete** |
 | M4 | Backup and restore | **Complete** |
 | M5 | Budget monitoring | **Complete** |
-| M6 | Disbursements, checks and suppliers | Planned |
+| M6 | Disbursements, checks and suppliers | In progress |
 | M7 | Bank reconciliation | Planned |
 | M8 | Reports, dashboard and Excel export | Planned |
 | M9 | Inventory and property | Planned |

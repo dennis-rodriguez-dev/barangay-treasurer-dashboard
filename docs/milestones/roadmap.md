@@ -9,7 +9,7 @@ Approved 2026-12-21 ([decision 0011](../dev/decisions/0011-two-role-standard-pro
 | M3 | Cashbook, deposits and month close ([plan](M3-cashbook-plan.md)) | Cash in treasury and cash in bank cashbooks, deposits, opening balances, close month (Treasurer) and reopen (Administrator), cashbook printout | Cashbooks computed from postings only | Printing | 5 to 7 |
 | M4 | Backup and restore ([plan](M4-backup-plan.md)) | Encrypted backup file, restore on the same or a new PC, last-backup date | Manual backup only | Restore on a second Windows user or VM | 2 to 3 |
 | M5 | Budget monitoring ([plan](M5-budget-plan.md)) | Appropriations per account, supplemental entries, SAOB printout | Obligation recorded when the DV is posted; continuing appropriations as a manual flag | None expected | 3 to 5 |
-| M6 | Disbursements, checks and suppliers | DV with supplier, appropriation and check number, check register, suppliers directory, DV printout | DV printed on plain paper; cash disbursements off | Printing | 5 to 7 |
+| M6 | Disbursements, checks and suppliers ([plan](M6-disbursements-plan.md)) | DV with supplier, appropriation and check number, check register, suppliers directory, DV printout | DV printed on plain paper; cash disbursements off | Printing | 5 to 7 |
 | M7 | Bank reconciliation | Monthly reconciliation: statement balance, cleared items, bank charges and interest, printout | Items ticked by hand | None expected | 3 to 4 |
 | M8 | Reports, dashboard and Excel | Fund summary, reports menu, Excel export of every report and register, 3 or 4 dashboard widgets | Numbers only, no charts | Open an export in Excel | 4 to 5 |
 | M9 | Inventory and property | Property register, supplies stock card, two printouts | No depreciation | None expected | 3 to 4 |

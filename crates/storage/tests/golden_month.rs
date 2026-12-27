@@ -560,6 +560,13 @@ fn the_golden_month_matches_the_totals_worked_out_by_hand() {
 fn an_older_backup_of_the_golden_month_gives_the_same_totals() {
     let older = Migrator::new(&MIGRATIONS[..6], "0.0.6").unwrap();
     let mut month = setup_with(&older);
+    // Today's services also look for vouchers (version 9). A temporary table
+    // answers them without reaching the database file or its backup.
+    month
+        .db
+        .connection()
+        .execute_batch("CREATE TEMP TABLE vouchers (bank_account_id, voucher_date, status)")
+        .unwrap();
     let events = records(EVENTS);
     let close = events.iter().position(|event| event[0] == "close");
     let (before, after) = events.split_at(close.unwrap());
