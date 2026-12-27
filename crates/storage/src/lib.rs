@@ -22,7 +22,8 @@
 //! ([`deposits`]). M4 adds the encrypted backup file ([`backup`])
 //! and restoring one ([`restore`]). M5 adds budgets ([`budget`])
 //! and the statement computed from them ([`saob`]). M6 adds suppliers
-//! ([`suppliers`]) and disbursement vouchers with their checks ([`vouchers`]).
+//! ([`suppliers`]), disbursement vouchers with their checks ([`vouchers`])
+//! and the check register ([`checks`]).
 //! Business rules stay in `treasurer-core`.
 //!
 //! The rules that protect existing records are recorded in
@@ -40,6 +41,7 @@ pub mod bank_credits;
 pub mod booklets;
 pub mod budget;
 pub mod cashbook;
+pub mod checks;
 pub mod commands;
 pub mod database;
 pub mod deposits;
