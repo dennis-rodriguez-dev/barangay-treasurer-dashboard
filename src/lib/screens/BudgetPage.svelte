@@ -150,7 +150,11 @@
         budget={opened}
         message={openedMessage}
         onclose={() => close()}
-        oncopied={(draft) => show(draft)}
+        oncopied={async (draft) => {
+          // The draft shows what each item has now, without the cancelled budget.
+          await load();
+          show(draft);
+        }}
       />
     {/if}
   {/key}

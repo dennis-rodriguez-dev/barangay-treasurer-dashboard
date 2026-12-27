@@ -288,15 +288,23 @@ test('a supplemental budget is cancelled with a reason and gives the amounts bac
   await page.getByRole('button', { name: 'Check and continue' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Post' }).click();
   await expect(page.getByText('The supplemental budget was posted.')).toBeVisible();
+  await page.getByRole('button', { name: 'Back to the budget' }).click();
+  await page.getByRole('button', { name: 'Open Ordinance No. 7, Posted' }).click();
   await page.getByRole('button', { name: 'Cancel this budget' }).click();
   await field(page, 'Reason').fill('Wrong ordinance');
   await page.keyboard.press('Enter');
   await expect(
     page.getByRole('heading', { name: 'Supplemental budget for 2026: Cancelled' }),
   ).toBeFocused();
+  // A copy started right away shows what the item has now, without the cancelled change.
+  await page.getByRole('button', { name: 'Start again from this one' }).click();
+  await account(page).selectOption({ label: '5-02-030 Office Supplies Expenses' });
+  await expect(page.getByText('This item is not in the posted budget yet.')).toBeVisible();
+  await page.getByRole('button', { name: 'Clear' }).click();
   await page.getByRole('button', { name: 'Back to the budget' }).click();
-  await expect(page.getByRole('row', { name: /Ordinance No. 7/ })).toContainText('₱25.50');
-  await expect(page.getByRole('button', { name: 'Start a supplemental budget' })).toBeVisible();
+  const rows = page.getByRole('row', { name: /Ordinance No. 7/ });
+  await expect(rows.filter({ hasText: 'Cancelled' })).toContainText('₱25.50');
+  await expect(rows.filter({ hasText: 'Draft' })).toContainText('₱25.50');
   await page.getByRole('tab', { name: 'Budget', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Budget for 2026: ₱300.00' })).toBeVisible();
 });
