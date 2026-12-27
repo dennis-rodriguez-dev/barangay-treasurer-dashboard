@@ -40,7 +40,7 @@
     { key: 'name' as const, label: 'Name', wrap: true },
     { key: 'address' as const, label: 'Address', wrap: true },
     { key: 'tin' as const, label: 'TIN' },
-    { key: 'contactNumber' as const, label: 'Contact number' },
+    { key: 'contactNumber' as const, label: 'Contact number', wrap: true },
     { key: 'status' as const, label: 'Status' },
   ];
 
