@@ -108,8 +108,8 @@
         {#if key === 'treasury'}
           Computed from the opening balances, posted RCDs and deposits.
         {:else}
-          Computed from the opening balances, posted deposits and bank credits. Checks and bank
-          charges are not recorded in the app yet, so this can differ from the bank statement.
+          Computed from the opening balances, posted deposits, bank credits and the checks issued.
+          Bank charges are not recorded in the app yet, so this can differ from the bank statement.
         {/if}
       </p>
       {#if key === 'bank' && form.accounts.length === 0}
