@@ -36,6 +36,7 @@ pub mod backup;
 pub mod bank_accounts;
 pub mod bank_credits;
 pub mod booklets;
+pub mod budget;
 pub mod cashbook;
 pub mod commands;
 pub mod database;
