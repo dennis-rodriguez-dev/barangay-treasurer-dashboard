@@ -546,7 +546,7 @@ fn sqlite_itself_protects_vouchers_and_checks() {
     // REPLACE removes rows without firing the delete triggers.
     for (table, message) in [
         ("vouchers", "its number exists"),
-        ("voucher_lines", "does not fit"),
+        ("voucher_lines", "the voucher line exists"),
         ("checks", "the number is used"),
     ] {
         let sql = format!("INSERT OR REPLACE INTO {table} SELECT * FROM {table}");

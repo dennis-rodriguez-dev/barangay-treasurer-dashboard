@@ -212,10 +212,13 @@ pub fn save_opening_balances(
         }
         let at = utc_text(now);
         c.execute(
+            "UPDATE opening_balances SET start_date = ?1, updated_at = ?2 WHERE id = 1",
+            (&start, &at),
+        )?;
+        c.execute(
             "INSERT INTO opening_balances (id, start_date, created_by_user_id, created_at, \
-             updated_at) VALUES (1, ?1, ?2, ?3, ?3) \
-             ON CONFLICT (id) DO UPDATE SET start_date = excluded.start_date, \
-             updated_at = excluded.updated_at",
+             updated_at) SELECT 1, ?1, ?2, ?3, ?3 \
+             WHERE NOT EXISTS (SELECT 1 FROM opening_balances)",
             (&start, actor.user_id, &at),
         )?;
         if old.is_none_or(|old| old.lines != new.lines || old.start_date != start) {

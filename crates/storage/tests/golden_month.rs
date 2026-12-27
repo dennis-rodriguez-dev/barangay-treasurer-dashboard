@@ -5,7 +5,7 @@
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use chrono::{DateTime, Utc};
 use tempfile::TempDir;
@@ -15,6 +15,9 @@ use treasurer_core::budget::{BudgetItemDetails, FundingSource, Ordinance};
 use treasurer_core::cashbook::Movement;
 use treasurer_core::deposits::{
     BankAccountDetails, DepositDetails, DepositSource, OpeningLineDetails,
+};
+use treasurer_core::disbursements::{
+    PayeeDetails, SupplierDetails, VoucherDetails, VoucherLineDetails,
 };
 use treasurer_core::rcd::{NumberRange, range_count};
 use treasurer_core::receipts::{BookletDetails, ReceiptDetails, ReceiptLineDetails};
@@ -41,7 +44,9 @@ use treasurer_storage::receipts::{
 };
 use treasurer_storage::restore::{prepare, replace};
 use treasurer_storage::saob::{SaobAmounts, SaobPart, get_saob};
+use treasurer_storage::suppliers::create_supplier;
 use treasurer_storage::users::{create_first_administrator, create_user};
+use treasurer_storage::vouchers::post_voucher;
 use treasurer_storage::{
     Actor, DATABASE_FILE_NAME, Database, MIGRATIONS, MemoryKeyProvider, Migrator, NewUser,
     SAFETY_COPY_FOLDER,
@@ -591,4 +596,296 @@ fn an_older_backup_of_the_golden_month_gives_the_same_totals() {
     results.extend(month.books());
     results.extend(month.statement());
     assert_eq!(results, expected);
+}
+
+// ----- Rows are never replaced (migration 0010) --------------------------------
+
+impl Month {
+    /// Adds what the events leave out: a voucher with its check, and rows
+    /// nothing uses yet, which can still be edited.
+    fn add_payments_and_unused_rows(&mut self) {
+        let (treasurer, now) = (self.treasurer, self.now);
+        let used_bank = self.bank;
+        self.run(&["bank-account", "Other Bank", "Synthetic", "0000-0002-00"]);
+        self.bank = used_bank;
+        self.run(&["booklet", "B", "0000901", "0000950", "2027-03-31"]);
+        for name in ["Synthetic Store", "Unused Store"] {
+            let supplier = SupplierDetails {
+                name: name.into(),
+                ..SupplierDetails::default()
+            };
+            create_supplier(&mut self.db, &treasurer, &supplier, now).unwrap();
+        }
+        let items = posted_items(self.db.connection(), self.year("2027")).unwrap();
+        let voucher = VoucherDetails {
+            date: "2027-03-31".into(),
+            payee: PayeeDetails::Typed {
+                name: "Juan Synthetic".into(),
+                address: "Purok 1".into(),
+                tin: String::new(),
+            },
+            particulars: "Synthetic payment".into(),
+            bank_account_id: self.bank,
+            check_number: "1001".into(),
+            lines: items[..2]
+                .iter()
+                .map(|item| VoucherLineDetails {
+                    appropriation_id: item.id,
+                    amount: "100.00".into(),
+                })
+                .collect(),
+        };
+        post_voucher(&mut self.db, &treasurer, &voucher, now).unwrap();
+        // A draft beside the posted annual budget, which the app never makes.
+        self.db
+            .connection()
+            .execute_batch(&format!(
+                "INSERT INTO budget_entries (fiscal_year_id, kind, ordinance_number, \
+                 ordinance_date, status, created_by_user_id, created_at) \
+                 VALUES ({year}, 'annual', 'Draft', '2026-12-11', 'draft', {user}, 'x'); \
+                 INSERT INTO budget_entry_lines (entry_id, fund_id, account_id, expense_class, \
+                 amount_centavos) SELECT last_insert_rowid(), l.fund_id, l.account_id, \
+                 l.expense_class, l.amount_centavos \
+                 FROM budget_entry_lines l JOIN budget_entries e ON e.id = l.entry_id \
+                 WHERE e.fiscal_year_id = {year} AND e.kind = 'annual' AND e.status = 'posted'",
+                year = self.year("2027"),
+                user = treasurer.user_id
+            ))
+            .unwrap();
+    }
+
+    fn texts(&self, sql: &str) -> Vec<String> {
+        let mut statement = self.db.connection().prepare(sql).unwrap();
+        let rows = statement.query_map([], |r| r.get(0)).unwrap();
+        rows.collect::<Result<_, _>>().unwrap()
+    }
+
+    /// The rows of `table` that `filter` picks, one text each.
+    fn rows(&self, table: &str, filter: &str) -> Vec<String> {
+        let columns = self.texts(&format!("SELECT name FROM pragma_table_info('{table}')"));
+        let quoted: Vec<String> = columns.iter().map(|c| format!("quote({c})")).collect();
+        let row = quoted.join(" || '|' || ");
+        self.texts(&format!("SELECT {row} FROM {table} WHERE {filter}"))
+    }
+
+    /// The tables whose rows SQLite refuses to delete.
+    fn protected_tables(&self) -> Vec<String> {
+        self.texts(
+            "SELECT DISTINCT tbl_name FROM sqlite_schema WHERE type = 'trigger' \
+             AND sql LIKE '%BEFORE DELETE ON%' ORDER BY tbl_name",
+        )
+    }
+
+    /// Runs `sql`, says whether one of `kept` is changed or gone, and undoes it.
+    fn loses(&self, sql: &str, table: &str, kept: &[String]) -> bool {
+        let c = self.db.connection();
+        c.execute_batch("SAVEPOINT attempt").unwrap();
+        // A refused statement changes nothing.
+        let lost = c.execute_batch(sql).is_ok() && {
+            let after: BTreeSet<String> = self.rows(table, "true").into_iter().collect();
+            kept.iter().any(|row| !after.contains(row))
+        };
+        c.execute_batch("ROLLBACK TO attempt; RELEASE attempt")
+            .unwrap();
+        lost
+    }
+
+    /// The protected tables where `INSERT OR REPLACE` or `UPDATE OR REPLACE`
+    /// removes or changes a row that may not be deleted. Tries every column
+    /// of the first rows, one at a time, with and without the row's own id.
+    fn replaceable(&self) -> BTreeSet<String> {
+        const ROWS: usize = 40;
+        let mut found = BTreeSet::new();
+        for table in self.protected_tables() {
+            // A draft may be deleted, so it may be replaced.
+            let filter = match table.as_str() {
+                "budget_entries" => "status <> 'draft'",
+                "budget_entry_lines" => {
+                    "(SELECT status FROM budget_entries WHERE id = entry_id) <> 'draft'"
+                }
+                _ => "true",
+            };
+            let columns = self.texts(&format!("SELECT name FROM pragma_table_info('{table}')"));
+            let key = self.texts(&format!(
+                "SELECT name FROM pragma_table_info('{table}') WHERE pk > 0 ORDER BY pk"
+            ));
+            let key = key.join(", ");
+            let kept = self.rows(&table, filter);
+            let total = self.rows(&table, "true").len();
+            let nth = |what: &str, n: usize| {
+                format!("SELECT {what} FROM {table} ORDER BY {key} LIMIT 1 OFFSET {n}")
+            };
+
+            let inserts = (0..total.min(ROWS)).flat_map(|n| {
+                let columns = &columns;
+                let nth = &nth;
+                columns.iter().flat_map(move |changed| {
+                    let mut values = vec![
+                        changed.clone(),
+                        "NULL".to_owned(),
+                        format!("{changed} + 1"),
+                        format!("{changed} || 'x'"),
+                    ];
+                    if changed == "status" {
+                        for status in ["posted", "cancelled", "replaced", "draft", "issued"] {
+                            values.push(format!("'{status}'"));
+                        }
+                    }
+                    values.into_iter().flat_map(move |value| {
+                        [false, true].map(|new_id| {
+                            let list: Vec<&str> = columns
+                                .iter()
+                                .map(|column| match column {
+                                    c if c == changed => value.as_str(),
+                                    c if new_id && c == "id" => "NULL",
+                                    c => c,
+                                })
+                                .collect();
+                            nth(&list.join(", "), n)
+                        })
+                    })
+                })
+            });
+            for select in inserts {
+                let sql = format!("INSERT OR REPLACE INTO {table} {select}");
+                if self.loses(&sql, &table, &kept) {
+                    found.insert(table.clone());
+                }
+            }
+
+            // One row takes the values of another, a column at a time and all
+            // columns but the id at once.
+            let mut taken: Vec<String> = columns.clone();
+            taken.push(
+                columns
+                    .iter()
+                    .filter(|c| *c != "id")
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join(", "),
+            );
+            let rows = total.min(ROWS / 4);
+            for (row, other) in (0..rows).flat_map(|a| (0..rows).map(move |b| (a, b))) {
+                if row == other {
+                    continue;
+                }
+                let own = self.texts(&format!(
+                    "SELECT {} FROM {table} ORDER BY {key} LIMIT 1 OFFSET {row}",
+                    columns
+                        .iter()
+                        .map(|c| format!("quote({c})"))
+                        .collect::<Vec<_>>()
+                        .join(" || '|' || ")
+                ));
+                let others: Vec<String> = kept.iter().filter(|r| **r != own[0]).cloned().collect();
+                for set in &taken {
+                    let sql = format!(
+                        "UPDATE OR REPLACE {table} SET ({set}) = ({}) WHERE ({key}) = ({})",
+                        nth(set, other),
+                        nth(&key, row)
+                    );
+                    if self.loses(&sql, &table, &others) {
+                        found.insert(table.clone());
+                    }
+                }
+            }
+
+            // Changes that take several columns or another record first.
+            let several = match table.as_str() {
+                // A posted budget becomes a draft with the same id.
+                "budget_entries" => {
+                    "INSERT OR REPLACE INTO budget_entries (id, fiscal_year_id, kind, \
+                     ordinance_number, status, created_by_user_id, created_at) \
+                     SELECT id, fiscal_year_id, kind, '', 'draft', 1, 'x' \
+                     FROM budget_entries WHERE status = 'posted' ORDER BY id DESC LIMIT 1"
+                }
+                // A new credit takes the line of another one.
+                "bank_credit_lines" => {
+                    "INSERT INTO bank_credits (id, credit_date, period_id, bank_account_id, \
+                     reference, source, total_centavos, status, created_by_user_id, created_at) \
+                     SELECT 900, credit_date, period_id, bank_account_id, 'New', source, 1, \
+                     'posted', 1, 'x' FROM bank_credits LIMIT 1; \
+                     INSERT OR REPLACE INTO bank_credit_lines SELECT id, 900, 1, account_id, \
+                     fund_id, 1 FROM bank_credit_lines LIMIT 1"
+                }
+                _ => continue,
+            };
+            if self.loses(several, &table, &kept) {
+                found.insert(table);
+            }
+        }
+        found
+    }
+}
+
+/// A month recorded in version 9 is upgraded with every record unchanged, and
+/// from then on no row that may not be deleted can be replaced, before and
+/// after the month is closed.
+#[test]
+fn rows_that_may_not_be_deleted_are_never_replaced() {
+    let mut month = setup_with(&Migrator::new(&MIGRATIONS[..9], "0.0.9").unwrap());
+    let events = records(EVENTS);
+    let (close, events): (Vec<_>, Vec<_>) =
+        events.into_iter().partition(|event| event[0] == "close");
+    for event in events {
+        month.run(&event);
+    }
+    month.add_payments_and_unused_rows();
+
+    // What version 9 left open, which also shows that the attempts below work.
+    let open: Vec<String> = month.replaceable().into_iter().collect();
+    assert_eq!(
+        open,
+        [
+            "accounting_periods",
+            "appropriations",
+            "audit_log",
+            "bank_accounts",
+            "bank_credit_lines",
+            "bank_credits",
+            "budget_entries",
+            "budget_entry_lines",
+            "deposits",
+            "official_receipts",
+            "opening_balances",
+            "or_booklets",
+            "rcd_booklets",
+            "rcds",
+            "suppliers",
+        ]
+    );
+
+    let tables = month.texts(
+        "SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%' \
+         AND name NOT IN ('schema_version', 'audit_log')",
+    );
+    let all = |month: &Month| -> Vec<Vec<String>> {
+        tables.iter().map(|t| month.rows(t, "true")).collect()
+    };
+    let before = all(&month);
+    let audit = month.rows("audit_log", "true");
+    Migrator::shipped()
+        .run(&mut month.db, &month.dir.path().join(SAFETY_COPY_FOLDER))
+        .unwrap();
+    assert_eq!(all(&month), before);
+    assert!(month.rows("audit_log", "true").starts_with(&audit));
+
+    assert_eq!(month.replaceable(), BTreeSet::new());
+    for event in close {
+        month.run(&event);
+    }
+    assert_eq!(month.replaceable(), BTreeSet::new());
+    for table in month.protected_tables() {
+        assert!(!month.rows(&table, "true").is_empty(), "{table} is empty");
+        // A new table with a delete trigger needs this one too.
+        assert_eq!(
+            month.count(&format!(
+                "SELECT count(*) FROM sqlite_schema WHERE type = 'trigger' \
+                 AND name = '{table}_never_replaced' AND tbl_name = '{table}'"
+            )),
+            1,
+            "{table} can be replaced"
+        );
+    }
+    assert!(month.db.verify_audit_chain().unwrap().status().is_intact());
 }

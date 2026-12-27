@@ -600,12 +600,19 @@ pub fn post_budget(
         // The budget items the lines add to. A new class is taken over only
         // while nothing posted uses the item; a trigger refuses it otherwise.
         c.execute(
+            "UPDATE appropriations SET expense_class = l.expense_class \
+             FROM budget_entry_lines l WHERE l.entry_id = ?1 \
+             AND appropriations.fiscal_year_id = ?2 AND appropriations.fund_id = l.fund_id \
+             AND appropriations.account_id = l.account_id \
+             AND appropriations.expense_class <> l.expense_class",
+            (id, draft.fiscal_year_id),
+        )?;
+        c.execute(
             "INSERT INTO appropriations (fiscal_year_id, fund_id, account_id, expense_class, \
-             created_at) SELECT ?1, fund_id, account_id, expense_class, ?2 \
-             FROM budget_entry_lines WHERE entry_id = ?3 ORDER BY id \
-             ON CONFLICT (fiscal_year_id, fund_id, account_id) \
-             DO UPDATE SET expense_class = excluded.expense_class \
-             WHERE expense_class <> excluded.expense_class",
+             created_at) SELECT ?1, l.fund_id, l.account_id, l.expense_class, ?2 \
+             FROM budget_entry_lines l WHERE l.entry_id = ?3 AND NOT EXISTS ( \
+             SELECT 1 FROM appropriations a WHERE a.fiscal_year_id = ?1 \
+             AND a.fund_id = l.fund_id AND a.account_id = l.account_id) ORDER BY l.id",
             (draft.fiscal_year_id, utc_text(now), id),
         )?;
         c.execute(

@@ -228,7 +228,7 @@ fn sqlite_itself_refuses_to_alter_a_credit() {
              VALUES ('{date}', {period}, {bank}, '{memo}', 'x', 1, 'posted', 1, 'x')"
         )
     };
-    s.sqlite_refuses(&insert("2027-03-10", "cm-1"), "UNIQUE");
+    s.sqlite_refuses(&insert("2027-03-10", "cm-1"), "the bank credit exists");
     s.sqlite_refuses(&insert("2027-02-10", "x"), "before the start month");
     s.cancel_credit(id).unwrap();
     s.sqlite_refuses(
