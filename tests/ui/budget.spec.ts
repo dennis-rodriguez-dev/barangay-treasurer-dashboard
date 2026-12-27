@@ -100,6 +100,32 @@ test('the Treasurer drafts and posts a budget by keyboard, and it is final', asy
   await expect(page.getByRole('region', { name: 'Total by fund' })).toContainText('₱1,734.50');
 });
 
+test('a confirmation reopened at once stays open', async ({ page, openApp }) => {
+  await openApp(READY);
+  await logIn(page, TREASURER);
+  await start(page);
+  await fill(page);
+  await page.getByRole('button', { name: 'Check and continue' }).press('Enter');
+  await expect(confirmDialog(page)).toBeVisible();
+  // The window reports a closed dialog a moment later. Reopen it before that report arrives.
+  const reopened = await page.evaluate(async () => {
+    const dialog = document.querySelector<HTMLDialogElement>('dialog[open]')!;
+    const button = (name: string) =>
+      [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === name)!;
+    let reported = false;
+    dialog.addEventListener('close', () => (reported = true), { once: true });
+    button('Go back').click();
+    await Promise.resolve();
+    button('Check and continue').click();
+    for (let step = 0; step < 100 && !dialog.open; step += 1) await Promise.resolve();
+    const before = dialog.open && !reported;
+    await new Promise((done) => setTimeout(done, 100));
+    return { before, reported };
+  });
+  expect(reopened).toEqual({ before: true, reported: true });
+  await expect(confirmDialog(page)).toBeVisible();
+});
+
 test('a draft is kept, counts nowhere, and its items are changed and removed', async ({
   page,
   openApp,
