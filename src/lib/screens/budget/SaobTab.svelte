@@ -62,7 +62,7 @@
 {#if error}
   <p class="message error" role="alert">{error}</p>
 {:else if saob}
-  <p class="message warning">{saob.obligationsNote}</p>
+  <p>{saob.obligationsNote}</p>
   <div class="state">
     <p>{[saob.state, saob.layoutNote].filter(Boolean).join(' ')}</p>
     <Button variant="secondary" onclick={print}>Print</Button>

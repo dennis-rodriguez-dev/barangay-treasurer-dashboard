@@ -16,8 +16,8 @@ use crate::budget::fiscal_year;
 use crate::profile::get_profile;
 use crate::saob::{self, SaobAmounts, SaobPart};
 
-const OBLIGATIONS_NOTE: &str = "Obligations are ₱0.00 because this version does not record \
-     disbursement vouchers yet. Amounts already obligated are not deducted from the balances.";
+const OBLIGATIONS_NOTE: &str = "Obligations are the disbursement vouchers posted in this app. \
+     An amount owed but not yet paid by check is not included.";
 const LAYOUT_NOTE: &str = "Provisional layout, not yet checked against the official COA form.";
 
 /// `get_saob`: the statement of a fiscal year up to the end of a month,
