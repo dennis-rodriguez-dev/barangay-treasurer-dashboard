@@ -52,7 +52,7 @@ The database opens only with a key kept by Windows on one computer (0002), so a 
 ## Consequences
 
 - Losing both the PC and the backup password loses the records. A backup kept only on the same PC does not protect against losing it; the app advises a USB drive but cannot enforce it.
-- The app opens more than one encrypted file while running, one at a time. The [known intermittent `PRAGMA key` failure](../testing.md#known-issue-intermittent-pragma-key-failure-open) could therefore stop a backup. It would be refused with a message and change nothing.
+- The app opens more than one encrypted file while running, one at a time. The intermittent `PRAGMA key` failure known when this was written was [solved in M6](../testing.md#solved-intermittent-pragma-key-failure-m6-01).
 - Preserved copies use disk space until someone removes them. Cleanup in the app, expected by 0003 (rule 11), is not in the approved scope.
 - A saved key that is itself damaged is not replaced (rule 15), so nothing can be restored until a person removes it from Credential Manager.
 - A database that opens but is too damaged for the Administrator to log in is outside rule 18, so the app refuses a restore. A person must move its files away first; the app then offers one.

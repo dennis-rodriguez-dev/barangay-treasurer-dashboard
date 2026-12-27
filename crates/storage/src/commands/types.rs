@@ -2161,6 +2161,79 @@ pub struct SaobInfo {
     pub printed_on: String,
 }
 
+/// `list_suppliers`: what to search for (M6-02).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ListSuppliersRequest {
+    /// Part of a name or TIN; empty lists every supplier.
+    pub query: String,
+}
+
+/// `create_supplier`: a new supplier as typed (M6-02).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct CreateSupplierRequest {
+    /// The name. The only field that is required.
+    pub name: String,
+    /// The address, or empty.
+    pub address: String,
+    /// The Taxpayer Identification Number, or empty.
+    pub tin: String,
+    /// The contact number, or empty.
+    pub contact_number: String,
+}
+
+/// `update_supplier`: the supplier's id and its fields as typed (M6-02).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct UpdateSupplierRequest {
+    /// The supplier's id.
+    pub id: i64,
+    /// The name.
+    pub name: String,
+    /// The address, or empty.
+    pub address: String,
+    /// The Taxpayer Identification Number, or empty.
+    pub tin: String,
+    /// The contact number, or empty.
+    pub contact_number: String,
+}
+
+/// One supplier (M6-02).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct SupplierInfo {
+    /// The supplier's id.
+    pub id: i64,
+    /// The name.
+    pub name: String,
+    /// The address, or empty.
+    pub address: String,
+    /// The Taxpayer Identification Number, or empty.
+    pub tin: String,
+    /// The contact number, or empty.
+    pub contact_number: String,
+    /// `false` once deactivated.
+    pub active: bool,
+    /// `Active` or `Inactive`.
+    pub status: String,
+}
+
+/// The Suppliers page (M6-02).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct SuppliersInfo {
+    /// The suppliers that match the search, active ones first, by name.
+    pub suppliers: Vec<SupplierInfo>,
+    /// How many suppliers exist in all.
+    pub total: u32,
+}
+
 /// `list_audit_log`: a range of Philippine dates and a page (M1-13).
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -2665,6 +2738,11 @@ mod typescript {
             SaobClassInfo::decl(&config),
             SaobPartInfo::decl(&config),
             SaobInfo::decl(&config),
+            ListSuppliersRequest::decl(&config),
+            CreateSupplierRequest::decl(&config),
+            UpdateSupplierRequest::decl(&config),
+            SupplierInfo::decl(&config),
+            SuppliersInfo::decl(&config),
             ListAuditLogRequest::decl(&config),
             AuditFieldInfo::decl(&config),
             AuditEntryInfo::decl(&config),

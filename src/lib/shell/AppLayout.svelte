@@ -15,6 +15,7 @@
   import FundsPage from '../screens/FundsPage.svelte';
   import NotAvailablePage from '../screens/NotAvailablePage.svelte';
   import SettingsPage from '../screens/SettingsPage.svelte';
+  import SuppliersPage from '../screens/SuppliersPage.svelte';
   import UsersPage from '../screens/UsersPage.svelte';
   import { session } from '../session.svelte';
   import Header from './Header.svelte';
@@ -67,6 +68,8 @@
         <CashbookPage />
       {:else if page === 'budget'}
         <BudgetPage />
+      {:else if page === 'suppliers'}
+        <SuppliersPage />
       {:else if page === 'settings'}
         <SettingsPage />
       {:else if page === 'fiscal-years'}

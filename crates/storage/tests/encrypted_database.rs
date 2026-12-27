@@ -463,3 +463,27 @@ fn measure_open_close() {
         fs::metadata(&path).unwrap().len() / 1024
     );
 }
+
+/// The build option that lets no thread open a database before SQLCipher has
+/// finished starting (M6-01, `.cargo/config.toml`). Without it, opening
+/// several databases at once sometimes fails with a `PRAGMA key` error.
+#[test]
+fn sqlcipher_starts_under_sqlites_own_start_up_lock() {
+    let dir = TempDir::new().unwrap();
+    let keys = MemoryKeyProvider::new();
+    let database = Database::open_or_create(&db_path(&dir), &keys)
+        .unwrap()
+        .database;
+    let has_option: bool = database
+        .connection()
+        .query_row(
+            "SELECT sqlite_compileoption_used('EXTRA_INIT_MUTEXED=sqlcipher_extra_init')",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert!(
+        has_option,
+        "libsqlite3-sys was built without .cargo/config.toml"
+    );
+}

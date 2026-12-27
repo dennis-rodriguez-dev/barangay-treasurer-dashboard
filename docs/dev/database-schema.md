@@ -2,7 +2,7 @@
 
 The tables in the encrypted database and the migration that created them. The SQL in `crates/storage/migrations/` is the source of truth; `crates/storage/tests/expected_schema.sql` is the full current schema, checked by CI. Rules for changing the schema: [decision 0003](decisions/0003-migrations-and-safety-copies.md).
 
-**Current version: 8** (migration 0008, M5-01).
+**Current version: 9** (migration 0009, M6-03).
 
 ## Conventions
 
@@ -66,8 +66,8 @@ Rules and reasons: [decision 0017](decisions/0017-bank-accounts-opening-balances
 
 | Table | Purpose | Notes | Used from |
 | --- | --- | --- | --- |
-| `bank_accounts` | Bank, branch, account name and number, opening balance, active or not | Bank and number fixed once it has an opening balance, a deposit or a bank credit | M3-01, M3-02 |
-| `opening_balances` | The first day of the start month | At most one row (`id = 1`); never after the oldest receipt in effect or posted bank credit; fixed while a posted deposit covers an opening line | M3-02 |
+| `bank_accounts` | Bank, branch, account name and number, opening balance, active or not | Bank and number fixed once it has an opening balance, a deposit, a bank credit or a voucher | M3-01, M3-02 |
+| `opening_balances` | The first day of the start month | At most one row (`id = 1`); never after the oldest receipt in effect, posted bank credit or posted voucher; fixed while a posted deposit covers an opening line | M3-02 |
 | `opening_cash_items` | Undeposited cash and checks on hand at the start | Never changed; a correction sets `replaced_at` and adds new lines | M3-02 |
 | `deposits` | One row per deposit: date, period, bank account, slip reference, amount, status | A posted one can change once, to `cancelled`, with a reason, time and user | M3-03 |
 | `deposit_items` | What each deposit covers: the whole cash or checks of an RCD, or an opening line | The same money is in at most one posted deposit; its RCD cannot be cancelled while it is | M3-03, M3-04 |
@@ -104,11 +104,56 @@ Rules and reasons: [decision 0020](decisions/0020-budgets.md).
 
 | Table | Purpose | Notes | Used from |
 | --- | --- | --- | --- |
-| `appropriations` | One budget item: a fund and an expense account in one fiscal year, with its expense class and continuing mark | Never deleted; holds no amount, which is the sum of its posted lines. Only the mark can change, and the class while nothing posted uses the item. M6's vouchers will refer to it | M5-02, M5-05 |
+| `appropriations` | One budget item: a fund and an expense account in one fiscal year, with its expense class and continuing mark | Never deleted; holds no amount, which is the sum of its posted lines. Only the mark can change, and the class while nothing posted uses the item. Voucher lines refer to it (migration 0009) | M5-02, M5-05 |
 | `budget_entries` | Annual and supplemental budgets: fiscal year, ordinance, funding source, status | Starts as `draft`, which can be edited and deleted and counts nowhere. A posted one can change once, to `cancelled`, with a reason, time and user. A year has at most one posted annual budget | M5-02, M5-04 |
 | `budget_entry_lines` | Fund, expense account, class and amount of each item in a budget | Changed only while its budget is a draft. Below zero only where a supplemental budget reduces an item | M5-02, M5-04 |
 
 Triggers also refuse to post a budget with no items, an annual budget that reduces an item, or a supplemental budget that is outside its year, has no posted annual budget, moves more or less than it takes, or leaves an item below zero on any date.
+
+## Tables (migration 0009)
+
+Rules and reasons: [decision 0021](decisions/0021-disbursements-and-checks.md). Triggers refuse every delete.
+
+| Table | Purpose | Notes | Used from |
+| --- | --- | --- | --- |
+| `suppliers` | Name, address, TIN, contact number, active or not | A name is used once, whatever its capitals; deactivated, never deleted | M6-02 |
+| `vouchers` | One row per disbursement voucher: number, yearly serial, date, period, payee and names as printed, particulars, bank account, total, status | A posted one can change once, to `cancelled`, with a reason, time and user, after its check is cancelled. The number and the yearly serial are unique, cancelled ones included | Part 2 of M6 |
+| `voucher_lines` | The budget item and amount of each line: an obligation | 1 to 10 per voucher, adding up to its total; never changed | Part 2 of M6 |
+| `checks` | Every check number used, with its voucher and bank account | A number is used once per bank account, ignoring leading zeros. A voucher has one `issued` check; a spoiled one stays as `cancelled` | Part 2 of M6 |
+
+Triggers also refuse:
+
+- a voucher outside its month, before the start month or in a closed month, and any change to it or its check in a closed month;
+- a line on an item of another year, unless the item is of an earlier year and marked continuing;
+- a voucher, or a posted or cancelled budget, that would leave more obligated than appropriated on any date;
+- cancelling an annual budget that vouchers use, unless a draft for the same year covers what is obligated;
+- unmarking a continuing item while a voucher of a later year uses it.
+
+## Known gap: `INSERT OR REPLACE` with direct SQL (open)
+
+**Status: open, not fixed.** Found on 2026-12-27 in the review of [PR #39](https://github.com/dennis-rodriguez-dev/barangay-treasurer-dashboard/pull/39). When `INSERT OR REPLACE` meets an existing row, SQLite removes that row without firing its delete or update triggers. Someone who runs their own SQL on the unlocked database can therefore overwrite some rows that the triggers are meant to keep.
+
+**The app cannot do this.** No app code uses `REPLACE`, and no command accepts SQL. The database file is encrypted, so it takes the key as well.
+
+Tested on 2026-12-27 by trying to overwrite each column of up to 40 rows of every table of the golden month, before and after the month was closed:
+
+| Table | What could be overwritten |
+| --- | --- |
+| `audit_log` | Every column. The hash chain is what reveals a changed entry ([decision 0004](decisions/0004-audit-log-hash-chain.md)) |
+| `official_receipts`, `rcds`, `deposits`, `bank_credits` | Several columns while the month is open, for example the total of a receipt, deposit or bank credit. Refused once the month is closed |
+| `rcd_booklets` | Most columns, even after the month is closed |
+| `or_booklets` | The series and numbers of a booklet in use |
+| `opening_balances` | The row can be replaced; only its timestamps were shown to change |
+| `bank_accounts` | The row can be replaced while no posted deposit uses the opening balances |
+| `month_closings` | The month a closing belongs to |
+| `accounting_periods`, `appropriations` | The month or year they belong to; for `appropriations` also the fund, account and continuing mark |
+
+- `suppliers` (migration 0009) was not in that test. It has a delete trigger but no guard against `REPLACE`, so a supplier no voucher uses could be removed the same way.
+- Tables whose rows the app may edit anyway, such as `funds`, `accounts` and `users`, are not listed.
+- Changing a status this way was not tested.
+- `official_receipt_lines`, `rcd_receipts`, `rcd_totals`, `deposit_items`, `bank_credit_lines`, `opening_cash_items`, `month_closing_balances`, `budget_entries` and `budget_entry_lines` refused every attempt. `vouchers`, `voucher_lines` and `checks` refuse it by design and have tests.
+
+Where a decision says a rule holds "even with direct SQL", read it with this exception. A fix needs its own approved change: either a new migration with triggers like `vouchers_never_replaced`, or SQLite's `recursive_triggers` setting, which makes `REPLACE` fire delete triggers but changes a connection setting ([decision 0002](decisions/0002-database-encryption-key.md)).
 
 ## Change history
 
@@ -122,3 +167,4 @@ Triggers also refuse to post a budget with no items, an annual budget that reduc
 | 6 | `0006_bank_credits.sql` | M3-05 | Direct bank credits and their lines, with triggers that keep a posted credit final |
 | 7 | `0007_month_closing.sql` | M3-07 | Month closings and their balances, with triggers that keep closed months unchanged |
 | 8 | `0008_budget.sql` | M5-01 | Budget items, annual and supplemental budgets and their lines, with triggers that keep a posted budget final |
+| 9 | `0009_disbursements.sql` | M6-03 | Suppliers, disbursement vouchers, their lines and checks, with triggers that keep a posted voucher final and every budget item within its appropriation |

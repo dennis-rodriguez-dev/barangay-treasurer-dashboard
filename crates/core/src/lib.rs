@@ -18,7 +18,8 @@
 //! receipts and their booklets ([`receipts`]), and M2-05 the Report of Collections
 //! and Deposits ([`rcd`]). M3 adds bank accounts, opening balances and deposits
 //! ([`deposits`]), direct bank credits ([`bank_credits`]) and the computed cashbooks
-//! ([`cashbook`]). M5 adds budgets ([`budget`]).
+//! ([`cashbook`]). M5 adds budgets ([`budget`]), and M6 suppliers and
+//! disbursement vouchers ([`disbursements`]).
 
 pub mod accounts;
 pub mod auth;
@@ -28,6 +29,7 @@ pub mod cashbook;
 pub mod dashboard;
 pub mod dates;
 pub mod deposits;
+pub mod disbursements;
 pub mod error;
 pub mod features;
 pub mod funds;

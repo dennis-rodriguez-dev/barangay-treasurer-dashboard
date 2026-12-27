@@ -54,6 +54,7 @@ import type {
   CreateBookletRequest,
   CreateFiscalYearRequest,
   CreateFundRequest,
+  CreateSupplierRequest,
   CreateUserRequest,
   DashboardInfo,
   DepositDetailInfo,
@@ -70,6 +71,7 @@ import type {
   ListBankCreditsRequest,
   ListDepositsRequest,
   ListRcdsRequest,
+  ListSuppliersRequest,
   ListReceiptsRequest,
   LoginRequest,
   OpeningBalancesInfo,
@@ -99,10 +101,12 @@ import type {
   SetFeatureEnabledRequest,
   SettingsInfo,
   SetupResponse,
+  SuppliersInfo,
   UpdateAccountRequest,
   UpdateBankAccountRequest,
   UpdateBookletRequest,
   UpdateFundRequest,
+  UpdateSupplierRequest,
   UserChangeResult,
   UserIdRequest,
   UsersInfo,
@@ -581,6 +585,29 @@ export function postBudget(request: BudgetIdRequest): Promise<BudgetDetailInfo> 
 /** Cancels a posted budget, with a reason. */
 export function cancelBudget(request: CancelBudgetRequest): Promise<BudgetDetailInfo> {
   return invoke<BudgetDetailInfo>('cancel_budget', { request });
+}
+
+/**
+ * The suppliers whose name or TIN contains the query, and how many exist (Treasurer,
+ * `suppliers.manage`). Reading them does not postpone the auto-lock.
+ */
+export function listSuppliers(request: ListSuppliersRequest): Promise<SuppliersInfo> {
+  return invoke<SuppliersInfo>('list_suppliers', { request });
+}
+
+/** Adds a supplier. Rust checks every field. */
+export function createSupplier(request: CreateSupplierRequest): Promise<void> {
+  return invoke<void>('create_supplier', { request });
+}
+
+/** Saves a supplier. Vouchers already posted keep their own copy. */
+export function updateSupplier(request: UpdateSupplierRequest): Promise<void> {
+  return invoke<void>('update_supplier', { request });
+}
+
+/** Deactivates or reactivates a supplier. There is no delete. */
+export function setSupplierActive(request: SetActiveRequest): Promise<void> {
+  return invoke<void>('set_supplier_active', { request });
 }
 
 /**

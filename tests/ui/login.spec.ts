@@ -48,6 +48,7 @@ test('logging in opens the shell with the header and the menu from Rust', async 
     'Deposits',
     'Cashbook',
     'Budget',
+    'Suppliers',
     'Fiscal years',
     'Funds',
     'Chart of accounts',

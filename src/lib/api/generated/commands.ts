@@ -2518,6 +2518,92 @@ punongBarangayName: string,
  */
 printedOn: string, };
 
+export type ListSuppliersRequest = { 
+/**
+ * Part of a name or TIN; empty lists every supplier.
+ */
+query: string, };
+
+export type CreateSupplierRequest = { 
+/**
+ * The name. The only field that is required.
+ */
+name: string, 
+/**
+ * The address, or empty.
+ */
+address: string, 
+/**
+ * The Taxpayer Identification Number, or empty.
+ */
+tin: string, 
+/**
+ * The contact number, or empty.
+ */
+contactNumber: string, };
+
+export type UpdateSupplierRequest = { 
+/**
+ * The supplier's id.
+ */
+id: number, 
+/**
+ * The name.
+ */
+name: string, 
+/**
+ * The address, or empty.
+ */
+address: string, 
+/**
+ * The Taxpayer Identification Number, or empty.
+ */
+tin: string, 
+/**
+ * The contact number, or empty.
+ */
+contactNumber: string, };
+
+export type SupplierInfo = { 
+/**
+ * The supplier's id.
+ */
+id: number, 
+/**
+ * The name.
+ */
+name: string, 
+/**
+ * The address, or empty.
+ */
+address: string, 
+/**
+ * The Taxpayer Identification Number, or empty.
+ */
+tin: string, 
+/**
+ * The contact number, or empty.
+ */
+contactNumber: string, 
+/**
+ * `false` once deactivated.
+ */
+active: boolean, 
+/**
+ * `Active` or `Inactive`.
+ */
+status: string, };
+
+export type SuppliersInfo = { 
+/**
+ * The suppliers that match the search, active ones first, by name.
+ */
+suppliers: Array<SupplierInfo>, 
+/**
+ * How many suppliers exist in all.
+ */
+total: number, };
+
 export type ListAuditLogRequest = { 
 /**
  * The first date, `YYYY-MM-DD`, or empty for no limit.

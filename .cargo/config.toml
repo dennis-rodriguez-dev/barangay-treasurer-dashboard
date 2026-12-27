@@ -1,0 +1,11 @@
+# Build settings shared by every build of this workspace (M6-01).
+#
+# SQLCipher's source strongly recommends SQLITE_EXTRA_INIT_MUTEXED, and
+# libsqlite3-sys does not set it. Without it, SQLite reports itself ready just
+# before SQLCipher has finished starting, so a second thread that opens a
+# database at that moment gets "An error occurred with PRAGMA key or rekey".
+# It changes no cipher, key or connection setting. A test in
+# crates/storage/tests/encrypted_database.rs fails if it is lost.
+# See docs/dev/testing.md.
+[env]
+LIBSQLITE3_FLAGS = "-DSQLITE_EXTRA_INIT_MUTEXED=sqlcipher_extra_init"

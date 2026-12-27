@@ -13,7 +13,7 @@ test('keyboard only: log in, move around the shell, lock and unlock', async ({ p
 
   // Tab order: skip link, menu, then the header buttons. The page itself has no controls yet.
   const order: string[] = [];
-  for (let step = 0; step < 15; step += 1) {
+  for (let step = 0; step < 16; step += 1) {
     await page.keyboard.press('Tab');
     order.push(await focused(page));
   }
@@ -24,6 +24,7 @@ test('keyboard only: log in, move around the shell, lock and unlock', async ({ p
     'a:Deposits',
     'a:Cashbook',
     'a:Budget',
+    'a:Suppliers',
     'a:Fiscal years',
     'a:Funds',
     'a:Chart of accounts',
@@ -36,7 +37,7 @@ test('keyboard only: log in, move around the shell, lock and unlock', async ({ p
   ]);
 
   // The skip link jumps to the page content.
-  for (let step = 0; step < 14; step += 1) {
+  for (let step = 0; step < 15; step += 1) {
     await page.keyboard.press('Shift+Tab');
   }
   expect(await focused(page)).toBe('a:Skip to main content');

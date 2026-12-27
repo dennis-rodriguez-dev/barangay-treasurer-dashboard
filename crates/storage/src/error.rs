@@ -479,6 +479,24 @@ pub enum StorageError {
         reason: String,
     },
 
+    /// Another supplier has the same name (M6-02).
+    #[error("A supplier with this name is already in the directory. Nothing was changed.")]
+    SupplierTaken,
+
+    /// The voucher cannot be posted (M6, decision 0021).
+    #[error("The voucher was not posted: {reason}. Nothing was changed.")]
+    VoucherRefused {
+        /// Why, in plain language.
+        reason: String,
+    },
+
+    /// The voucher cannot be cancelled (M6, decision 0021).
+    #[error("This voucher cannot be cancelled: {reason}. Nothing was changed.")]
+    VoucherNotCancellable {
+        /// Why, in plain language.
+        reason: &'static str,
+    },
+
     /// No backup was made (M4-01, decision 0019).
     #[error("No backup was made: {reason}. Your records were not changed.")]
     BackupFailed {

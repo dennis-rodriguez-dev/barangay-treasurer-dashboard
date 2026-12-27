@@ -507,6 +507,50 @@ pub const CANCEL_BUDGET: CommandSpec = CommandSpec {
     allowed_before_password_change: false,
 };
 
+/// Search the suppliers directory (M6-02). Reading it is not activity.
+pub const LIST_SUPPLIERS: CommandSpec = CommandSpec {
+    name: "list_suppliers",
+    access: Access::Permitted {
+        feature: Feature::SuppliersDirectory,
+        permission: Permission::SuppliersManage,
+    },
+    counts_as_activity: false,
+    allowed_before_password_change: false,
+};
+
+/// Add a supplier.
+pub const CREATE_SUPPLIER: CommandSpec = CommandSpec {
+    name: "create_supplier",
+    access: Access::Permitted {
+        feature: Feature::SuppliersDirectory,
+        permission: Permission::SuppliersManage,
+    },
+    counts_as_activity: true,
+    allowed_before_password_change: false,
+};
+
+/// Edit a supplier. Vouchers already posted keep their own copy.
+pub const UPDATE_SUPPLIER: CommandSpec = CommandSpec {
+    name: "update_supplier",
+    access: Access::Permitted {
+        feature: Feature::SuppliersDirectory,
+        permission: Permission::SuppliersManage,
+    },
+    counts_as_activity: true,
+    allowed_before_password_change: false,
+};
+
+/// Deactivate or reactivate a supplier. There is no delete.
+pub const SET_SUPPLIER_ACTIVE: CommandSpec = CommandSpec {
+    name: "set_supplier_active",
+    access: Access::Permitted {
+        feature: Feature::SuppliersDirectory,
+        permission: Permission::SuppliersManage,
+    },
+    counts_as_activity: true,
+    allowed_before_password_change: false,
+};
+
 /// Every account, for the Users page (M1-13). Reading is not activity.
 pub const LIST_USERS: CommandSpec = CommandSpec {
     name: "list_users",
@@ -1216,6 +1260,10 @@ pub const COMMANDS: &[CommandSpec] = &[
     PREVIEW_BUDGET,
     POST_BUDGET,
     CANCEL_BUDGET,
+    LIST_SUPPLIERS,
+    CREATE_SUPPLIER,
+    UPDATE_SUPPLIER,
+    SET_SUPPLIER_ACTIVE,
     LIST_USERS,
     CREATE_USER,
     CHANGE_USER_ROLE,

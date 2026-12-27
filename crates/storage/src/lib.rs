@@ -21,7 +21,8 @@
 //! ([`bank_accounts`]), opening balances ([`opening_balances`]) and deposits
 //! ([`deposits`]). M4 adds the encrypted backup file ([`backup`])
 //! and restoring one ([`restore`]). M5 adds budgets ([`budget`])
-//! and the statement computed from them ([`saob`]).
+//! and the statement computed from them ([`saob`]). M6 adds suppliers
+//! ([`suppliers`]) and disbursement vouchers with their checks ([`vouchers`]).
 //! Business rules stay in `treasurer-core`.
 //!
 //! The rules that protect existing records are recorded in
@@ -63,7 +64,9 @@ pub mod safety_copy;
 pub mod saob;
 pub mod settings;
 pub mod setup;
+pub mod suppliers;
 pub mod users;
+pub mod vouchers;
 
 pub use audit::{AuditChainReport, AuditChainStatus, AuditedTransaction, NewAuditEntry};
 pub use auth::{Authenticator, EndReason, Session, close_stale_sessions};

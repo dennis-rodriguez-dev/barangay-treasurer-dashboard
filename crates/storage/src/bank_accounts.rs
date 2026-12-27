@@ -1,7 +1,8 @@
 //! The barangay's bank accounts (M3-01, decision 0017).
 //!
 //! An account is deactivated, never deleted. Once it has an opening balance,
-//! a deposit or a bank credit, its bank and number are fixed. It is not tied to a fund.
+//! a deposit, a bank credit or a voucher, its bank and number are fixed. It is
+//! not tied to a fund.
 //!
 //! Every change needs [`Permission::BankReconcile`] (the Treasurer), checked
 //! here as well as by the command guard, and is audited in the same
@@ -29,8 +30,8 @@ pub struct BankAccount {
     pub opening: Money,
     /// `false` once deactivated.
     pub is_active: bool,
-    /// `true` once it has an opening balance, a deposit or a bank credit, so
-    /// its bank and number are fixed.
+    /// `true` once it has an opening balance, a deposit, a bank credit or a
+    /// voucher, so its bank and number are fixed.
     pub is_used: bool,
 }
 
@@ -46,6 +47,7 @@ const SELECT: &str = "SELECT id, bank_name, branch, account_name, account_number
      opening_centavos, is_active, opening_centavos <> 0 OR EXISTS ( \
          SELECT 1 FROM deposits d WHERE d.bank_account_id = bank_accounts.id) \
      OR EXISTS (SELECT 1 FROM bank_credits c WHERE c.bank_account_id = bank_accounts.id) \
+     OR EXISTS (SELECT 1 FROM vouchers v WHERE v.bank_account_id = bank_accounts.id) \
      FROM bank_accounts";
 
 fn row(row: &Row<'_>) -> rusqlite::Result<BankAccount> {
