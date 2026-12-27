@@ -70,12 +70,22 @@ const MANY_ROWS = {
   depositsReady: true,
   bankCredits: 60,
   budgetItems: 60,
+  vouchers: 60,
   suppliers: 60,
 };
 const PAGES = {
   Administrator: {
     user: ADMIN,
-    pages: ['Cashbook', 'Budget', 'Users', 'Audit log', 'Backup', 'Settings', 'About'],
+    pages: [
+      'Cashbook',
+      'Budget',
+      'Disbursements',
+      'Users',
+      'Audit log',
+      'Backup',
+      'Settings',
+      'About',
+    ],
   },
   Treasurer: {
     user: TREASURER,
@@ -84,6 +94,7 @@ const PAGES = {
       'Deposits',
       'Cashbook',
       'Budget',
+      'Disbursements',
       'Suppliers',
       'Fiscal years',
       'Funds',

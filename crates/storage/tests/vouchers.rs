@@ -8,18 +8,30 @@ mod books;
 
 use books::{Setup, amount, setup};
 use treasurer_core::Money;
+use treasurer_core::auth::HashCost;
 use treasurer_core::budget::{BudgetItemDetails, FundingSource, Ordinance};
 use treasurer_core::disbursements::{
     PayeeDetails, SupplierDetails, VoucherDetails, VoucherLineDetails,
 };
+use treasurer_storage::backup::{BACKUP_HEADER_BYTES, BackupHeader, create_backup};
 use treasurer_storage::bank_accounts::{list_bank_accounts, set_bank_account_active};
 use treasurer_storage::budget::{
-    cancel_budget, post_budget, save_budget_item, save_ordinance, set_continuing,
-    start_annual_budget, start_supplemental_budget,
+    cancel_budget, continuing_items, discard_draft, post_budget, save_budget_item, save_ordinance,
+    set_continuing, start_annual_budget, start_supplemental_budget,
 };
+use treasurer_storage::cashbook::Book;
+use treasurer_storage::checks::{
+    CHECK_PAGE_SIZE, CheckFilter, CheckRegister, checks_of, list_checks, replace_check,
+};
+use treasurer_storage::saob::{Saob, SaobPart, get_saob};
 use treasurer_storage::suppliers::{create_supplier, set_supplier_active, update_supplier};
-use treasurer_storage::vouchers::{available, cancel_voucher, post_voucher, preview_voucher};
-use treasurer_storage::{StorageError, StorageResult};
+use treasurer_storage::vouchers::{
+    VOUCHER_PAGE_SIZE, available, cancel_voucher, chargeable_items, get_voucher, list_vouchers,
+    post_voucher, preview_voucher,
+};
+use treasurer_storage::{
+    DATABASE_FILE_NAME, Database, MemoryKeyProvider, StorageError, StorageResult,
+};
 
 const HONORARIA: (&str, &str, &str) = ("5-01-010", "GF", "ps");
 const SUPPLIES: (&str, &str, &str) = ("5-02-030", "GF", "mooe");
@@ -356,6 +368,15 @@ fn a_supplier_is_copied_so_editing_it_never_changes_a_voucher() {
     assert!(message.contains("supplier is not active"), "{message}");
 }
 
+const OBLIGATED: &str = "than disbursement vouchers already obligate";
+
+fn cancel_budget_sql(id: i64) -> String {
+    format!(
+        "UPDATE budget_entries SET status = 'cancelled', status_reason = 'x', status_at = 'x', \
+         status_by_user_id = 1 WHERE id = {id}"
+    )
+}
+
 #[test]
 fn no_item_is_over_obligated_on_any_date() {
     let mut s = ready();
@@ -381,7 +402,7 @@ fn no_item_is_over_obligated_on_any_date() {
     });
 
     // From the budget side: neither a reduction nor a cancellation can take
-    // what is obligated. SQLite itself refuses.
+    // what is obligated. The app says why, and SQLite itself refuses too.
     let reduce = draft(
         &mut s,
         2027,
@@ -389,10 +410,25 @@ fn no_item_is_over_obligated_on_any_date() {
         Some(FundingSource::Savings),
         &[(SUPPLIES, -4_000_001), (HONORARIA, 4_000_001)],
     );
-    let error = post_budget(&mut s.db, &s.treasurer, reduce, s.now).unwrap_err();
-    assert!(matches!(error, StorageError::Sqlite(_)), "{error:?}");
-    let error = cancel_budget(&mut s.db, &s.treasurer, june, "x", s.now).unwrap_err();
-    assert!(matches!(error, StorageError::Sqlite(_)), "{error:?}");
+    let message = refused(&mut s, |s| {
+        post_budget(&mut s.db, &s.treasurer, reduce, s.now)
+    });
+    assert!(message.contains(OBLIGATED), "{message}");
+    let message = refused(&mut s, |s| {
+        cancel_budget(&mut s.db, &s.treasurer, june, "x", s.now)
+    });
+    assert!(message.contains(OBLIGATED), "{message}");
+    s.sqlite_refuses(
+        &format!(
+            "UPDATE budget_entries SET status = 'posted', posted_at = 'x', \
+             posted_by_user_id = 1 WHERE id = {reduce}"
+        ),
+        "more is obligated than would be appropriated",
+    );
+    s.sqlite_refuses(
+        &cancel_budget_sql(june),
+        "more is obligated than would be appropriated",
+    );
     assert_eq!(left(&s, "2027-05-01"), Money::from_centavos(4_000_000));
 
     let line = s.count("SELECT max(id) - 1 FROM budget_entry_lines");
@@ -426,8 +462,17 @@ fn only_a_continuing_item_is_charged_in_a_later_year() {
         message.contains("Buildings and Other Structures (DF), 2027 has only ₱50,000.00"),
         "{message}"
     );
-    let error = set_continuing(&mut s.db, &s.treasurer, buildings, false).unwrap_err();
-    assert!(matches!(error, StorageError::Sqlite(_)), "{error:?}");
+    let message = refused(&mut s, |s| {
+        set_continuing(&mut s.db, &s.treasurer, buildings, false)
+    });
+    assert!(
+        message.contains("voucher of a later year is charged"),
+        "{message}"
+    );
+    s.sqlite_refuses(
+        &format!("UPDATE appropriations SET is_continuing = 0 WHERE id = {buildings}"),
+        "later year",
+    );
 
     // An item of a later year is not charged early.
     budget(&mut s, 2028, "2027-10-15", None, &[(SUPPLIES, 100)]);
@@ -606,8 +651,10 @@ fn an_annual_budget_in_use_is_cancelled_only_with_a_draft_that_covers_it() {
     pay(&mut s, "2027-03-10", "1001", &[(supplies, 7_000_000)]).unwrap();
     let annual = s.count("SELECT id FROM budget_entries");
     let year = s.count("SELECT id FROM fiscal_years WHERE year = 2027");
-    let error = cancel_budget(&mut s.db, &s.treasurer, annual, "x", s.now).unwrap_err();
-    assert!(matches!(error, StorageError::Sqlite(_)), "{error:?}");
+    let message = refused(&mut s, |s| {
+        cancel_budget(&mut s.db, &s.treasurer, annual, "x", s.now)
+    });
+    assert!(message.contains("vouchers are charged to it"), "{message}");
 
     // The service for this comes in part 3 (M6-08). SQLite already allows it
     // only when a draft covers everything obligated.
@@ -627,10 +674,7 @@ fn an_annual_budget_in_use_is_cancelled_only_with_a_draft_that_covers_it() {
         [new, supplies],
     )
     .unwrap();
-    let cancel = format!(
-        "UPDATE budget_entries SET status = 'cancelled', status_reason = 'x', status_at = 'x', \
-         status_by_user_id = 1 WHERE id = {annual}"
-    );
+    let cancel = cancel_budget_sql(annual);
     s.sqlite_refuses(&cancel, "vouchers use the annual budget");
     c.execute(
         "UPDATE budget_entry_lines SET amount_centavos = 7000000 WHERE entry_id = ?1",
@@ -768,12 +812,10 @@ fn random_vouchers_agree_with_a_second_calculation_and_with_sqlite() {
 }
 
 #[test]
-fn a_spoiled_check_is_replaced_and_its_number_stays_used() {
+fn sqlite_allows_a_new_check_only_after_the_spoiled_one_is_cancelled() {
     let mut s = ready();
     let supplies = item(&s, SUPPLIES, 2027);
     let id = pay(&mut s, "2027-03-10", "1001", &[(supplies, 100)]).unwrap();
-    // The service for this comes in part 2 (M6-07). SQLite already allows
-    // only this order: cancel the spoiled check, then add the new one.
     let new_check = |number: &str| {
         format!(
             "INSERT INTO checks (voucher_id, bank_account_id, check_number, status, \
@@ -801,4 +843,538 @@ fn a_spoiled_check_is_replaced_and_its_number_stays_used() {
         0
     );
     s.sqlite_refuses(&new_check("1003"), "does not match a posted voucher");
+}
+
+fn register(s: &Setup, filter: CheckFilter) -> CheckRegister {
+    list_checks(s.db.connection(), filter, 1).unwrap()
+}
+
+/// The check numbers listed, each with `x` if it is cancelled.
+fn numbers(register: &CheckRegister) -> Vec<String> {
+    let mark = |reason: &Option<String>| if reason.is_some() { "x" } else { "" };
+    register
+        .checks
+        .iter()
+        .map(|check| format!("{}{}", check.number, mark(&check.reason)))
+        .collect()
+}
+
+#[test]
+fn a_spoiled_check_is_replaced_and_its_number_stays_used() {
+    let mut s = ready();
+    let supplies = item(&s, SUPPLIES, 2027);
+    let id = pay(&mut s, "2027-03-10", "1001", &[(supplies, 100)]).unwrap();
+    let bank = s.totals(Book::Bank(s.banks[0]), "2027-03-01");
+    let replace = |s: &mut Setup, number: &str, reason: &str| {
+        replace_check(&mut s.db, &s.treasurer, id, number, reason, s.now)
+    };
+    for (number, reason, expected) in [
+        ("01001", "Torn", "already used by voucher 2027-03-0001"),
+        ("12A", "Torn", "check number"),
+        ("1002", " ", "required"),
+    ] {
+        let message = refused(&mut s, |s| replace(s, number, reason));
+        assert!(message.contains(expected), "{message}");
+    }
+    let admin = s.admin;
+    let message = refused(&mut s, |s| {
+        replace_check(&mut s.db, &admin, id, "1002", "Torn", s.now)
+    });
+    assert!(message.contains("role does not allow"), "{message}");
+
+    replace(&mut s, "1002", "Torn").unwrap();
+    let (action, values) = s.last_audit();
+    assert_eq!(action, "checks.replace");
+    for part in ["1001", "1002", "Torn", "2027-03-0001"] {
+        assert!(values.contains(part), "{part}: {values}");
+    }
+    // The same date, payee and amount. The bank book pays it once.
+    let checks = checks_of(s.db.connection(), id).unwrap();
+    assert_eq!(checks.len(), 2);
+    let [old, new] = [&checks[0], &checks[1]];
+    assert_eq!(
+        (&old.date, &old.payee, old.amount),
+        (&new.date, &new.payee, new.amount)
+    );
+    assert_eq!(
+        (old.reason.as_deref(), new.reason.as_deref()),
+        (Some("Torn"), None)
+    );
+    assert_eq!(s.totals(Book::Bank(s.banks[0]), "2027-03-01"), bank);
+    let all = register(&s, CheckFilter::default());
+    assert_eq!(numbers(&all), ["1002", "1001x"]);
+    assert_eq!(all.issued_total, Money::from_centavos(100));
+
+    // Cancelled numbers stay used, for a replacement too.
+    let message = refused(&mut s, |s| replace(s, "1001", "Torn"));
+    assert!(message.contains("already used"), "{message}");
+    cancel(&mut s, id).unwrap();
+    let message = refused(&mut s, |s| replace(s, "1003", "Torn"));
+    assert!(message.contains("voucher is cancelled"), "{message}");
+    let id = pay(&mut s, "2027-01-10", "1004", &[(supplies, 100)]).unwrap();
+    s.close("2027-01-01");
+    let message = refused(&mut s, |s| {
+        replace_check(&mut s.db, &s.treasurer, id, "1005", "Torn", s.now)
+    });
+    assert!(message.contains("month is closed"), "{message}");
+    assert!(s.chain_is_intact());
+}
+
+fn statement(s: &Setup, year: i32, month: u32) -> Saob {
+    let year = s.count(&format!("SELECT id FROM fiscal_years WHERE year = {year}"));
+    get_saob(s.db.connection(), year, month).unwrap()
+}
+
+/// Each item of a part: its account, then total, obligations and balance.
+fn rows(part: &SaobPart) -> Vec<(String, [i64; 3])> {
+    part.classes
+        .iter()
+        .flat_map(|class| &class.lines)
+        .map(|line| {
+            let a = &line.amounts;
+            let amounts = [a.total, a.obligations, a.balance].map(Money::centavos);
+            (line.account[..8].to_owned(), amounts)
+        })
+        .collect()
+}
+
+#[test]
+fn the_books_match_the_example_in_the_plan() {
+    let mut s = setup();
+    s.open("2027-03-01", 0, [16_757_985, 0]);
+    budget(
+        &mut s,
+        2027,
+        "2026-10-15",
+        None,
+        &[(HONORARIA, 58_000_000), (SUPPLIES, 17_000_000)],
+    );
+    let (honoraria, supplies) = (item(&s, HONORARIA, 2027), item(&s, SUPPLIES, 2027));
+    pay(&mut s, "2027-03-05", "1001", &[(supplies, 2_500_050)]).unwrap();
+    let second = pay(&mut s, "2027-03-08", "1002", &[(supplies, 1_200_000)]).unwrap();
+    cancel(&mut s, second).unwrap();
+    let lines = [(honoraria, 4_000_000), (supplies, 500_000)];
+    pay(&mut s, "2027-03-12", "1003", &lines).unwrap();
+
+    let book = s.book(Book::Bank(s.banks[0]), "2027-03-01").page;
+    let entries: Vec<_> = book
+        .lines
+        .iter()
+        .map(|row| {
+            (
+                row.entry.particulars.as_str(),
+                row.entry.reference.as_str(),
+                row.balance.centavos(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        entries,
+        [
+            ("Juan Synthetic, 2027-03-0001", "Check 1001", 14_257_935),
+            ("Juan Synthetic, 2027-03-0003", "Check 1003", 9_757_935),
+        ]
+    );
+    assert_eq!(
+        s.totals(Book::Bank(s.banks[0]), "2027-03-01"),
+        [16_757_985, 0, 7_000_050, 9_757_935]
+    );
+    let saob = statement(&s, 2027, 3);
+    assert_eq!(
+        rows(&saob.current),
+        [
+            ("5-01-010".into(), [58_000_000, 4_000_000, 54_000_000]),
+            ("5-02-030".into(), [17_000_000, 3_000_050, 13_999_950]),
+        ]
+    );
+    let total = saob.total;
+    assert_eq!(
+        [total.total, total.obligations, total.balance].map(Money::centavos),
+        [75_000_000, 7_000_050, 67_999_950]
+    );
+    // Before the vouchers' month, nothing is obligated.
+    assert_eq!(statement(&s, 2027, 2).total.obligations, Money::ZERO);
+
+    let all = register(&s, CheckFilter::default());
+    assert_eq!(numbers(&all), ["1003", "1002x", "1001"]);
+    assert_eq!((all.issued, all.cancelled), (2, 1));
+    assert_eq!(all.issued_total, Money::from_centavos(7_000_050));
+}
+
+#[test]
+fn a_continuing_item_stays_in_the_statement_for_the_year_it_is_used_up() {
+    let mut s = ready();
+    let buildings = item(&s, BUILDINGS, 2027);
+    set_continuing(&mut s.db, &s.treasurer, buildings, true).unwrap();
+    pay(&mut s, "2027-11-05", "1", &[(buildings, 5_000_000)]).unwrap();
+    let year = s.count("SELECT id FROM fiscal_years WHERE year = 2028");
+    let carried = |s: &Setup| {
+        continuing_items(s.db.connection(), year)
+            .unwrap()
+            .iter()
+            .map(|item| item.item.amount.centavos())
+            .collect::<Vec<_>>()
+    };
+    let offered = |s: &Setup, date: &str| {
+        chargeable_items(s.db.connection(), date)
+            .unwrap()
+            .into_iter()
+            .map(|item| (item.label, item.available.centavos()))
+            .collect::<Vec<_>>()
+    };
+    let label = "5-04-010 Buildings and Other Structures (DF)";
+    assert_eq!(carried(&s), [15_000_000]);
+    assert_eq!(
+        offered(&s, "2028-02-10"),
+        [(format!("{label}, 2027"), 15_000_000)]
+    );
+    assert_eq!(offered(&s, "2027-02-10").len(), 3);
+    assert_eq!(
+        rows(&statement(&s, 2028, 1).continuing),
+        [("5-04-010".into(), [20_000_000, 5_000_000, 15_000_000])]
+    );
+
+    // Used up in February: not offered again, but listed to the year's end.
+    pay(&mut s, "2028-02-10", "2", &[(buildings, 15_000_000)]).unwrap();
+    assert_eq!(carried(&s), [15_000_000], "what the year began with");
+    assert_eq!(offered(&s, "2028-02-10"), []);
+    assert_eq!(
+        rows(&statement(&s, 2028, 1).continuing),
+        [("5-04-010".into(), [20_000_000, 5_000_000, 15_000_000])]
+    );
+    for month in [2, 12] {
+        assert_eq!(
+            rows(&statement(&s, 2028, month).continuing),
+            [("5-04-010".into(), [20_000_000, 20_000_000, 0])]
+        );
+    }
+    // The year it was appropriated in still shows its own obligations only.
+    assert_eq!(
+        rows(&statement(&s, 2027, 12).current)[2],
+        ("5-04-010".into(), [20_000_000, 5_000_000, 15_000_000])
+    );
+}
+
+#[test]
+fn a_check_above_the_bank_balance_is_allowed_and_the_balance_is_shown() {
+    let mut s = ready();
+    let honoraria = item(&s, HONORARIA, 2027);
+    let bank = s.banks[0];
+    let balance = |s: &Setup, date: &str| {
+        let new = details(s, date, "9", &[(honoraria, 1)]);
+        let preview = preview_voucher(s.db.connection(), &new, s.now).unwrap();
+        preview.bank_balance.centavos()
+    };
+    assert_eq!(balance(&s, "2027-01-01"), 10_000_000);
+    s.credit("2027-03-10", bank, "CM-1", 500_000);
+    pay(&mut s, "2027-05-10", "1", &[(honoraria, 2_000_000)]).unwrap();
+    // A later check counts, and a later credit does not.
+    assert_eq!(balance(&s, "2027-03-09"), 8_500_000);
+    assert_eq!(balance(&s, "2027-05-10"), 8_500_000);
+    s.credit("2027-06-10", bank, "CM-2", 1_000_000);
+    assert_eq!(balance(&s, "2027-06-09"), 8_500_000);
+    assert_eq!(balance(&s, "2027-06-10"), 9_500_000);
+
+    pay(&mut s, "2027-07-01", "2", &[(honoraria, 12_000_000)]).unwrap();
+    assert_eq!(balance(&s, "2027-07-02"), -2_500_000);
+    let totals = s.totals(Book::Bank(bank), "2027-07-01");
+    assert_eq!(totals, [9_500_000, 0, 12_000_000, -2_500_000]);
+}
+
+#[test]
+fn a_closed_month_keeps_its_bank_total_with_the_checks_in_it() {
+    let mut s = ready();
+    let supplies = item(&s, SUPPLIES, 2027);
+    pay(&mut s, "2027-01-15", "1001", &[(supplies, 250_000)]).unwrap();
+    let before = s.totals(Book::Bank(s.banks[0]), "2027-01-01");
+    assert_eq!(before, [10_000_000, 0, 250_000, 9_750_000]);
+    s.close("2027-01-01");
+    assert_eq!(s.totals(Book::Bank(s.banks[0]), "2027-01-01"), before);
+    assert_eq!(s.totals(Book::Bank(s.banks[0]), "2027-02-01")[0], 9_750_000);
+}
+
+#[test]
+fn vouchers_and_checks_are_searched_filtered_and_paged() {
+    let mut s = ready();
+    let supplies = item(&s, SUPPLIES, 2027);
+    for n in 1..=u64::from(VOUCHER_PAGE_SIZE) + 1 {
+        let month = if n == 1 { "01" } else { "02" };
+        let date = format!("2027-{month}-15");
+        pay(&mut s, &date, &format!("70{n:02}"), &[(supplies, 100)]).unwrap();
+    }
+    let mut other = details(&s, "2027-02-20", "7001", &[(supplies, 5)]);
+    other.bank_account_id = s.banks[1];
+    other.particulars = "100% done_".into();
+    let last = post(&mut s, &other).unwrap();
+
+    let search = |s: &Setup, query: &str, page: u32| {
+        let page = list_vouchers(s.db.connection(), query, page).unwrap();
+        (page.vouchers.len(), page.page, page.pages, page.total)
+    };
+    assert_eq!(search(&s, "", 1), (50, 1, 2, 52));
+    assert_eq!(search(&s, "", 99), (2, 2, 2, 52));
+    assert_eq!(search(&s, " JUAN ", 1).3, 52);
+    assert_eq!(search(&s, "7001", 1).3, 2);
+    assert_eq!(search(&s, "2027-01-0001", 1).3, 1);
+    assert_eq!(search(&s, "0% done_", 1).3, 1);
+    assert_eq!(search(&s, "%", 1).3, 1, "a sign is only a sign");
+    assert_eq!(search(&s, "nobody", 1), (0, 1, 1, 0));
+    let page = list_vouchers(s.db.connection(), "", 1).unwrap();
+    assert_eq!(page.vouchers[0].id, last, "newest first");
+
+    let (voucher, lines) = get_voucher(s.db.connection(), last).unwrap();
+    assert_eq!(voucher.account, "Synthetic Bank 00-2");
+    assert!(voucher.is_open);
+    assert_eq!(
+        lines,
+        [(
+            "5-02-030 Office Supplies Expenses (GF)".to_owned(),
+            Money::from_centavos(5)
+        )]
+    );
+    assert!(get_voucher(s.db.connection(), 999).is_err());
+
+    let first = list_checks(s.db.connection(), CheckFilter::default(), 1).unwrap();
+    assert_eq!(first.checks.len(), CHECK_PAGE_SIZE as usize);
+    assert_eq!((first.pages, first.issued), (2, 52));
+    assert_eq!(first.issued_total, Money::from_centavos(5_105));
+    let january = CheckFilter {
+        bank_account_id: Some(s.banks[0]),
+        period_id: Some(s.period("2027-01-01")),
+    };
+    assert_eq!(numbers(&register(&s, january)), ["7001"]);
+    let other = CheckFilter {
+        bank_account_id: Some(s.banks[1]),
+        period_id: None,
+    };
+    assert_eq!(register(&s, other).issued_total, Money::from_centavos(5));
+}
+
+#[test]
+fn a_random_year_agrees_across_budget_statement_register_and_bank() {
+    let mut s = ready();
+    let items = [HONORARIA, SUPPLIES, BUILDINGS].map(|which| item(&s, which, 2027));
+    let mut random = Random(0xBA5E_2027);
+    let mut check = 0;
+    // Voucher id, month, bank account, and what it charges each item.
+    let mut posted: Vec<(i64, usize, usize, [i64; 3])> = Vec::new();
+    let mut used = 0;
+    let mut moved = [0_i64; 12];
+    for step in 0..160 {
+        let month = usize::try_from(random.below(12)).unwrap();
+        match random.below(10) {
+            0 if !posted.is_empty() => {
+                let index = usize::try_from(random.below(posted.len() as u64)).unwrap();
+                cancel(&mut s, posted.remove(index).0).unwrap();
+            }
+            1 if !posted.is_empty() => {
+                let index = usize::try_from(random.below(posted.len() as u64)).unwrap();
+                check += 1;
+                used += 1;
+                let number = check.to_string();
+                let id = posted[index].0;
+                replace_check(&mut s.db, &s.treasurer, id, &number, "Torn", s.now).unwrap();
+            }
+            2 if step % 3 == 0 => {
+                // Savings moved from the supplies to the honoraria.
+                let centavos = random.below(400_000) + 1;
+                let date = format!("2027-{:02}-01", month + 1);
+                let moves = [(SUPPLIES, -centavos), (HONORARIA, centavos)];
+                let id = draft(&mut s, 2027, &date, Some(FundingSource::Savings), &moves);
+                if post_budget(&mut s.db, &s.treasurer, id, s.now).is_ok() {
+                    moved[month] += centavos;
+                } else {
+                    discard_draft(&mut s.db, &s.treasurer, id).unwrap();
+                }
+            }
+            _ => {
+                let mut charged = [0; 3];
+                for amount in &mut charged {
+                    *amount = random.below(900_000);
+                }
+                charged[usize::try_from(random.below(3)).unwrap()] += 1;
+                let lines: Vec<(i64, i64)> = items
+                    .iter()
+                    .copied()
+                    .zip(charged)
+                    .filter(|(_, centavos)| *centavos > 0)
+                    .collect();
+                check += 1;
+                let date = format!("2027-{:02}-{:02}", month + 1, random.below(28) + 1);
+                let bank = usize::try_from(random.below(2)).unwrap();
+                let mut new = details(&s, &date, &check.to_string(), &lines);
+                new.bank_account_id = s.banks[bank];
+                if let Ok(id) = post(&mut s, &new) {
+                    used += 1;
+                    posted.push((id, month, bank, charged));
+                }
+            }
+        }
+    }
+    assert!(posted.len() > 30, "{}", posted.len());
+
+    // The second calculation, month by month, from the list above only.
+    let appropriated = [60_000_000, 10_000_000, 20_000_000];
+    let mut bank_before = [10_000_000, 0];
+    for month in 0..12 {
+        let number = u32::try_from(month + 1).unwrap();
+        let start = format!("2027-{number:02}-01");
+        let moved: i64 = moved[..=month].iter().sum();
+        let mut expected = Vec::new();
+        for (n, account) in ["5-01-010", "5-02-030", "5-04-010"].into_iter().enumerate() {
+            let total = appropriated[n] + [moved, -moved, 0][n];
+            let obligated: i64 = posted
+                .iter()
+                .filter(|(_, m, ..)| *m <= month)
+                .map(|(.., charged)| charged[n])
+                .sum();
+            assert!(obligated <= total);
+            expected.push((account.to_owned(), [total, obligated, total - obligated]));
+        }
+        let saob = statement(&s, 2027, number);
+        assert_eq!(rows(&saob.current), expected, "{start}");
+        for (bank, before) in bank_before.iter_mut().enumerate() {
+            let paid: i64 = posted
+                .iter()
+                .filter(|(_, m, b, _)| (*m, *b) == (month, bank))
+                .map(|(.., charged)| charged.iter().sum::<i64>())
+                .sum();
+            let closing = *before - paid;
+            assert_eq!(
+                s.totals(Book::Bank(s.banks[bank]), &start),
+                [*before, 0, paid, closing],
+                "{start}"
+            );
+            *before = closing;
+            let filter = CheckFilter {
+                bank_account_id: Some(s.banks[bank]),
+                period_id: Some(s.period(&start)),
+            };
+            assert_eq!(register(&s, filter).issued_total.centavos(), paid);
+        }
+    }
+    let all = register(&s, CheckFilter::default());
+    assert_eq!(all.issued as usize, posted.len());
+    assert_eq!(
+        all.issued + all.cancelled,
+        used,
+        "every number used is kept"
+    );
+    assert_eq!(
+        all.issued_total,
+        statement(&s, 2027, 12).total.obligations,
+        "checks issued are the obligations"
+    );
+    assert!(s.chain_is_intact());
+}
+
+#[test]
+fn a_year_of_two_thousand_vouchers_opens_quickly() {
+    let mut s = ready();
+    let honoraria = item(&s, HONORARIA, 2027);
+    pay(&mut s, "2027-12-01", "1", &[(honoraria, 100)]).unwrap();
+    // Copies of the first voucher, written in one transaction because posting
+    // 2,000 one at a time only makes the test slow. The triggers check each.
+    let c = s.db.connection();
+    c.execute_batch(
+        "BEGIN; WITH RECURSIVE n(i) AS (SELECT 2 UNION ALL SELECT i + 1 FROM n WHERE i < 2000) \
+         INSERT INTO vouchers (number, serial, fiscal_year_id, period_id, voucher_date, \
+         supplier_id, payee_name, payee_address, payee_tin, particulars, bank_account_id, \
+         line_count, total_centavos, barangay_name, municipality, province, treasurer_name, \
+         punong_barangay_name, status, created_by_user_id, created_at) \
+         SELECT 'S' || i, i, v.fiscal_year_id, p.id, p.start_date, supplier_id, payee_name, \
+         payee_address, payee_tin, particulars, bank_account_id, line_count, total_centavos, \
+         barangay_name, municipality, province, treasurer_name, punong_barangay_name, v.status, \
+         created_by_user_id, created_at FROM n JOIN vouchers v ON v.id = 1 \
+         JOIN accounting_periods p ON p.fiscal_year_id = v.fiscal_year_id \
+             AND p.start_date = printf('2027-%02d-01', i % 12 + 1); \
+         INSERT INTO voucher_lines (voucher_id, line_number, appropriation_id, amount_centavos) \
+         SELECT v.id, 1, l.appropriation_id, l.amount_centavos \
+         FROM vouchers v JOIN voucher_lines l ON l.id = 1 WHERE v.id > 1; \
+         INSERT INTO checks (voucher_id, bank_account_id, check_number, status, \
+         created_by_user_id, created_at) \
+         SELECT id, bank_account_id, id, 'issued', 1, 'x' FROM vouchers WHERE id > 1; COMMIT;",
+    )
+    .unwrap();
+    let quick = |what: &str, open: &dyn Fn()| {
+        let started = std::time::Instant::now();
+        open();
+        let took = started.elapsed();
+        assert!(took.as_millis() < 1_000, "{what} took {took:?}");
+    };
+    quick("the SAOB", &|| {
+        let saob = statement(&s, 2027, 12);
+        assert_eq!(saob.total.obligations, Money::from_centavos(200_000));
+    });
+    quick("the bank book", &|| {
+        let totals = s.totals(Book::Bank(s.banks[0]), "2027-12-01");
+        assert_eq!(totals[3], 9_800_000);
+    });
+    quick("the register", &|| {
+        assert_eq!(register(&s, CheckFilter::default()).issued, 2_000);
+    });
+    quick("the vouchers", &|| {
+        assert_eq!(
+            list_vouchers(c, "synthetic", 40).unwrap().vouchers.len(),
+            50
+        );
+    });
+    quick("the budget items", &|| {
+        assert_eq!(chargeable_items(c, "2027-12-01").unwrap().len(), 3);
+    });
+}
+
+#[test]
+fn a_failure_halfway_leaves_no_voucher_number_or_obligation() {
+    let mut s = ready();
+    let supplies = item(&s, SUPPLIES, 2027);
+    // The check is written last, after the voucher and its lines.
+    s.db.connection()
+        .execute_batch(
+            "CREATE TEMP TRIGGER fail_late BEFORE INSERT ON main.checks \
+             BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END;",
+        )
+        .unwrap();
+    refused(&mut s, |s| pay(s, "2027-03-10", "1", &[(supplies, 100)]));
+    s.db.connection()
+        .execute_batch("DROP TRIGGER fail_late")
+        .unwrap();
+    let id = pay(&mut s, "2027-03-10", "1", &[(supplies, 100)]).unwrap();
+    let (voucher, _) = get_voucher(s.db.connection(), id).unwrap();
+    assert_eq!(voucher.number, "2027-03-0001");
+}
+
+#[test]
+fn a_backup_opened_elsewhere_has_the_same_vouchers_and_totals() {
+    let mut s = ready();
+    let supplies = item(&s, SUPPLIES, 2027);
+    let id = pay(&mut s, "2027-03-10", "1", &[(supplies, 100)]).unwrap();
+    replace_check(&mut s.db, &s.treasurer, id, "2", "Torn", s.now).unwrap();
+    let password = "synthetic backup password";
+    let folder = tempfile::TempDir::new().unwrap();
+    let file = create_backup(
+        &mut s.db,
+        &s.treasurer,
+        folder.path(),
+        password,
+        HashCost::FAST_FOR_TESTS,
+        s.now,
+    )
+    .unwrap();
+    let bytes = std::fs::read(file).unwrap();
+    let key = BackupHeader::parse(&bytes).unwrap().key(password).unwrap();
+    let path = folder.path().join(DATABASE_FILE_NAME);
+    std::fs::write(&path, &bytes[BACKUP_HEADER_BYTES..]).unwrap();
+    let copy = Database::open_or_create(&path, &MemoryKeyProvider::with_key(key))
+        .unwrap()
+        .database;
+
+    let (old, new) = (s.db.connection(), copy.connection());
+    let year = s.count("SELECT id FROM fiscal_years WHERE year = 2027");
+    assert_eq!(get_voucher(new, id).unwrap(), get_voucher(old, id).unwrap());
+    assert_eq!(checks_of(new, id).unwrap(), checks_of(old, id).unwrap());
+    assert_eq!(
+        get_saob(new, year, 12).unwrap().total,
+        get_saob(old, year, 12).unwrap().total
+    );
 }

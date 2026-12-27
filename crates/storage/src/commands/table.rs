@@ -507,6 +507,94 @@ pub const CANCEL_BUDGET: CommandSpec = CommandSpec {
     allowed_before_password_change: false,
 };
 
+/// What the voucher form offers for a date (M6-04).
+pub const GET_VOUCHER_FORM: CommandSpec = CommandSpec {
+    name: "get_voucher_form",
+    access: Access::Permitted {
+        feature: Feature::DisbursementsMonitoring,
+        permission: Permission::DisbursementsPost,
+    },
+    counts_as_activity: false,
+    allowed_before_password_change: false,
+};
+
+/// Search the vouchers. The Administrator reads them too.
+pub const LIST_VOUCHERS: CommandSpec = CommandSpec {
+    name: "list_vouchers",
+    access: Access::Permitted {
+        feature: Feature::DisbursementsMonitoring,
+        permission: Permission::ReportsView,
+    },
+    counts_as_activity: false,
+    allowed_before_password_change: false,
+};
+
+/// Check a voucher and add it up, without saving it.
+pub const PREVIEW_VOUCHER: CommandSpec = CommandSpec {
+    name: "preview_voucher",
+    access: Access::Permitted {
+        feature: Feature::DisbursementsMonitoring,
+        permission: Permission::DisbursementsPost,
+    },
+    counts_as_activity: false,
+    allowed_before_password_change: false,
+};
+
+/// One voucher, what it is charged to and its checks.
+pub const GET_VOUCHER: CommandSpec = CommandSpec {
+    name: "get_voucher",
+    access: Access::Permitted {
+        feature: Feature::DisbursementsMonitoring,
+        permission: Permission::ReportsView,
+    },
+    counts_as_activity: false,
+    allowed_before_password_change: false,
+};
+
+/// Post a voucher with its check. It is final: there is no edit and no delete.
+pub const POST_VOUCHER: CommandSpec = CommandSpec {
+    name: "post_voucher",
+    access: Access::Permitted {
+        feature: Feature::DisbursementsMonitoring,
+        permission: Permission::DisbursementsPost,
+    },
+    counts_as_activity: true,
+    allowed_before_password_change: false,
+};
+
+/// Cancel a posted voucher and its check.
+pub const CANCEL_VOUCHER: CommandSpec = CommandSpec {
+    name: "cancel_voucher",
+    access: Access::Permitted {
+        feature: Feature::DisbursementsMonitoring,
+        permission: Permission::TransactionsCancel,
+    },
+    counts_as_activity: true,
+    allowed_before_password_change: false,
+};
+
+/// The check register (M6-07).
+pub const LIST_CHECKS: CommandSpec = CommandSpec {
+    name: "list_checks",
+    access: Access::Permitted {
+        feature: Feature::DisbursementsMonitoring,
+        permission: Permission::ReportsView,
+    },
+    counts_as_activity: false,
+    allowed_before_password_change: false,
+};
+
+/// Replace a spoiled check. The old number stays used.
+pub const REPLACE_CHECK: CommandSpec = CommandSpec {
+    name: "replace_check",
+    access: Access::Permitted {
+        feature: Feature::DisbursementsMonitoring,
+        permission: Permission::ChecksPost,
+    },
+    counts_as_activity: true,
+    allowed_before_password_change: false,
+};
+
 /// Search the suppliers directory (M6-02). Reading it is not activity.
 pub const LIST_SUPPLIERS: CommandSpec = CommandSpec {
     name: "list_suppliers",
@@ -1264,6 +1352,14 @@ pub const COMMANDS: &[CommandSpec] = &[
     CREATE_SUPPLIER,
     UPDATE_SUPPLIER,
     SET_SUPPLIER_ACTIVE,
+    GET_VOUCHER_FORM,
+    LIST_VOUCHERS,
+    PREVIEW_VOUCHER,
+    GET_VOUCHER,
+    POST_VOUCHER,
+    CANCEL_VOUCHER,
+    LIST_CHECKS,
+    REPLACE_CHECK,
     LIST_USERS,
     CREATE_USER,
     CHANGE_USER_ROLE,

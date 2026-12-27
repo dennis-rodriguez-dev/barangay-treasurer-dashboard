@@ -107,6 +107,18 @@ import type {
   UpdateBookletRequest,
   UpdateFundRequest,
   UpdateSupplierRequest,
+  CancelVoucherRequest,
+  CheckRegisterInfo,
+  ListChecksRequest,
+  ListVouchersRequest,
+  ReplaceCheckRequest,
+  VoucherDetailInfo,
+  VoucherFormInfo,
+  VoucherFormRequest,
+  VoucherIdRequest,
+  VoucherPreviewInfo,
+  VoucherRequest,
+  VouchersInfo,
   UserChangeResult,
   UserIdRequest,
   UsersInfo,
@@ -585,6 +597,46 @@ export function postBudget(request: BudgetIdRequest): Promise<BudgetDetailInfo> 
 /** Cancels a posted budget, with a reason. */
 export function cancelBudget(request: CancelBudgetRequest): Promise<BudgetDetailInfo> {
   return invoke<BudgetDetailInfo>('cancel_budget', { request });
+}
+
+/** The bank accounts, suppliers and budget items for a voucher of a date (Treasurer). */
+export function getVoucherForm(request: VoucherFormRequest): Promise<VoucherFormInfo> {
+  return invoke<VoucherFormInfo>('get_voucher_form', { request });
+}
+
+/** One page of the vouchers that match a search, newest first (`reports.view`). */
+export function listVouchers(request: ListVouchersRequest): Promise<VouchersInfo> {
+  return invoke<VouchersInfo>('list_vouchers', { request });
+}
+
+/** Checks a voucher and adds it up. Saves nothing. */
+export function previewVoucher(request: VoucherRequest): Promise<VoucherPreviewInfo> {
+  return invoke<VoucherPreviewInfo>('preview_voucher', { request });
+}
+
+/** One voucher, what it is charged to and its checks (`reports.view`). */
+export function getVoucher(request: VoucherIdRequest): Promise<VoucherDetailInfo> {
+  return invoke<VoucherDetailInfo>('get_voucher', { request });
+}
+
+/** Posts a voucher with its check. It is final. */
+export function postVoucher(request: VoucherRequest): Promise<VoucherDetailInfo> {
+  return invoke<VoucherDetailInfo>('post_voucher', { request });
+}
+
+/** Cancels a posted voucher and its check. The budget is free again. */
+export function cancelVoucher(request: CancelVoucherRequest): Promise<VoucherDetailInfo> {
+  return invoke<VoucherDetailInfo>('cancel_voucher', { request });
+}
+
+/** The check register, with its totals (`reports.view`). */
+export function listChecks(request: ListChecksRequest): Promise<CheckRegisterInfo> {
+  return invoke<CheckRegisterInfo>('list_checks', { request });
+}
+
+/** Replaces the spoiled check of a voucher (Treasurer, `checks.post`). */
+export function replaceCheck(request: ReplaceCheckRequest): Promise<VoucherDetailInfo> {
+  return invoke<VoucherDetailInfo>('replace_check', { request });
 }
 
 /**

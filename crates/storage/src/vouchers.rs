@@ -8,21 +8,25 @@
 //!
 //! Posting needs [`Permission::DisbursementsPost`] and cancelling
 //! [`Permission::TransactionsCancel`]. Every change is audited in the same
-//! transaction.
-//!
-//! No command calls this yet: the page, the bank book and the SAOB come
-//! together in part 2 of M6, so a voucher is never missing from one of them.
+//! transaction. The register of the checks, and replacing a spoiled one, are
+//! in [`crate::checks`].
+
+use std::collections::BTreeMap;
 
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
-use rusqlite::{Connection, OptionalExtension};
+use rusqlite::{Connection, OptionalExtension, Row};
 use treasurer_core::disbursements::{PayeeDetails, ValidVoucher, VoucherDetails, available_from};
 use treasurer_core::receipts::status_reason;
 use treasurer_core::{
-    Money, NumberPattern, Permission, SettingKey, format_iso_date, format_long_date, ph_date_of,
+    Money, NumberPattern, Permission, SettingKey, format_iso_date, format_long_date,
+    parse_iso_date, ph_date_of,
 };
 
+use crate::accounts::escape_like;
 use crate::audit::NewAuditEntry;
 use crate::bank_accounts::{BankAccount, get_bank_account};
+use crate::budget::{BudgetLine, continuing_items, posted_items};
+use crate::cashbook::bank_balance_from;
 use crate::database::Database;
 use crate::error::{StorageError, StorageResult};
 use crate::json::{JsonObject, array};
@@ -68,6 +72,63 @@ pub struct VoucherPreview {
     pub account: BankAccount,
     /// What it is charged to.
     pub items: Vec<VoucherItem>,
+    /// The lowest balance of the bank book on the voucher's date or later,
+    /// before this check. A larger check is allowed, because a bank credit
+    /// may be entered late (rule 10).
+    pub bank_balance: Money,
+}
+
+/// Vouchers on one page of the list.
+pub const VOUCHER_PAGE_SIZE: u32 = 50;
+
+/// One posted or cancelled voucher.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Voucher {
+    /// The row id.
+    pub id: i64,
+    /// The voucher number.
+    pub number: String,
+    /// The date, `YYYY-MM-DD`.
+    pub date: String,
+    /// Who is paid, as printed.
+    pub payee: Payee,
+    /// What it is for.
+    pub particulars: String,
+    /// The bank and account number.
+    pub account: String,
+    /// Its check: the issued one, or the last one if it is cancelled.
+    pub check_number: String,
+    /// The amount.
+    pub total: Money,
+    /// Why it was cancelled, or `None` while posted.
+    pub reason: Option<String>,
+    /// `true` while it is posted and its month is open, so it can be
+    /// cancelled and its check replaced.
+    pub is_open: bool,
+}
+
+/// One page of vouchers, newest first.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VoucherPage {
+    /// The vouchers.
+    pub vouchers: Vec<Voucher>,
+    /// The page shown, from 1.
+    pub page: u32,
+    /// Pages in the list (at least 1).
+    pub pages: u32,
+    /// Vouchers that match the search.
+    pub total: u32,
+}
+
+/// A budget item a voucher can be charged to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChargeableItem {
+    /// The budget item's id.
+    pub id: i64,
+    /// The account and fund, and the year of a continuing item.
+    pub label: String,
+    /// What can still be obligated on the date.
+    pub available: Money,
 }
 
 /// Checks a voucher against the records and adds it up. Saves nothing.
@@ -286,19 +347,8 @@ fn check(
     if !account.is_active {
         return refuse("the bank account is not active");
     }
-    let used_by: Option<String> = connection
-        .query_row(
-            "SELECT v.number FROM checks c JOIN vouchers v ON v.id = c.voucher_id \
-             WHERE c.bank_account_id = ?1 AND ltrim(c.check_number, '0') = ltrim(?2, '0')",
-            (account.id, &voucher.check_number),
-            |row| row.get(0),
-        )
-        .optional()?;
-    if let Some(number) = used_by {
-        return refuse(format!(
-            "check {} of this bank account is already used by voucher {number}",
-            voucher.check_number
-        ));
+    if let Some(reason) = check_number_used(connection, account.id, &voucher.check_number)? {
+        return refuse(reason);
     }
     let mut items = Vec::with_capacity(voucher.lines.len());
     for line in &voucher.lines {
@@ -326,15 +376,37 @@ fn check(
             available,
         });
     }
+    let bank_balance = bank_balance_from(connection, &account, &date)?;
     Ok((
         VoucherPreview {
             voucher,
             payee,
             account,
             items,
+            bank_balance,
         },
         period,
     ))
+}
+
+/// Why a check number of a bank account cannot be used, if it is used
+/// already, by a cancelled check too.
+pub(crate) fn check_number_used(
+    connection: &Connection,
+    bank_account_id: i64,
+    check_number: &str,
+) -> StorageResult<Option<String>> {
+    let used_by: Option<String> = connection
+        .query_row(
+            "SELECT v.number FROM checks c JOIN vouchers v ON v.id = c.voucher_id \
+             WHERE c.bank_account_id = ?1 AND ltrim(c.check_number, '0') = ltrim(?2, '0')",
+            (bank_account_id, check_number),
+            |row| row.get(0),
+        )
+        .optional()?;
+    Ok(used_by.map(|number| {
+        format!("check {check_number} of this bank account is already used by voucher {number}")
+    }))
 }
 
 fn payee(connection: &Connection, details: &PayeeDetails) -> StorageResult<Payee> {
@@ -433,6 +505,26 @@ pub fn available(connection: &Connection, id: i64, date: &str) -> StorageResult<
     Ok(available_from(annual, changes, date)?)
 }
 
+/// What is obligated of each budget item by vouchers dated `from` to `to`.
+/// An item without obligations is left out.
+pub(crate) fn obligated(
+    connection: &Connection,
+    from: &str,
+    to: &str,
+) -> StorageResult<BTreeMap<i64, Money>> {
+    let mut statement = connection.prepare(
+        "SELECT l.appropriation_id, sum(l.amount_centavos) \
+         FROM vouchers v JOIN voucher_lines l ON l.voucher_id = v.id \
+         WHERE v.status = 'posted' AND v.voucher_date BETWEEN ?1 AND ?2 \
+         GROUP BY l.appropriation_id",
+    )?;
+    Ok(statement
+        .query_map([from, to], |row| {
+            Ok((row.get(0)?, Money::from_centavos(row.get(1)?)))
+        })?
+        .collect::<Result<_, _>>()?)
+}
+
 /// The number for `serial`, in the format saved in Settings.
 fn voucher_number(connection: &Connection, date: NaiveDate, serial: u32) -> StorageResult<String> {
     // The value in effect is always a valid one.
@@ -458,6 +550,144 @@ fn voucher_number(connection: &Connection, date: NaiveDate, serial: u32) -> Stor
         ));
     }
     Ok(number)
+}
+
+// ----- Reading -----------------------------------------------------------------
+
+/// What a voucher dated `date` can be charged to: the items of its year's
+/// posted budget, then the continuing items of earlier years that have
+/// something left.
+///
+/// # Errors
+/// A rule error for a date that is not valid or a balance that is too large.
+pub fn chargeable_items(connection: &Connection, date: &str) -> StorageResult<Vec<ChargeableItem>> {
+    let day = parse_iso_date(date)?;
+    let year: Option<i64> = connection
+        .query_row(
+            "SELECT id FROM fiscal_years WHERE year = ?1",
+            [day.year()],
+            |row| row.get(0),
+        )
+        .optional()?;
+    let Some(year) = year else {
+        return Ok(Vec::new());
+    };
+    let item = |line: BudgetLine, year: Option<i32>| -> StorageResult<ChargeableItem> {
+        let label = format!("{} ({})", line.account, line.fund_code);
+        Ok(ChargeableItem {
+            id: line.id,
+            label: match year {
+                Some(year) => format!("{label}, {year}"),
+                None => label,
+            },
+            available: available(connection, line.id, date)?,
+        })
+    };
+    let mut items = Vec::new();
+    for line in posted_items(connection, year)? {
+        items.push(item(line, None)?);
+    }
+    for continuing in continuing_items(connection, year)? {
+        let item = item(continuing.item, Some(continuing.year))?;
+        if item.available.is_positive() {
+            items.push(item);
+        }
+    }
+    Ok(items)
+}
+
+const SUMMARY: &str = "SELECT v.id, v.number, v.voucher_date, v.supplier_id, v.payee_name, \
+     v.payee_address, v.payee_tin, v.particulars, b.bank_name || ' ' || b.account_number, \
+     (SELECT check_number FROM checks k WHERE k.voucher_id = v.id ORDER BY k.id DESC LIMIT 1), \
+     v.total_centavos, v.status_reason, \
+     v.status = 'posted' AND p.status = 'open' AND y.status = 'open' \
+     FROM vouchers v JOIN bank_accounts b ON b.id = v.bank_account_id \
+     JOIN accounting_periods p ON p.id = v.period_id \
+     JOIN fiscal_years y ON y.id = v.fiscal_year_id";
+
+fn summary_row(row: &Row<'_>) -> rusqlite::Result<Voucher> {
+    Ok(Voucher {
+        id: row.get(0)?,
+        number: row.get(1)?,
+        date: row.get(2)?,
+        payee: Payee {
+            supplier_id: row.get(3)?,
+            name: row.get(4)?,
+            address: row.get(5)?,
+            tin: row.get(6)?,
+        },
+        particulars: row.get(7)?,
+        account: row.get(8)?,
+        check_number: row.get(9)?,
+        total: Money::from_centavos(row.get(10)?),
+        reason: row.get(11)?,
+        is_open: row.get(12)?,
+    })
+}
+
+/// One page of the vouchers whose number, payee, particulars or check number
+/// contains `query`, newest date first, cancelled ones included. A page past
+/// the end shows the last page.
+pub fn list_vouchers(
+    connection: &Connection,
+    query: &str,
+    page: u32,
+) -> StorageResult<VoucherPage> {
+    const MATCHES: &str = "(v.number LIKE ?1 ESCAPE '\\' OR v.payee_name LIKE ?1 ESCAPE '\\' \
+         OR v.particulars LIKE ?1 ESCAPE '\\' \
+         OR EXISTS (SELECT 1 FROM checks k WHERE k.voucher_id = v.id \
+             AND k.check_number LIKE ?1 ESCAPE '\\'))";
+    let query = format!("%{}%", escape_like(query.trim()));
+    let total: u32 = connection.query_row(
+        &format!("SELECT count(*) FROM vouchers v WHERE {MATCHES}"),
+        [&query],
+        |row| row.get(0),
+    )?;
+    let pages = total.div_ceil(VOUCHER_PAGE_SIZE).max(1);
+    let page = page.clamp(1, pages);
+    let offset = i64::from(page - 1) * i64::from(VOUCHER_PAGE_SIZE);
+    let mut statement = connection.prepare(&format!(
+        "{SUMMARY} WHERE {MATCHES} ORDER BY v.voucher_date DESC, v.id DESC LIMIT ?2 OFFSET ?3"
+    ))?;
+    Ok(VoucherPage {
+        vouchers: statement
+            .query_map((&query, VOUCHER_PAGE_SIZE, offset), summary_row)?
+            .collect::<Result<_, _>>()?,
+        page,
+        pages,
+        total,
+    })
+}
+
+/// Voucher `id` and what it is charged to, each with its label and amount.
+///
+/// # Errors
+/// [`StorageError::RecordNotFound`].
+pub fn get_voucher(
+    connection: &Connection,
+    id: i64,
+) -> StorageResult<(Voucher, Vec<(String, Money)>)> {
+    let voucher = connection
+        .query_row(&format!("{SUMMARY} WHERE v.id = ?1"), [id], summary_row)
+        .optional()?
+        .ok_or(StorageError::RecordNotFound { what: "voucher" })?;
+    let mut statement = connection.prepare(
+        "SELECT l.appropriation_id, l.amount_centavos, vy.year FROM voucher_lines l \
+         JOIN vouchers v ON v.id = l.voucher_id \
+         JOIN fiscal_years vy ON vy.id = v.fiscal_year_id \
+         WHERE l.voucher_id = ?1 ORDER BY l.line_number",
+    )?;
+    let lines = statement
+        .query_map([id], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+        .collect::<Result<Vec<(i64, i64, i32)>, _>>()?;
+    let lines = lines
+        .into_iter()
+        .map(|(item, centavos, year)| {
+            let label = budget_item(connection, item)?.label(year);
+            Ok((label, Money::from_centavos(centavos)))
+        })
+        .collect::<StorageResult<_>>()?;
+    Ok((voucher, lines))
 }
 
 fn posted_json(number: &str, checked: &VoucherPreview) -> String {

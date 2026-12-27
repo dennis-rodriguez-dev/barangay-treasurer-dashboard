@@ -635,7 +635,7 @@ fn the_treasurer_moves_savings_and_the_administrator_only_reads_them() {
     );
     assert!(
         info.obligations_note
-            .contains("does not record disbursement")
+            .contains("disbursement vouchers posted in this app")
     );
     assert!(info.layout_note.contains("Provisional"));
     let (month, later) = saob_of(c, 2, 0);

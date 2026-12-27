@@ -45,6 +45,7 @@ export interface MockConfig {
   bankCredits?: number;
   monthsClosed?: number;
   budgetItems?: number;
+  vouchers?: number;
   suppliers?: number;
   treasurerName?: string;
   punongBarangayName?: string;

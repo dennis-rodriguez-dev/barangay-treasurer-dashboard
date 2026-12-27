@@ -497,6 +497,13 @@ pub enum StorageError {
         reason: &'static str,
     },
 
+    /// A spoiled check cannot be replaced (M6-07, decision 0021).
+    #[error("The check was not replaced: {reason}. Nothing was changed.")]
+    CheckNotReplaced {
+        /// Why, in plain language.
+        reason: String,
+    },
+
     /// No backup was made (M4-01, decision 0019).
     #[error("No backup was made: {reason}. Your records were not changed.")]
     BackupFailed {

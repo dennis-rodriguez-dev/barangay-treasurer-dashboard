@@ -67,8 +67,17 @@ import type {
   ReceiptsInfo,
   SecuritySettingsInfo,
   SessionInfo,
+  CheckInfo,
+  CheckRegisterInfo,
+  ListChecksRequest,
   SupplierInfo,
   SuppliersInfo,
+  VoucherDetailInfo,
+  VoucherFormInfo,
+  VoucherInfo,
+  VoucherPreviewInfo,
+  VoucherRequest,
+  VouchersInfo,
   SettingsInfo,
   UserChangeResult,
   UsersInfo,
@@ -133,6 +142,8 @@ export interface MockConfig {
   monthsClosed?: number;
   /** With `collectionsReady`: posts an annual budget for 2026 with this many items of ₱100.00. */
   budgetItems?: number;
+  /** With `depositsReady` and `budgetItems`: vouchers of ₱1.00 already posted, on 10 December. */
+  vouchers?: number;
   /** Synthetic suppliers already in the directory. */
   suppliers?: number;
   /** Posts an RCD of the receipts recorded, before the page opens. The first is by check. */
@@ -299,6 +310,7 @@ function sessionInfo(user: MockUser): SessionInfo {
     menu.push({ key: 'deposits', label: 'Deposits' });
     menu.push({ key: 'cashbook', label: 'Cashbook' });
     menu.push({ key: 'budget', label: 'Budget' });
+    menu.push({ key: 'disbursements', label: 'Disbursements' });
     menu.push({ key: 'suppliers', label: 'Suppliers' });
     menu.push({ key: 'fiscal-years', label: 'Fiscal years' });
     menu.push({ key: 'funds', label: 'Funds' });
@@ -307,6 +319,7 @@ function sessionInfo(user: MockUser): SessionInfo {
   if (user.role === 'administrator') {
     menu.push({ key: 'cashbook', label: 'Cashbook' });
     menu.push({ key: 'budget', label: 'Budget' });
+    menu.push({ key: 'disbursements', label: 'Disbursements' });
     menu.push({ key: 'users', label: 'Users' });
   }
   if (user.role === 'administrator' || user.role === 'treasurer') {
@@ -1173,6 +1186,14 @@ interface MockCredit {
   reason: string;
 }
 const credits: MockCredit[] = [];
+interface MockVoucher {
+  id: number;
+  request: VoucherRequest;
+  reason: string;
+  /** The first one first. Only the last one can be issued. */
+  checks: { number: string; reason: string }[];
+}
+const vouchers: MockVoucher[] = [];
 let opening: OpeningBalancesRequest | null = null;
 
 function monthStart(month: number): string {
@@ -1210,6 +1231,7 @@ function bankAccountsInfo(): BankAccountsInfo {
         used:
           deposits.some((deposit) => deposit.request.bankAccountId === account.id) ||
           credits.some((credit) => credit.request.bankAccountId === account.id) ||
+          vouchers.some((voucher) => voucher.request.bankAccountId === account.id) ||
           (opening?.accounts ?? []).some((a) => a.id === account.id && centavosOf(a.amount) > 0),
       }))
       .sort((a, b) => Number(b.active) - Number(a.active)),
@@ -1514,6 +1536,16 @@ function cashbook({ monthId, bankAccountId }: CashbookRequest): CashbookInfo {
                 request.source,
                 request.reference,
                 linesOf(request.lines).centavos,
+              ),
+            ),
+          ...vouchers
+            .filter(({ request, reason }) => !reason && request.bankAccountId === bankAccountId)
+            .map((voucher) =>
+              entry(
+                voucher.request.date,
+                `${payeeOf(voucher.request).name}, ${voucherNumber(voucher)}`,
+                `Check ${voucher.checks[voucher.checks.length - 1]!.number}`,
+                -voucherTotal(voucher.request),
               ),
             ),
         ];
@@ -1922,6 +1954,219 @@ function budgetInfo(year: number): BudgetInfo {
   };
 }
 
+// Disbursement vouchers and checks (M6-04, M6-07). The real rules are tested in Rust
+// (crates/storage/tests/vouchers.rs and disbursements_commands.rs).
+function voucherNumber({ id, request }: MockVoucher): string {
+  return `${request.date.slice(0, 7)}-${String(id).padStart(4, '0')}`;
+}
+
+function voucherTotal(request: VoucherRequest): number {
+  return request.lines.reduce((sum, line) => sum + centavosOf(line.amount), 0);
+}
+
+function payeeOf(request: VoucherRequest) {
+  const supplier = suppliers.find(({ id }) => id === request.supplierId);
+  if (supplier) return { name: supplier.name, address: supplier.address, tin: supplier.tin };
+  return { name: request.payeeName, address: request.payeeAddress, tin: request.payeeTin };
+}
+
+/** What posted vouchers dated up to `until` charge to a budget item. */
+function obligatedOf(itemId: number, until: string): number {
+  return vouchers
+    .filter(({ request, reason }) => !reason && request.date <= until)
+    .flatMap(({ request }) => request.lines)
+    .filter((line) => line.itemId === itemId)
+    .reduce((sum, line) => sum + centavosOf(line.amount), 0);
+}
+
+function chargeableItems(date: string) {
+  return postedBudgetItems(Number(date.slice(0, 4))).map((item) => {
+    const { account, fund } = budgetItems([item])[0]!;
+    const left = item.centavos - obligatedOf(item.id, '9999');
+    return { id: item.id, name: `${account} (${fund})`, left };
+  });
+}
+
+function voucherForm(asked: string): VoucherFormInfo {
+  const date = asked || MOCK_TODAY;
+  const { notReady, today, earliest, accounts: bankAccountOptions } = depositForm();
+  const items = chargeableItems(date);
+  return {
+    notReady,
+    today,
+    earliest,
+    bankAccounts: bankAccountOptions,
+    suppliers: suppliers.filter((s) => s.active).map(({ id, name }) => ({ id, label: name })),
+    items: items.map(({ id, name, left }) => ({ id, label: `${name}: ${pesos(left)} left` })),
+    itemsNote: items.length
+      ? ''
+      : `No budget is posted for ${date.slice(0, 4)}. Post it first, on the Budget page.`,
+    maxLines: 10,
+  };
+}
+
+function checkNumberOf(text: string, bankAccountId: number): string {
+  const number = text.trim();
+  if (!/^\d+$/.test(number)) {
+    throw refuse('failed', 'The check number is not valid: use digits only. Nothing was changed.');
+  }
+  const same = (other: string) => Number(other) === Number(number);
+  const used = vouchers.find(
+    (v) => v.request.bankAccountId === bankAccountId && v.checks.some((c) => same(c.number)),
+  );
+  if (used) {
+    throw refuse(
+      'failed',
+      `The voucher was not posted: check ${number} of this bank account is already used by voucher ${voucherNumber(used)}. Nothing was changed.`,
+    );
+  }
+  return number;
+}
+
+function previewVoucherOf(request: VoucherRequest): VoucherPreviewInfo {
+  const payee = payeeOf(request);
+  if (!payee.name.trim()) {
+    throw refuse('failed', 'The payee name is not valid: it is required. Nothing was changed.');
+  }
+  const checkNumber = checkNumberOf(request.checkNumber, request.bankAccountId);
+  const items = chargeableItems(request.date);
+  const lines = request.lines.map(({ itemId, amount }) => {
+    const item = items.find(({ id }) => id === itemId);
+    if (!item) throw refuse('failed', 'The budget item was not found. Nothing was changed.');
+    const centavos = centavosOf(amount);
+    if (centavos > item.left) {
+      throw refuse(
+        'failed',
+        `The voucher was not posted: ${item.name} has only ${pesos(item.left)} left to obligate. Nothing was changed.`,
+      );
+    }
+    return { label: item.name, amount: pesos(centavos) };
+  });
+  const total = voucherTotal(request);
+  const { bankAccountId } = request;
+  const book = cashbook({ monthId: Number(request.date.slice(5, 7)), bankAccountId });
+  const inBank = centavosOf(book.closing);
+  return {
+    date: request.date,
+    ...payee,
+    payee: payee.name,
+    particulars: request.particulars,
+    account: accountLabel(bankAccountId),
+    checkNumber,
+    lines,
+    total: pesos(total),
+    warning:
+      total > inBank
+        ? `This check is more than the bank book can cover: ${pesos(inBank)} on this date, counting later entries. Check that every deposit and bank credit is recorded.`
+        : '',
+  };
+}
+
+function voucherInfo(voucher: MockVoucher): VoucherInfo {
+  return {
+    id: voucher.id,
+    number: voucherNumber(voucher),
+    date: voucher.request.date,
+    payee: payeeOf(voucher.request).name,
+    particulars: voucher.request.particulars,
+    account: accountLabel(voucher.request.bankAccountId),
+    checkNumber: voucher.checks[voucher.checks.length - 1]!.number,
+    total: pesos(voucherTotal(voucher.request)),
+    status: voucher.reason ? 'Cancelled' : 'Posted',
+    reason: voucher.reason,
+  };
+}
+
+function checksOf(voucher: MockVoucher): CheckInfo[] {
+  const { date, payee, total: amount, account, number } = voucherInfo(voucher);
+  return voucher.checks.map((check, index) => ({
+    id: voucher.id * 100 + index,
+    date,
+    number: check.number,
+    account,
+    voucher: number,
+    payee,
+    amount,
+    status: check.reason ? 'Cancelled' : 'Issued',
+    reason: check.reason,
+  }));
+}
+
+function voucherById(id: number): MockVoucher {
+  const voucher = vouchers.find((v) => v.id === id);
+  if (!voucher) throw refuse('failed', 'The voucher was not found. Nothing was changed.');
+  return voucher;
+}
+
+function voucherDetail(voucher: MockVoucher): VoucherDetailInfo {
+  const { address, tin } = payeeOf(voucher.request);
+  const items = chargeableItems(voucher.request.date);
+  const isOpen = !voucher.reason && signedIn?.role === 'treasurer';
+  return {
+    voucher: voucherInfo(voucher),
+    address,
+    tin,
+    lines: voucher.request.lines.map(({ itemId, amount }) => ({
+      label: items.find(({ id }) => id === itemId)!.name,
+      amount: pesos(centavosOf(amount)),
+    })),
+    checks: checksOf(voucher),
+    canCancel: isOpen,
+    canReplaceCheck: isOpen,
+  };
+}
+
+/** One page of a list, newest first, 50 to a page as in Rust. */
+function pageOf<T>(all: T[], page: number) {
+  const pages = Math.max(1, Math.ceil(all.length / 50));
+  return { page, pages, shown: [...all].reverse().slice((page - 1) * 50, page * 50) };
+}
+
+function vouchersInfo(query: string, asked: number): VouchersInfo {
+  const wanted = query.trim().toLowerCase();
+  const found = vouchers.filter((voucher) => {
+    const { number, payee, particulars } = voucherInfo(voucher);
+    const texts = [number, payee, particulars, ...voucher.checks.map((check) => check.number)];
+    return texts.some((text) => text.toLowerCase().includes(wanted));
+  });
+  const { page, pages, shown } = pageOf(found, asked);
+  return {
+    vouchers: shown.map(voucherInfo),
+    page,
+    pages,
+    total: found.length,
+    canPost: signedIn?.role === 'treasurer',
+  };
+}
+
+function checkRegister(request: ListChecksRequest): CheckRegisterInfo {
+  const some = vouchers.filter(
+    ({ request: { bankAccountId, date } }) =>
+      (request.bankAccountId === null || request.bankAccountId === bankAccountId) &&
+      (request.monthId === null || request.monthId === Number(date.slice(5, 7))),
+  );
+  const all = some.flatMap(checksOf);
+  const issued = all.filter((check) => !check.reason);
+  const { page, pages, shown } = pageOf(all, request.page);
+  return {
+    accounts: bankAccounts.map(({ id }) => ({ id, label: accountLabel(id) })),
+    months: cashbookMonths(),
+    checks: shown,
+    page,
+    pages,
+    issued: issued.length,
+    cancelled: all.length - issued.length,
+    issuedTotal: pesos(issued.reduce((sum, check) => sum + centavosOf(check.amount), 0)),
+  };
+}
+
+function reasonOf(text: string): string {
+  if (!text.trim()) {
+    throw refuse('failed', 'The reason is not valid: it is required. Nothing was changed.');
+  }
+  return text.trim();
+}
+
 /** Rust adds up the statement; the stand-in mimics it (M5-06). */
 function saobInfo(year: number, asked: number): SaobInfo {
   const month = asked || (year < 2026 ? 12 : year > 2026 ? 1 : 12);
@@ -1950,13 +2195,14 @@ function saobInfo(year: number, asked: number): SaobInfo {
   };
   const sum = (lines: Line[]): SaobAmountsInfo => {
     const add = (index: 0 | 1) => lines.reduce((total, line) => total + line.amounts[index], 0);
-    const total = signed(add(0) + add(1));
+    const total = add(0) + add(1);
+    const used = lines.reduce((some, line) => some + obligatedOf(line.id, until), 0);
     return {
       original: signed(add(0)),
       supplemental: signed(add(1)),
-      total,
-      obligations: pesos(0),
-      balance: total,
+      total: signed(total),
+      obligations: pesos(used),
+      balance: signed(total - used),
     };
   };
   const part = (lines: Line[]): SaobPartInfo => ({
@@ -1990,7 +2236,7 @@ function saobInfo(year: number, asked: number): SaobInfo {
     state:
       until > MOCK_TODAY ? `${name} ${year} has not ended yet, so these figures may change.` : '',
     obligationsNote:
-      'Obligations are ₱0.00 because this version does not record disbursement vouchers yet. Amounts already obligated are not deducted from the balances.',
+      'Obligations are the disbursement vouchers posted in this app. An amount owed but not yet paid by check is not included.',
     layoutNote: 'Provisional layout, not yet checked against the official COA form.',
     current: part(current),
     continuing: part(carried),
@@ -2058,6 +2304,25 @@ if (config.budgetItems) {
       fundId: 1,
       expenseClass: 'mooe',
       centavos: 10000,
+    });
+  }
+  for (let id = 1; id <= (config.vouchers ?? 0); id++) {
+    const number = String(5000 + id);
+    vouchers.push({
+      id,
+      request: {
+        date: '2026-12-10',
+        supplierId: null,
+        payeeName: `Synthetic Payee ${id}`,
+        payeeAddress: '',
+        payeeTin: '',
+        particulars: 'Synthetic payment',
+        bankAccountId: 1,
+        checkNumber: number,
+        lines: [{ itemId: budget.items[0]!.id, amount: '1.00' }],
+      },
+      reason: '',
+      checks: [{ number, reason: '' }],
     });
   }
 }
@@ -2711,6 +2976,54 @@ function handle(command: string, args: Args): unknown {
       credits[cancel.id - 1]!.reason = cancel.reason.trim();
       return null;
     }
+    case 'get_voucher_form':
+      guardFor('treasurer', false);
+      return voucherForm((args?.request as { date: string }).date);
+    case 'list_vouchers': {
+      // Both roles read the vouchers and the check register.
+      guard(false);
+      const asked = args?.request as { query: string; page: number };
+      return vouchersInfo(asked.query, asked.page);
+    }
+    case 'preview_voucher':
+      guardFor('treasurer', false);
+      return previewVoucherOf(args?.request as VoucherRequest);
+    case 'get_voucher':
+      guard(false);
+      return voucherDetail(voucherById((args?.request as { id: number }).id));
+    case 'post_voucher': {
+      guardFor('treasurer', true);
+      const voucher = args?.request as VoucherRequest;
+      const { checkNumber } = previewVoucherOf(voucher);
+      vouchers.push({
+        id: vouchers.length + 1,
+        request: voucher,
+        reason: '',
+        checks: [{ number: checkNumber, reason: '' }],
+      });
+      return voucherDetail(vouchers[vouchers.length - 1]!);
+    }
+    case 'cancel_voucher': {
+      guardFor('treasurer', true);
+      const cancel = args?.request as { id: number; reason: string };
+      const voucher = voucherById(cancel.id);
+      voucher.reason = reasonOf(cancel.reason);
+      voucher.checks[voucher.checks.length - 1]!.reason = voucher.reason;
+      return voucherDetail(voucher);
+    }
+    case 'replace_check': {
+      guardFor('treasurer', true);
+      const replace = args?.request as { id: number; checkNumber: string; reason: string };
+      const voucher = voucherById(replace.id);
+      const reason = reasonOf(replace.reason);
+      const number = checkNumberOf(replace.checkNumber, voucher.request.bankAccountId);
+      voucher.checks[voucher.checks.length - 1]!.reason = reason;
+      voucher.checks.push({ number, reason: '' });
+      return voucherDetail(voucher);
+    }
+    case 'list_checks':
+      guard(false);
+      return checkRegister(args?.request as ListChecksRequest);
     case 'get_cashbook_form':
       // Both roles read the cashbooks (D6 of the M3 plan).
       guard(false);

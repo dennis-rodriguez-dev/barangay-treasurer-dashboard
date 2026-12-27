@@ -3,8 +3,8 @@
 - **Status:** Accepted
 - **Date:** 2026-12-27 (M6 plan approved by the owner with all five recommendations)
 - **Tasks:** M6-01 to M6-09. The [milestone plan](../../milestones/M6-disbursements-plan.md) says what is built so far
-- **Code:** `crates/storage/migrations/0009_disbursements.sql`, `crates/core/src/disbursements.rs`, `crates/storage/src/{suppliers,vouchers}.rs`, `crates/storage/src/commands/suppliers.rs`, `src/lib/screens/SuppliersPage.svelte`
-- **Tests:** unit tests in `crates/core/src/disbursements.rs`; `crates/storage/tests/{suppliers,suppliers_commands,vouchers,migrations}.rs`; `tests/ui/suppliers.spec.ts`
+- **Code:** `crates/storage/migrations/0009_disbursements.sql`, `crates/core/src/disbursements.rs`, `crates/storage/src/{suppliers,vouchers,checks}.rs`, `crates/storage/src/commands/{suppliers,vouchers}.rs`, `src/lib/screens/{SuppliersPage,DisbursementsPage}.svelte`, `src/lib/screens/disbursements/`
+- **Tests:** unit tests in `crates/core/src/disbursements.rs`; `crates/storage/tests/{suppliers,suppliers_commands,vouchers,disbursements_commands,migrations}.rs`; `tests/ui/{suppliers,disbursements}.spec.ts`
 
 ## Context
 
@@ -33,6 +33,12 @@ No money is paid unless an appropriation exists and is obligated ([DBM Barangay 
 11. A line is charged to an item of the voucher's year, or to an earlier year's item marked continuing. That mark cannot be removed while a voucher of a later year uses the item.
 12. What is obligated never passes the appropriation on any date. A late voucher is checked against every later date, and posting or cancelling a budget is refused if it would leave less than is obligated.
 13. An annual budget that vouchers use can only be replaced in one step, by one that covers everything obligated. This answers what [0020](0020-budgets.md) left open.
+
+**How the books follow (M6-05 to M6-07)**
+
+- The SAOB counts the voucher lines dated up to the end of its month. A continuing item counts them from the year it was appropriated in, so its row still adds up, and it stays listed for the whole year in which it is used up.
+- Each issued check is one entry out of the bank book, on the voucher's date. The balance behind the rule 10 warning is the lowest of that day and every later day.
+- The check register lists every number used. Its total of issued checks is what the bank books pay out.
 
 **Handled without new features**
 

@@ -18,26 +18,28 @@ use treasurer_storage::commands::{
     BankCreditPreviewInfo, BankCreditRequest, BankCreditsInfo, BookletsInfo, BudgetDetailInfo,
     BudgetFormInfo, BudgetIdRequest, BudgetInfo, BudgetRequest, CancelBankCreditRequest,
     CancelBudgetRequest, CancelDepositRequest, CancelRcdRequest, CancelReceiptRequest,
-    CancelUnusedReceiptRequest, CashbookFormInfo, CashbookInfo, CashbookRequest,
-    ChangePasswordRequest, ChangeUserRoleRequest, CheckRestoreRequest, ClosePreviewInfo,
-    CommandError, CommandErrorKind, CompleteSetupRequest, CorrectReceiptRequest,
-    CreateAccountRequest, CreateBackupRequest, CreateBankAccountRequest, CreateBookletRequest,
-    CreateFiscalYearRequest, CreateFundRequest, CreateSupplierRequest, CreateUserRequest,
-    DashboardInfo, DepositDetailInfo, DepositFormInfo, DepositIdRequest, DepositPreviewInfo,
-    DepositRequest, DepositsInfo, FiscalYearsInfo, FundTemplateResult, FundsInfo,
-    ListAccountsRequest, ListAuditLogRequest, ListBankCreditsRequest, ListDepositsRequest,
-    ListRcdsRequest, ListReceiptsRequest, ListSuppliersRequest, LoginRequest, MonthIdRequest,
-    MonthsInfo, OpeningBalancesInfo, OpeningBalancesRequest, OpeningPreviewInfo,
-    PostReceiptRequest, PreviewReceiptRequest, RcdDetailInfo, RcdFormInfo, RcdIdRequest,
-    RcdPreviewInfo, RcdRequest, RcdsInfo, ReceiptFormInfo, ReceiptPreviewInfo, ReceiptsInfo,
-    RecoveryResetRequest, RecoveryResetResponse, RemoveBudgetItemRequest, ReopenMonthRequest,
-    RestoreFileInfo, RestorePreview, RestoreRequest, RestoreResult, SaobInfo, SaobRequest,
+    CancelUnusedReceiptRequest, CancelVoucherRequest, CashbookFormInfo, CashbookInfo,
+    CashbookRequest, ChangePasswordRequest, ChangeUserRoleRequest, CheckRegisterInfo,
+    CheckRestoreRequest, ClosePreviewInfo, CommandError, CommandErrorKind, CompleteSetupRequest,
+    CorrectReceiptRequest, CreateAccountRequest, CreateBackupRequest, CreateBankAccountRequest,
+    CreateBookletRequest, CreateFiscalYearRequest, CreateFundRequest, CreateSupplierRequest,
+    CreateUserRequest, DashboardInfo, DepositDetailInfo, DepositFormInfo, DepositIdRequest,
+    DepositPreviewInfo, DepositRequest, DepositsInfo, FiscalYearsInfo, FundTemplateResult,
+    FundsInfo, ListAccountsRequest, ListAuditLogRequest, ListBankCreditsRequest, ListChecksRequest,
+    ListDepositsRequest, ListRcdsRequest, ListReceiptsRequest, ListSuppliersRequest,
+    ListVouchersRequest, LoginRequest, MonthIdRequest, MonthsInfo, OpeningBalancesInfo,
+    OpeningBalancesRequest, OpeningPreviewInfo, PostReceiptRequest, PreviewReceiptRequest,
+    RcdDetailInfo, RcdFormInfo, RcdIdRequest, RcdPreviewInfo, RcdRequest, RcdsInfo,
+    ReceiptFormInfo, ReceiptPreviewInfo, ReceiptsInfo, RecoveryResetRequest, RecoveryResetResponse,
+    RemoveBudgetItemRequest, ReopenMonthRequest, ReplaceCheckRequest, RestoreFileInfo,
+    RestorePreview, RestoreRequest, RestoreResult, SaobInfo, SaobRequest,
     SaveBarangayProfileRequest, SaveBudgetItemRequest, SaveBudgetOrdinanceRequest,
     SaveDisplayRequest, SaveNumberingRequest, SaveSecuritySettingsRequest, SaveSignatoriesRequest,
     SecuritySettingsInfo, SessionInfo, SetActiveRequest, SetContinuingRequest,
     SetFeatureEnabledRequest, SettingsInfo, SetupResponse, SuppliersInfo, UpdateAccountRequest,
     UpdateBankAccountRequest, UpdateBookletRequest, UpdateFundRequest, UpdateSupplierRequest,
-    UserChangeResult, UserIdRequest, UsersInfo, table,
+    UserChangeResult, UserIdRequest, UsersInfo, VoucherDetailInfo, VoucherFormInfo,
+    VoucherFormRequest, VoucherIdRequest, VoucherPreviewInfo, VoucherRequest, VouchersInfo, table,
 };
 
 use crate::database::{self, DatabaseState, DatabaseStatus};
@@ -733,6 +735,70 @@ pub fn set_supplier_active(
     request: SetActiveRequest,
 ) -> Result<(), CommandError> {
     guarded::set_supplier_active(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn get_voucher_form(
+    state: State<'_, DatabaseState>,
+    request: VoucherFormRequest,
+) -> Result<VoucherFormInfo, CommandError> {
+    guarded::get_voucher_form(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn list_vouchers(
+    state: State<'_, DatabaseState>,
+    request: ListVouchersRequest,
+) -> Result<VouchersInfo, CommandError> {
+    guarded::list_vouchers(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn preview_voucher(
+    state: State<'_, DatabaseState>,
+    request: VoucherRequest,
+) -> Result<VoucherPreviewInfo, CommandError> {
+    guarded::preview_voucher(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn get_voucher(
+    state: State<'_, DatabaseState>,
+    request: VoucherIdRequest,
+) -> Result<VoucherDetailInfo, CommandError> {
+    guarded::get_voucher(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn post_voucher(
+    state: State<'_, DatabaseState>,
+    request: VoucherRequest,
+) -> Result<VoucherDetailInfo, CommandError> {
+    guarded::post_voucher(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn cancel_voucher(
+    state: State<'_, DatabaseState>,
+    request: CancelVoucherRequest,
+) -> Result<VoucherDetailInfo, CommandError> {
+    guarded::cancel_voucher(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn list_checks(
+    state: State<'_, DatabaseState>,
+    request: ListChecksRequest,
+) -> Result<CheckRegisterInfo, CommandError> {
+    guarded::list_checks(&mut *context(&state)?, request, Moment::now())
+}
+
+#[tauri::command]
+pub fn replace_check(
+    state: State<'_, DatabaseState>,
+    request: ReplaceCheckRequest,
+) -> Result<VoucherDetailInfo, CommandError> {
+    guarded::replace_check(&mut *context(&state)?, request, Moment::now())
 }
 
 #[tauri::command]

@@ -7,7 +7,7 @@
 //! | Book | In | Out |
 //! | --- | --- | --- |
 //! | Cash in treasury | Each posted RCD, on its last day | Each posted deposit |
-//! | Cash in bank | Each posted deposit and bank credit | Nothing until checks (M6) and bank charges (M7) |
+//! | Cash in bank | Each posted deposit and bank credit | Each check issued (M6-06). Bank charges come in M7 |
 //!
 //! Receipts are not entries, because their RCD is. The ones not in an RCD
 //! yet are returned apart, so nothing is counted twice.
@@ -21,7 +21,7 @@ use treasurer_core::cashbook::{BookEntry, CashbookPage, Movement};
 use treasurer_core::deposits::BankAccountDetails;
 use treasurer_core::{Money, format_iso_date, parse_iso_date, ph_date_of};
 
-use crate::bank_accounts::get_bank_account;
+use crate::bank_accounts::{BankAccount, get_bank_account};
 use crate::error::{StorageError, StorageResult};
 use crate::profile::{PrintedNames, printed_names};
 
@@ -104,7 +104,12 @@ const BANK: &str = "SELECT deposit_date AS date, 0 AS part, id, \
      FROM deposits WHERE status = 'posted' AND bank_account_id = ?1 \
      UNION ALL \
      SELECT credit_date, 1, id, source, reference, total_centavos \
-     FROM bank_credits WHERE status = 'posted' AND bank_account_id = ?1";
+     FROM bank_credits WHERE status = 'posted' AND bank_account_id = ?1 \
+     UNION ALL \
+     SELECT v.voucher_date, 2, v.id, v.payee_name || ', ' || v.number, 'Check ' || k.check_number, \
+         -v.total_centavos \
+     FROM vouchers v JOIN checks k ON k.voucher_id = v.id AND k.status = 'issued' \
+     WHERE v.status = 'posted' AND v.bank_account_id = ?1";
 
 /// The cashbook `book` for the month of accounting period `period_id`.
 ///
@@ -244,6 +249,33 @@ fn closing_of(
             },
         )
         .optional()?)
+}
+
+/// The lowest balance of bank account `id` on `date` or any later day: the
+/// largest check of that date that overdraws the book on no day.
+pub(crate) fn bank_balance_from(
+    connection: &Connection,
+    account: &BankAccount,
+    date: &str,
+) -> StorageResult<Money> {
+    let mut statement = connection.prepare(&format!(
+        "SELECT max(date, ?2) AS day, sum(amount) FROM ({BANK}) GROUP BY day ORDER BY day"
+    ))?;
+    let days = statement
+        .query_map((account.id, date), |row| {
+            Ok((row.get::<_, String>(0)?, Money::from_centavos(row.get(1)?)))
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut balance = account.opening;
+    let mut lowest = None;
+    if days.first().is_none_or(|(day, _)| day != date) {
+        lowest = Some(balance);
+    }
+    for (_, change) in days {
+        balance = balance.checked_add(change)?;
+        lowest = Some(lowest.map_or(balance, |low: Money| low.min(balance)));
+    }
+    Ok(lowest.unwrap_or(balance))
 }
 
 /// The undeposited money on hand on the first day of the start month.

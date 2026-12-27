@@ -26,6 +26,7 @@ use crate::database::Database;
 use crate::error::{StorageError, StorageResult};
 use crate::json::{JsonObject, array};
 use crate::users::{Actor, utc_text};
+use crate::vouchers::obligated;
 
 /// Where a budget is in its life.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -534,8 +535,9 @@ fn check_money(draft: &BudgetEntry, sums: &BudgetTotals) -> StorageResult<()> {
     Ok(())
 }
 
-/// Refuses if an item of `lines` would be below zero on any date once the
-/// supplemental budget `entry` is posted, or once it is cancelled.
+/// Refuses if an item of `lines` would be below zero, or below what vouchers
+/// obligate, on any date once the supplemental budget `entry` is posted, or
+/// once it is cancelled.
 fn check_never_below_zero(
     connection: &Connection,
     entry: &BudgetEntry,
@@ -547,6 +549,13 @@ fn check_never_below_zero(
          FROM budget_entries e JOIN budget_entry_lines l ON l.entry_id = e.id \
          WHERE e.fiscal_year_id = ?1 AND e.status = 'posted' AND e.id <> ?2 \
              AND l.fund_id = ?3 AND l.account_id = ?4",
+    )?;
+    let mut obligations = connection.prepare(
+        "SELECT v.voucher_date, -l.amount_centavos \
+         FROM appropriations x JOIN voucher_lines l ON l.appropriation_id = x.id \
+         JOIN vouchers v ON v.id = l.voucher_id \
+         WHERE x.fiscal_year_id = ?1 AND x.fund_id = ?2 AND x.account_id = ?3 \
+             AND v.status = 'posted'",
     )?;
     for line in lines {
         let mut annual = Money::from_centavos(0);
@@ -572,9 +581,22 @@ fn check_never_below_zero(
         if is_posting {
             changes.push((entry.ordinance.date.clone(), line.amount));
         }
-        if let Some(date) = first_date_below_zero(annual, changes)? {
+        if let Some(date) = first_date_below_zero(annual, changes.clone())? {
             return refuse(format!(
                 "{} ({}) would be below zero on {date}",
+                line.account, line.fund_code
+            ));
+        }
+        let obligated = obligations
+            .query_map(
+                (entry.fiscal_year_id, line.fund_id, line.account_id),
+                |row| Ok((row.get(0)?, Money::from_centavos(row.get(1)?))),
+            )?
+            .collect::<Result<Vec<(String, Money)>, _>>()?;
+        changes.extend(obligated);
+        if let Some(date) = first_date_below_zero(annual, changes)? {
+            return refuse(format!(
+                "{} ({}) would have less on {date} than disbursement vouchers already obligate",
                 line.account, line.fund_code
             ));
         }
@@ -664,6 +686,20 @@ pub fn cancel_budget(
                         "a supplemental budget of this year is posted. Cancel that one first",
                     );
                 }
+                let is_obligated: bool = c.query_row(
+                    "SELECT EXISTS (SELECT 1 FROM appropriations x \
+                     JOIN voucher_lines l ON l.appropriation_id = x.id \
+                     JOIN vouchers v ON v.id = l.voucher_id \
+                     WHERE x.fiscal_year_id = ?1 AND v.status = 'posted')",
+                    [entry.fiscal_year_id],
+                    |row| row.get(0),
+                )?;
+                if is_obligated {
+                    return refuse(
+                        "disbursement vouchers are charged to it. Change it with a supplemental \
+                         budget instead",
+                    );
+                }
             }
             BudgetKind::Supplemental => {
                 check_never_below_zero(c, &entry, &get_budget_lines(c, id)?, false)?;
@@ -703,6 +739,7 @@ pub fn cancel_budget(
 /// # Errors
 /// [`StorageError::PermissionDenied`] without `budget.manage`;
 /// [`StorageError::RecordNotFound`] unless the item is in a posted budget;
+/// [`StorageError::BudgetRefused`] while a voucher of a later year uses it;
 /// [`StorageError::AuditChainBroken`].
 pub fn set_continuing(
     database: &mut Database,
@@ -736,6 +773,15 @@ pub fn set_continuing(
         if item.is_continuing == is_continuing {
             return Ok(());
         }
+        let is_used_later: bool = c.query_row(
+            "SELECT EXISTS (SELECT 1 FROM voucher_lines l JOIN vouchers v ON v.id = l.voucher_id \
+             WHERE l.appropriation_id = ?1 AND v.status = 'posted' AND v.fiscal_year_id <> ?2)",
+            [item_id, year_id],
+            |row| row.get(0),
+        )?;
+        if !is_continuing && is_used_later {
+            return refuse("a disbursement voucher of a later year is charged to this item");
+        }
         c.execute(
             "UPDATE appropriations SET is_continuing = ?1 WHERE id = ?2",
             (is_continuing, item_id),
@@ -762,11 +808,14 @@ pub fn set_continuing(
 /// that still have a balance, oldest year first. Nothing is entered at year
 /// end, and nothing here is part of the year's own budget.
 ///
-/// Until M6 records obligations, a balance is the whole appropriation.
+/// The balance is what was not obligated when the year began. What is charged
+/// to it during the year is in the statement ([`crate::saob`]).
 pub fn continuing_items(
     connection: &Connection,
     fiscal_year_id: i64,
 ) -> StorageResult<Vec<ContinuingItem>> {
+    let last_day = format!("{:04}-12-31", fiscal_year(connection, fiscal_year_id)? - 1);
+    let obligated = obligated(connection, "", &last_day)?;
     let mut statement = connection.prepare(
         "SELECT id, year FROM fiscal_years \
          WHERE year < (SELECT year FROM fiscal_years WHERE id = ?1) ORDER BY year",
@@ -776,12 +825,14 @@ pub fn continuing_items(
         .collect::<Result<Vec<(i64, i32)>, _>>()?;
     let mut items = Vec::new();
     for (id, year) in years {
-        items.extend(
-            posted_items(connection, id)?
-                .into_iter()
-                .filter(|item| item.is_continuing && item.amount.is_positive())
-                .map(|item| ContinuingItem { year, item }),
-        );
+        for mut item in posted_items(connection, id)? {
+            if let Some(used) = obligated.get(&item.id) {
+                item.amount = item.amount.checked_sub(*used)?;
+            }
+            if item.is_continuing && item.amount.is_positive() {
+                items.push(ContinuingItem { year, item });
+            }
+        }
     }
     Ok(items)
 }

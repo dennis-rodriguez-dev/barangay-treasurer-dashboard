@@ -26,6 +26,9 @@ pub enum Page {
     Cashbook,
     /// Annual budgets (M5, Treasurer; the Administrator reads).
     Budget,
+    /// Vouchers and the check register (M6, Treasurer; the Administrator
+    /// reads).
+    Disbursements,
     /// The suppliers directory (M6, Treasurer).
     Suppliers,
     /// Fiscal years and their 12 accounting periods (M1-10, Treasurer).
@@ -60,6 +63,7 @@ impl Page {
         Page::Deposits,
         Page::Cashbook,
         Page::Budget,
+        Page::Disbursements,
         Page::Suppliers,
         Page::FiscalYears,
         Page::Funds,
@@ -81,6 +85,7 @@ impl Page {
             Page::Deposits => "deposits",
             Page::Cashbook => "cashbook",
             Page::Budget => "budget",
+            Page::Disbursements => "disbursements",
             Page::Suppliers => "suppliers",
             Page::FiscalYears => "fiscal-years",
             Page::Funds => "funds",
@@ -103,6 +108,7 @@ impl Page {
             Page::Deposits => "Deposits",
             Page::Cashbook => "Cashbook",
             Page::Budget => "Budget",
+            Page::Disbursements => "Disbursements",
             Page::Suppliers => "Suppliers",
             Page::FiscalYears => "Fiscal years",
             Page::Funds => "Funds",
@@ -124,6 +130,7 @@ impl Page {
             Page::Collections => Feature::CollectionsReceipts,
             Page::Deposits | Page::Cashbook => Feature::CashbookComputation,
             Page::Budget => Feature::BudgetMonitoring,
+            Page::Disbursements => Feature::DisbursementsMonitoring,
             Page::Suppliers => Feature::SuppliersDirectory,
             // Fiscal years are financial set-up, so they follow the license
             // like funds (decision 0010).
@@ -151,7 +158,7 @@ impl Page {
             Page::Dashboard => Some(Permission::DashboardView),
             Page::Collections => Some(Permission::CollectionsPost),
             Page::Deposits => Some(Permission::DepositsPost),
-            Page::Cashbook | Page::Budget => Some(Permission::ReportsView),
+            Page::Cashbook | Page::Budget | Page::Disbursements => Some(Permission::ReportsView),
             Page::Suppliers => Some(Permission::SuppliersManage),
             Page::FiscalYears => Some(Permission::FiscalYearsManage),
             Page::Funds => Some(Permission::FundsManage),
@@ -290,6 +297,7 @@ mod tests {
             // Treasurer can be given an account.
             assert!(menu.contains(&Page::Cashbook), "{role:?}");
             assert!(menu.contains(&Page::Budget), "{role:?}");
+            assert!(menu.contains(&Page::Disbursements), "{role:?}");
             assert_eq!(
                 menu.contains(&Page::Suppliers),
                 matches!(role, Role::Treasurer | Role::Encoder),

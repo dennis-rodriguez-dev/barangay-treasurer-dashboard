@@ -369,8 +369,7 @@ test('a marked item continues into the next year, outside its total', async ({ p
 const printout = (page: Page) => page.locator('.printout');
 const statement = (page: Page) => page.getByRole('region', { name: /^Statement as of/ });
 const upTo = (page: Page) => page.getByRole('combobox', { name: 'Up to the end of' });
-const NO_OBLIGATIONS =
-  'Obligations are ₱0.00 because this version does not record disbursement vouchers yet.';
+const OBLIGATIONS = 'Obligations are the disbursement vouchers posted in this app.';
 
 async function openSaob(page: Page) {
   await page.getByRole('tab', { name: 'SAOB' }).click();
@@ -409,7 +408,7 @@ test('the statement follows the ordinances month by month and carries marked ite
   // The tabs and the month work by keyboard.
   await supplementalTab(page).press('ArrowRight');
   await expect(statement(page)).toContainText('Statement as of 31 December 2026');
-  await expect(page.getByText(NO_OBLIGATIONS).first()).toBeVisible();
+  await expect(page.getByText(OBLIGATIONS).first()).toBeVisible();
   await expect(page.getByText('Provisional layout').first()).toBeVisible();
   await expect(page.getByText('December 2026 has not ended yet').first()).toBeVisible();
   const zero = '₱0.00';
@@ -486,7 +485,7 @@ test('the Administrator reads and prints the statement alone on one A4 page', as
     'Statement of Appropriations, Obligations and Balances',
     'Fiscal year 2026, as of 31 December 2026',
     'Printed on Friday, 18 December 2026.',
-    NO_OBLIGATIONS,
+    OBLIGATIONS,
     'Provisional layout, not yet checked against the official COA form.',
     'Chairperson, Committee on Appropriations',
     'Pia Punong',

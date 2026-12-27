@@ -20,6 +20,7 @@ mod saob;
 mod suppliers;
 pub mod table;
 pub mod types;
+mod vouchers;
 
 use chrono::{DateTime, NaiveDate, Utc};
 use rusqlite::{Connection, OptionalExtension};
@@ -75,32 +76,39 @@ pub use types::{
     BookletsInfo, BudgetDetailInfo, BudgetEntryInfo, BudgetFormInfo, BudgetIdRequest, BudgetInfo,
     BudgetItemInfo, BudgetRequest, BudgetTotalsInfo, CancelBankCreditRequest, CancelBudgetRequest,
     CancelDepositRequest, CancelRcdRequest, CancelReceiptRequest, CancelUnusedReceiptRequest,
-    CashbookFormInfo, CashbookInfo, CashbookLineInfo, CashbookRequest, ChangePasswordRequest,
-    ChangeUserRoleRequest, CheckRestoreRequest, ClosePreviewInfo, CommandError, CommandErrorKind,
-    CompleteSetupRequest, ContinuingItemInfo, CorrectReceiptRequest, CreateAccountRequest,
-    CreateBackupRequest, CreateBankAccountRequest, CreateBookletRequest, CreateFiscalYearRequest,
-    CreateFundRequest, CreateSupplierRequest, CreateUserRequest, DashboardInfo, DepositDetailInfo,
-    DepositFormInfo, DepositIdRequest, DepositInfo, DepositItemInfo, DepositPreviewInfo,
-    DepositRequest, DepositsInfo, FeatureSummary, FiscalYearInfo, FiscalYearsInfo, FundInfo,
-    FundTemplateResult, FundsInfo, LabelledAmount, ListAccountsRequest, ListAuditLogRequest,
-    ListBankCreditsRequest, ListDepositsRequest, ListRcdsRequest, ListReceiptsRequest,
-    ListSuppliersRequest, LoginRequest, MenuEntry, MonthIdRequest, MonthInfo, MonthsInfo,
-    NumberPatternInfo, OpeningAccountInfo, OpeningBalancesInfo, OpeningBalancesRequest,
+    CancelVoucherRequest, CashbookFormInfo, CashbookInfo, CashbookLineInfo, CashbookRequest,
+    ChangePasswordRequest, ChangeUserRoleRequest, CheckInfo, CheckRegisterInfo,
+    CheckRestoreRequest, ClosePreviewInfo, CommandError, CommandErrorKind, CompleteSetupRequest,
+    ContinuingItemInfo, CorrectReceiptRequest, CreateAccountRequest, CreateBackupRequest,
+    CreateBankAccountRequest, CreateBookletRequest, CreateFiscalYearRequest, CreateFundRequest,
+    CreateSupplierRequest, CreateUserRequest, DashboardInfo, DepositDetailInfo, DepositFormInfo,
+    DepositIdRequest, DepositInfo, DepositItemInfo, DepositPreviewInfo, DepositRequest,
+    DepositsInfo, FeatureSummary, FiscalYearInfo, FiscalYearsInfo, FundInfo, FundTemplateResult,
+    FundsInfo, LabelledAmount, ListAccountsRequest, ListAuditLogRequest, ListBankCreditsRequest,
+    ListChecksRequest, ListDepositsRequest, ListRcdsRequest, ListReceiptsRequest,
+    ListSuppliersRequest, ListVouchersRequest, LoginRequest, MenuEntry, MonthIdRequest, MonthInfo,
+    MonthsInfo, NumberPatternInfo, OpeningAccountInfo, OpeningBalancesInfo, OpeningBalancesRequest,
     OpeningLineInfo, OpeningPreviewInfo, PeriodInfo, PostReceiptRequest, PreviewReceiptRequest,
     RcdBookletInfo, RcdDepositInfo, RcdDetailInfo, RcdFormInfo, RcdIdRequest, RcdInfo,
     RcdPreviewInfo, RcdQuantityInfo, RcdReceiptInfo, RcdReportInfo, RcdRequest, RcdTotalInfo,
     RcdsInfo, ReceiptBookletOption, ReceiptFormInfo, ReceiptInfo, ReceiptLineInfo,
     ReceiptLineRequest, ReceiptOption, ReceiptPreviewInfo, ReceiptPreviewLine, ReceiptRequest,
     ReceiptsInfo, RecoveryResetRequest, RecoveryResetResponse, RemoveBudgetItemRequest,
-    ReopenMonthRequest, RestoreFileInfo, RestorePreview, RestoreRequest, RestoreResult, RoleOption,
-    SaobAmountsInfo, SaobClassInfo, SaobInfo, SaobItemInfo, SaobPartInfo, SaobRequest,
-    SaveBarangayProfileRequest, SaveBudgetItemRequest, SaveBudgetOrdinanceRequest,
-    SaveDisplayRequest, SaveNumberingRequest, SaveSecuritySettingsRequest, SaveSignatoriesRequest,
-    Secret, SecuritySettingsInfo, SessionInfo, SetActiveRequest, SetContinuingRequest,
-    SetFeatureEnabledRequest, SettingsInfo, SetupResponse, SignatoriesInfo, SupplierInfo,
-    SuppliersInfo, UpdateAccountRequest, UpdateBankAccountRequest, UpdateBookletRequest,
-    UpdateFundRequest, UpdateSupplierRequest, UserChangeResult, UserIdRequest, UserInfo,
-    UserSummary, UsersInfo, WidgetEntry,
+    ReopenMonthRequest, ReplaceCheckRequest, RestoreFileInfo, RestorePreview, RestoreRequest,
+    RestoreResult, RoleOption, SaobAmountsInfo, SaobClassInfo, SaobInfo, SaobItemInfo,
+    SaobPartInfo, SaobRequest, SaveBarangayProfileRequest, SaveBudgetItemRequest,
+    SaveBudgetOrdinanceRequest, SaveDisplayRequest, SaveNumberingRequest,
+    SaveSecuritySettingsRequest, SaveSignatoriesRequest, Secret, SecuritySettingsInfo, SessionInfo,
+    SetActiveRequest, SetContinuingRequest, SetFeatureEnabledRequest, SettingsInfo, SetupResponse,
+    SignatoriesInfo, SupplierInfo, SuppliersInfo, UpdateAccountRequest, UpdateBankAccountRequest,
+    UpdateBookletRequest, UpdateFundRequest, UpdateSupplierRequest, UserChangeResult,
+    UserIdRequest, UserInfo, UserSummary, UsersInfo, VoucherDetailInfo, VoucherFormInfo,
+    VoucherFormRequest, VoucherIdRequest, VoucherInfo, VoucherLineRequest, VoucherPreviewInfo,
+    VoucherRequest, VouchersInfo, WidgetEntry,
+};
+pub use vouchers::{
+    cancel_voucher, get_voucher, get_voucher_form, list_checks, list_vouchers, post_voucher,
+    preview_voucher, replace_check,
 };
 
 use crate::accounts::{
