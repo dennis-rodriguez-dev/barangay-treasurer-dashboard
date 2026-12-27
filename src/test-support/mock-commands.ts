@@ -24,6 +24,13 @@ import type {
   BankCreditFormInfo,
   BankCreditPreviewInfo,
   BankCreditRequest,
+  BudgetDetailInfo,
+  BudgetEntryInfo,
+  BudgetFormInfo,
+  BudgetInfo,
+  BudgetItemInfo,
+  BudgetTotalsInfo,
+  SaveBudgetItemRequest,
   CashbookInfo,
   CashbookRequest,
   ClosePreviewInfo,
@@ -119,6 +126,8 @@ export interface MockConfig {
   bankCredits?: number;
   /** With `depositsReady`: months already closed, from the start month. */
   monthsClosed?: number;
+  /** With `collectionsReady`: posts an annual budget for 2026 with this many items of ₱100.00. */
+  budgetItems?: number;
   /** Posts an RCD of the receipts recorded, before the page opens. The first is by check. */
   rcdPosted?: boolean;
   /** The Treasurer's name under Settings. Blank by default, which blocks posting an RCD. */
@@ -277,12 +286,14 @@ function sessionInfo(user: MockUser): SessionInfo {
     menu.push({ key: 'collections', label: 'Collections' });
     menu.push({ key: 'deposits', label: 'Deposits' });
     menu.push({ key: 'cashbook', label: 'Cashbook' });
+    menu.push({ key: 'budget', label: 'Budget' });
     menu.push({ key: 'fiscal-years', label: 'Fiscal years' });
     menu.push({ key: 'funds', label: 'Funds' });
     menu.push({ key: 'chart-of-accounts', label: 'Chart of accounts' });
   }
   if (user.role === 'administrator') {
     menu.push({ key: 'cashbook', label: 'Cashbook' });
+    menu.push({ key: 'budget', label: 'Budget' });
     menu.push({ key: 'users', label: 'Users' });
   }
   if (user.role === 'administrator' || user.role === 'treasurer') {
@@ -542,6 +553,7 @@ const ACCOUNT_SEED: [string, string, string][] = [
   ['5-02-030', 'expense', 'Office Supplies Expenses'],
   ['5-02-070', 'expense', 'Electricity Expenses'],
   ['5-03-010', 'expense', 'Bank Charges'],
+  ['5-04-020', 'expense', 'Machinery and Equipment'],
 ];
 const CLASS_LABELS: Record<string, string> = { income: 'Income', expense: 'Expense' };
 const accounts: AccountInfo[] = [];
@@ -1629,6 +1641,224 @@ if (config.collectionsReady) {
   }
 }
 
+// Budgets (M5-02, M5-03). The real rules are tested in Rust (crates/storage/tests/budget.rs and
+// budget_commands.rs).
+interface MockBudgetItem {
+  id: number;
+  accountId: number;
+  fundId: number;
+  expenseClass: string;
+  centavos: number;
+}
+interface MockBudget {
+  id: number;
+  year: number;
+  number: string;
+  date: string;
+  status: 'Draft' | 'Posted' | 'Cancelled';
+  reason: string;
+  items: MockBudgetItem[];
+}
+const EXPENSE_CLASSES = [
+  { key: 'ps', label: 'Personal Services' },
+  { key: 'mooe', label: 'Maintenance and Other Operating Expenses' },
+  { key: 'fe', label: 'Financial Expenses' },
+  { key: 'co', label: 'Capital Outlay' },
+];
+let budgets: MockBudget[] = [];
+let nextBudgetId = 1;
+let nextBudgetItemId = 1;
+
+function budgetRefused(reason: string): CommandError {
+  return refuse('failed', `This budget change was refused: ${reason}. Nothing was changed.`);
+}
+
+function isBudgetYearFree(year: number): boolean {
+  return budgets.every((b) => b.year !== year || b.status === 'Cancelled');
+}
+
+function budgetById(id: number): MockBudget {
+  const budget = budgets.find((b) => b.id === id);
+  if (!budget) throw refuse('failed', 'The budget was not found. Nothing was changed.');
+  return budget;
+}
+
+function budgetDraft(id: number): MockBudget {
+  const budget = budgetById(id);
+  if (budget.status !== 'Draft') {
+    throw budgetRefused('it is already posted, and a posted budget is only cancelled');
+  }
+  return budget;
+}
+
+function startBudget(year: number, from?: MockBudget): MockBudget {
+  if (!isBudgetYearFree(year)) throw budgetRefused('this year already has a draft or a budget');
+  const budget: MockBudget = {
+    id: nextBudgetId++,
+    year,
+    number: from?.number ?? '',
+    date: from?.date ?? '',
+    status: 'Draft',
+    reason: '',
+    items: (from?.items ?? []).map((item) => ({ ...item, id: nextBudgetItemId++ })),
+  };
+  budgets.push(budget);
+  return budget;
+}
+
+function budgetEntry(budget: MockBudget): BudgetEntryInfo {
+  const manages = signedIn?.role === 'treasurer';
+  return {
+    id: budget.id,
+    year: budget.year,
+    ordinanceNumber: budget.number,
+    ordinanceDate: budget.date,
+    itemCount: budget.items.length,
+    total: budgetTotals(budget.items).total,
+    status: budget.status,
+    reason: budget.reason,
+    canEdit: manages && budget.status === 'Draft',
+    canCancel: manages && budget.status === 'Posted',
+    canCopy: manages && budget.status === 'Cancelled' && isBudgetYearFree(budget.year),
+  };
+}
+
+function budgetTotals(items: MockBudgetItem[]): BudgetTotalsInfo {
+  const sum = (some: MockBudgetItem[]) =>
+    pesos(some.reduce((total, item) => total + item.centavos, 0));
+  const group = (label: string, some: MockBudgetItem[]) =>
+    some.length ? [{ label, amount: sum(some) }] : [];
+  return {
+    classes: EXPENSE_CLASSES.flatMap(({ key, label }) =>
+      group(
+        label,
+        items.filter((item) => item.expenseClass === key),
+      ),
+    ),
+    funds: funds.flatMap(({ id, code, name }) =>
+      group(
+        `${code} ${name}`,
+        items.filter((item) => item.fundId === id),
+      ),
+    ),
+    total: sum(items),
+  };
+}
+
+function budgetItems(items: MockBudgetItem[]): BudgetItemInfo[] {
+  const order = (item: MockBudgetItem) =>
+    EXPENSE_CLASSES.findIndex(({ key }) => key === item.expenseClass);
+  return [...items]
+    .sort((a, b) => order(a) - order(b) || a.fundId - b.fundId || a.accountId - b.accountId)
+    .map((item) => {
+      const account = accounts.find((a) => a.id === item.accountId)!;
+      return {
+        id: item.id,
+        accountId: item.accountId,
+        fundId: item.fundId,
+        expenseClass: item.expenseClass,
+        classLabel: EXPENSE_CLASSES[order(item)]!.label,
+        account: `${account.code} ${account.title}`,
+        fund: funds.find((fund) => fund.id === item.fundId)!.code,
+        amount: pesos(item.centavos),
+      };
+    });
+}
+
+function budgetDetail(budget: MockBudget): BudgetDetailInfo {
+  return {
+    entry: budgetEntry(budget),
+    items: budgetItems(budget.items),
+    totals: budgetTotals(budget.items),
+  };
+}
+
+function budgetForm(role: string): BudgetFormInfo {
+  const manages = role === 'treasurer';
+  const active = funds.filter((fund) => fund.active);
+  return {
+    notReady: fiscalYears.length
+      ? ''
+      : manages
+        ? 'Add a fiscal year first, on the Fiscal years page.'
+        : 'There is no budget yet. The Treasurer adds a fiscal year first.',
+    years: fiscalYearsInfo().years.map(({ year }) => ({ id: year, label: String(year) })),
+    yearId: fiscalYears.some(({ year }) => year === 2026)
+      ? 2026
+      : (fiscalYearsInfo().years[0]?.year ?? 0),
+    today: MOCK_TODAY,
+    accounts: manages
+      ? accounts
+          .filter((a) => a.active && a.accountClass === 'expense')
+          .map((a) => ({ id: a.id, label: `${a.code} ${a.title}` }))
+      : [],
+    funds: manages ? active.map((f) => ({ id: f.id, label: `${f.code} ${f.name}` })) : [],
+    defaultFundId: manages ? (active[0]?.id ?? null) : null,
+    classes: EXPENSE_CLASSES,
+  };
+}
+
+function budgetInfo(year: number): BudgetInfo {
+  const ofYear = budgets.filter((b) => b.year === year);
+  const items = ofYear.filter((b) => b.status === 'Posted').flatMap((b) => b.items);
+  return {
+    items: budgetItems(items),
+    totals: budgetTotals(items),
+    entries: ofYear.map(budgetEntry).reverse(),
+    canStart: signedIn?.role === 'treasurer' && isBudgetYearFree(year),
+  };
+}
+
+function saveBudgetItem(request: SaveBudgetItemRequest): MockBudget {
+  const { id, itemId, accountId, fundId, expenseClass, amount } = request;
+  const budget = budgetDraft(id);
+  const invalid = (what: string, why: string) =>
+    refuse('failed', `The ${what} is not valid: ${why}. Nothing was changed.`);
+  if (!expenseClass) throw invalid('expense class', 'choose one from the list');
+  if (!accountId) throw invalid('account', 'choose an expense account');
+  const centavos = centavosOf(amount);
+  if (
+    budget.items.some(
+      (item) => item.id !== itemId && item.accountId === accountId && item.fundId === fundId,
+    )
+  ) {
+    throw budgetRefused('this account and fund are already in the budget. Edit that item instead');
+  }
+  const item = { id: itemId ?? nextBudgetItemId++, accountId, fundId, expenseClass, centavos };
+  budget.items = [...budget.items.filter((other) => other.id !== itemId), item];
+  return budget;
+}
+
+function checkBudget(id: number): MockBudget {
+  const budget = budgetDraft(id);
+  if (!budget.items.length) throw budgetRefused('add at least one item');
+  if (!budget.number) {
+    throw refuse(
+      'failed',
+      'The ordinance number is not valid: it is required. Nothing was changed.',
+    );
+  }
+  if (!budget.date) {
+    throw refuse('failed', 'The ordinance date is not valid: it is required. Nothing was changed.');
+  }
+  return budget;
+}
+
+if (config.budgetItems) {
+  const budget = startBudget(2026);
+  Object.assign(budget, { number: 'Ordinance No. 1', date: '2025-10-15', status: 'Posted' });
+  for (let i = 0; i < config.budgetItems; i++) {
+    addAccount(`5-09-${100 + i}`, 'expense', `Synthetic Expense ${i + 1}`);
+    budget.items.push({
+      id: nextBudgetItemId++,
+      accountId: accounts.at(-1)!.id,
+      fundId: 1,
+      expenseClass: 'mooe',
+      centavos: 10000,
+    });
+  }
+}
+
 // Users, audit log and About (M1-13). The real rules are tested in Rust
 // (crates/storage/tests/user_commands.rs); this only mimics the replies.
 /** The synthetic temporary password every create or reset hands out. */
@@ -2294,6 +2524,71 @@ function handle(command: string, args: Args): unknown {
       }
       closings.find((c) => c.monthId === id && !c.reopened)!.reopened = reason.trim();
       return monthsInfo('administrator');
+    }
+    case 'get_budget_form':
+      // Both roles read budgets (decision 0020).
+      return budgetForm(guard(false).role);
+    case 'get_budget':
+      guard(false);
+      return budgetInfo((args?.request as { fiscalYearId: number }).fiscalYearId);
+    case 'get_budget_entry':
+      guard(false);
+      return budgetDetail(budgetById((args?.request as { id: number }).id));
+    case 'start_annual_budget':
+      guardFor('treasurer', true);
+      return budgetDetail(startBudget((args?.request as { fiscalYearId: number }).fiscalYearId));
+    case 'copy_cancelled_budget': {
+      guardFor('treasurer', true);
+      const from = budgetById((args?.request as { id: number }).id);
+      return budgetDetail(startBudget(from.year, from));
+    }
+    case 'save_budget_ordinance': {
+      guardFor('treasurer', true);
+      const { id, ordinanceNumber, ordinanceDate } = args?.request as {
+        id: number;
+        ordinanceNumber: string;
+        ordinanceDate: string;
+      };
+      const budget = budgetDraft(id);
+      budget.number = ordinanceNumber.trim();
+      budget.date = ordinanceDate;
+      return budgetDetail(budget);
+    }
+    case 'save_budget_item':
+      guardFor('treasurer', true);
+      return budgetDetail(saveBudgetItem(args?.request as SaveBudgetItemRequest));
+    case 'remove_budget_item': {
+      guardFor('treasurer', true);
+      const { id, itemId } = args?.request as { id: number; itemId: number };
+      const budget = budgetDraft(id);
+      budget.items = budget.items.filter((item) => item.id !== itemId);
+      return budgetDetail(budget);
+    }
+    case 'discard_budget_draft': {
+      guardFor('treasurer', true);
+      const draft = budgetDraft((args?.request as { id: number }).id);
+      budgets = budgets.filter((budget) => budget !== draft);
+      return null;
+    }
+    case 'preview_budget':
+      guardFor('treasurer', false);
+      return budgetDetail(checkBudget((args?.request as { id: number }).id));
+    case 'post_budget': {
+      guardFor('treasurer', true);
+      const budget = checkBudget((args?.request as { id: number }).id);
+      budget.status = 'Posted';
+      return budgetDetail(budget);
+    }
+    case 'cancel_budget': {
+      guardFor('treasurer', true);
+      const { id, reason } = args?.request as { id: number; reason: string };
+      if (!reason.trim()) {
+        throw refuse('failed', 'The reason is not valid: it is required. Nothing was changed.');
+      }
+      const budget = budgetById(id);
+      budget.status = 'Cancelled';
+      budget.reason = reason.trim();
+      return budgetDetail(budget);
     }
     case 'list_users':
       guardFor('administrator', false);

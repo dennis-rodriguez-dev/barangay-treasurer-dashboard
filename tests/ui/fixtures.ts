@@ -44,6 +44,7 @@ export interface MockConfig {
   startMonth?: number;
   bankCredits?: number;
   monthsClosed?: number;
+  budgetItems?: number;
   treasurerName?: string;
   setupNeeded?: boolean;
   backupPickCancelled?: boolean;

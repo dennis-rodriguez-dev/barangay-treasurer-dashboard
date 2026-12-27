@@ -2265,7 +2265,7 @@ canEdit: boolean,
  */
 canCancel: boolean, 
 /**
- * `true` for a cancelled budget, if this user may start a draft from it.
+ * `true` for a cancelled budget, if this user may start a draft from it now.
  */
 canCopy: boolean, };
 
