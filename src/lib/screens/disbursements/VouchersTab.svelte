@@ -402,15 +402,14 @@
       columns={[
         { key: 'date', label: 'Date' },
         { key: 'number', label: 'Number' },
-        { key: 'purpose', label: 'Payee and particulars', wrap: true },
-        { key: 'checkNumber', label: 'Check' },
+        { key: 'purpose', label: 'Payee, particulars and check', wrap: true },
         { key: 'total', label: 'Amount', align: 'end' },
         { key: 'status', label: 'Status' },
       ]}
       rows={info.vouchers.map((voucher) => ({
         ...voucher,
         id: String(voucher.id),
-        purpose: `${voucher.payee}: ${voucher.particulars}`,
+        purpose: `${voucher.payee}: ${voucher.particulars}. Check ${voucher.checkNumber}`,
       }))}
       rowKey="id"
       empty={searched.trim() ? 'No voucher matches the search.' : 'No vouchers yet.'}
