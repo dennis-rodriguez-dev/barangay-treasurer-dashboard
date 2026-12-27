@@ -25,15 +25,15 @@ test('the Treasurer loads the standard list and searches it by keyboard', async 
 
   await page.getByRole('button', { name: 'Load standard account list' }).focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByText('6 account(s) of the provisional standard list')).toBeVisible();
+  await expect(page.getByText('7 account(s) of the provisional standard list')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Load standard account list' })).toHaveCount(0);
   const table = page.getByRole('table');
-  await expect(table.getByRole('caption')).toHaveText('Accounts: 6');
+  await expect(table.getByRole('caption')).toHaveText('Accounts: 7');
 
   const searchBox = field(page, 'Search by code or title');
   await searchBox.fill('electricity');
   await searchBox.press('Enter');
-  await expect(table.getByRole('caption')).toHaveText('Accounts matching “electricity”: 1 of 6');
+  await expect(table.getByRole('caption')).toHaveText('Accounts matching “electricity”: 1 of 7');
   await expect(table.locator('tbody tr')).toHaveCount(1);
   await expect(table.getByRole('row', { name: /5-02-070/ })).toContainText('Expense');
 

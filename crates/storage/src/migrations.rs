@@ -87,6 +87,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "month_closing",
         sql: include_str!("../migrations/0007_month_closing.sql"),
     },
+    Migration {
+        version: 8,
+        name: "budget",
+        sql: include_str!("../migrations/0008_budget.sql"),
+    },
 ];
 
 /// Triggers that make the audit log append-only. Every migration must leave
@@ -424,7 +429,7 @@ mod tests {
     #[test]
     fn shipped_migrations_are_numbered_without_gaps() {
         assert!(Migrator::new(MIGRATIONS, "test").is_ok());
-        assert_eq!(Migrator::shipped().target_version(), 7);
+        assert_eq!(Migrator::shipped().target_version(), 8);
     }
 
     #[test]

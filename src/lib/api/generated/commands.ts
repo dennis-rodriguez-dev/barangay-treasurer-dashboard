@@ -2069,6 +2069,238 @@ id: number,
  */
 reason: string, };
 
+export type BudgetFormInfo = { 
+/**
+ * What to set up first, or empty.
+ */
+notReady: string, 
+/**
+ * The fiscal years, newest first.
+ */
+years: Array<ReceiptOption>, 
+/**
+ * The year to show first: the current one, or the newest.
+ */
+yearId: number, 
+/**
+ * Today, `YYYY-MM-DD`, the latest ordinance date allowed.
+ */
+today: string, 
+/**
+ * Active expense accounts, for a user who may change budgets.
+ */
+accounts: Array<ReceiptOption>, 
+/**
+ * Active funds, in menu order, for a user who may change budgets.
+ */
+funds: Array<ReceiptOption>, 
+/**
+ * The General Fund, or the first active fund.
+ */
+defaultFundId: number | null, 
+/**
+ * The expense classes, in the order of the statement.
+ */
+classes: Array<AccountClassOption>, };
+
+export type BudgetRequest = { 
+/**
+ * The fiscal year.
+ */
+fiscalYearId: number, };
+
+export type BudgetIdRequest = { 
+/**
+ * The budget.
+ */
+id: number, };
+
+export type SaveBudgetOrdinanceRequest = { 
+/**
+ * The draft.
+ */
+id: number, 
+/**
+ * Its number, or empty for now.
+ */
+ordinanceNumber: string, 
+/**
+ * Its date, `YYYY-MM-DD`, or empty for now.
+ */
+ordinanceDate: string, };
+
+export type SaveBudgetItemRequest = { 
+/**
+ * The draft.
+ */
+id: number, 
+/**
+ * The item to replace, or `null` to add one.
+ */
+itemId: number | null, 
+/**
+ * The expense account.
+ */
+accountId: number, 
+/**
+ * The fund.
+ */
+fundId: number, 
+/**
+ * The key of the expense class.
+ */
+expenseClass: string, 
+/**
+ * The amount as typed.
+ */
+amount: string, };
+
+export type RemoveBudgetItemRequest = { 
+/**
+ * The draft.
+ */
+id: number, 
+/**
+ * The item.
+ */
+itemId: number, };
+
+export type CancelBudgetRequest = { 
+/**
+ * The budget.
+ */
+id: number, 
+/**
+ * Why it is cancelled.
+ */
+reason: string, };
+
+export type BudgetItemInfo = { 
+/**
+ * The item.
+ */
+id: number, 
+/**
+ * The expense account.
+ */
+accountId: number, 
+/**
+ * The fund.
+ */
+fundId: number, 
+/**
+ * The key of the expense class.
+ */
+expenseClass: string, 
+/**
+ * The name of the expense class.
+ */
+classLabel: string, 
+/**
+ * The account's code and title.
+ */
+account: string, 
+/**
+ * The fund's code.
+ */
+fund: string, 
+/**
+ * The amount, for example `₱1,234.50`.
+ */
+amount: string, };
+
+export type BudgetTotalsInfo = { 
+/**
+ * Each expense class that has items.
+ */
+classes: Array<LabelledAmount>, 
+/**
+ * Each fund that has items.
+ */
+funds: Array<LabelledAmount>, 
+/**
+ * Everything.
+ */
+total: string, };
+
+export type BudgetEntryInfo = { 
+/**
+ * The budget.
+ */
+id: number, 
+/**
+ * Its fiscal year.
+ */
+year: number, 
+/**
+ * The ordinance number. A draft may still lack it.
+ */
+ordinanceNumber: string, 
+/**
+ * The ordinance date, `YYYY-MM-DD`. A draft may still lack it.
+ */
+ordinanceDate: string, 
+/**
+ * How many items it has.
+ */
+itemCount: number, 
+/**
+ * The sum of its items.
+ */
+total: string, 
+/**
+ * `Draft`, `Posted` or `Cancelled`.
+ */
+status: string, 
+/**
+ * Why it was cancelled, or empty.
+ */
+reason: string, 
+/**
+ * `true` for a draft, if this user may change it.
+ */
+canEdit: boolean, 
+/**
+ * `true` for a posted budget, if this user may cancel it.
+ */
+canCancel: boolean, 
+/**
+ * `true` for a cancelled budget, if this user may start a draft from it now.
+ */
+canCopy: boolean, };
+
+export type BudgetInfo = { 
+/**
+ * Each posted budget item, by class, fund and account.
+ */
+items: Array<BudgetItemInfo>, 
+/**
+ * The items added up.
+ */
+totals: BudgetTotalsInfo, 
+/**
+ * The year's annual budgets, newest first.
+ */
+entries: Array<BudgetEntryInfo>, 
+/**
+ * `true` if this user may start the annual budget now.
+ */
+canStart: boolean, };
+
+export type BudgetDetailInfo = { 
+/**
+ * The budget.
+ */
+entry: BudgetEntryInfo, 
+/**
+ * Its items, by class, fund and account.
+ */
+items: Array<BudgetItemInfo>, 
+/**
+ * The items added up.
+ */
+totals: BudgetTotalsInfo, };
+
 export type ListAuditLogRequest = { 
 /**
  * The first date, `YYYY-MM-DD`, or empty for no limit.

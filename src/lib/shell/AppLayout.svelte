@@ -4,6 +4,7 @@
   import AboutPage from '../screens/AboutPage.svelte';
   import AuditLogPage from '../screens/AuditLogPage.svelte';
   import BackupPage from '../screens/BackupPage.svelte';
+  import BudgetPage from '../screens/BudgetPage.svelte';
   import CashbookPage from '../screens/CashbookPage.svelte';
   import ChartOfAccountsPage from '../screens/ChartOfAccountsPage.svelte';
   import ChangePasswordPage from '../screens/ChangePasswordPage.svelte';
@@ -64,6 +65,8 @@
         <DepositsPage />
       {:else if page === 'cashbook'}
         <CashbookPage />
+      {:else if page === 'budget'}
+        <BudgetPage />
       {:else if page === 'settings'}
         <SettingsPage />
       {:else if page === 'fiscal-years'}

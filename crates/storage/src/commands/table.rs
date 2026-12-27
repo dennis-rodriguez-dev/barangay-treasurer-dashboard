@@ -341,6 +341,139 @@ pub const LOAD_ACCOUNT_SEED: CommandSpec = CommandSpec {
     allowed_before_password_change: false,
 };
 
+/// What the Budget page offers (M5-03). Whoever sees reports reads budgets; only
+/// `budget.manage` changes them (decision 0020).
+pub const GET_BUDGET_FORM: CommandSpec = CommandSpec {
+    name: "get_budget_form",
+    access: Access::Permitted {
+        feature: Feature::BudgetMonitoring,
+        permission: Permission::ReportsView,
+    },
+    counts_as_activity: false,
+    allowed_before_password_change: false,
+};
+
+/// What is appropriated in a fiscal year.
+pub const GET_BUDGET: CommandSpec = CommandSpec {
+    name: "get_budget",
+    access: Access::Permitted {
+        feature: Feature::BudgetMonitoring,
+        permission: Permission::ReportsView,
+    },
+    counts_as_activity: false,
+    allowed_before_password_change: false,
+};
+
+/// One budget with its items.
+pub const GET_BUDGET_ENTRY: CommandSpec = CommandSpec {
+    name: "get_budget_entry",
+    access: Access::Permitted {
+        feature: Feature::BudgetMonitoring,
+        permission: Permission::ReportsView,
+    },
+    counts_as_activity: false,
+    allowed_before_password_change: false,
+};
+
+/// Starts the draft of a year's annual budget (M5-02).
+pub const START_ANNUAL_BUDGET: CommandSpec = CommandSpec {
+    name: "start_annual_budget",
+    access: Access::Permitted {
+        feature: Feature::BudgetMonitoring,
+        permission: Permission::BudgetManage,
+    },
+    counts_as_activity: true,
+    allowed_before_password_change: false,
+};
+
+/// Starts a draft with the items of a cancelled budget.
+pub const COPY_CANCELLED_BUDGET: CommandSpec = CommandSpec {
+    name: "copy_cancelled_budget",
+    access: Access::Permitted {
+        feature: Feature::BudgetMonitoring,
+        permission: Permission::BudgetManage,
+    },
+    counts_as_activity: true,
+    allowed_before_password_change: false,
+};
+
+/// Saves a draft's ordinance number and date.
+pub const SAVE_BUDGET_ORDINANCE: CommandSpec = CommandSpec {
+    name: "save_budget_ordinance",
+    access: Access::Permitted {
+        feature: Feature::BudgetMonitoring,
+        permission: Permission::BudgetManage,
+    },
+    counts_as_activity: true,
+    allowed_before_password_change: false,
+};
+
+/// Adds an item to a draft, or replaces one.
+pub const SAVE_BUDGET_ITEM: CommandSpec = CommandSpec {
+    name: "save_budget_item",
+    access: Access::Permitted {
+        feature: Feature::BudgetMonitoring,
+        permission: Permission::BudgetManage,
+    },
+    counts_as_activity: true,
+    allowed_before_password_change: false,
+};
+
+/// Takes an item out of a draft.
+pub const REMOVE_BUDGET_ITEM: CommandSpec = CommandSpec {
+    name: "remove_budget_item",
+    access: Access::Permitted {
+        feature: Feature::BudgetMonitoring,
+        permission: Permission::BudgetManage,
+    },
+    counts_as_activity: true,
+    allowed_before_password_change: false,
+};
+
+/// Removes a draft. Only a draft can be removed.
+pub const DISCARD_BUDGET_DRAFT: CommandSpec = CommandSpec {
+    name: "discard_budget_draft",
+    access: Access::Permitted {
+        feature: Feature::BudgetMonitoring,
+        permission: Permission::BudgetManage,
+    },
+    counts_as_activity: true,
+    allowed_before_password_change: false,
+};
+
+/// Checks that a draft can be posted and adds it up. Saves nothing.
+pub const PREVIEW_BUDGET: CommandSpec = CommandSpec {
+    name: "preview_budget",
+    access: Access::Permitted {
+        feature: Feature::BudgetMonitoring,
+        permission: Permission::BudgetManage,
+    },
+    counts_as_activity: false,
+    allowed_before_password_change: false,
+};
+
+/// Posts a draft.
+pub const POST_BUDGET: CommandSpec = CommandSpec {
+    name: "post_budget",
+    access: Access::Permitted {
+        feature: Feature::BudgetMonitoring,
+        permission: Permission::BudgetManage,
+    },
+    counts_as_activity: true,
+    allowed_before_password_change: false,
+};
+
+/// Cancels a posted budget, with a reason.
+pub const CANCEL_BUDGET: CommandSpec = CommandSpec {
+    name: "cancel_budget",
+    access: Access::Permitted {
+        feature: Feature::BudgetMonitoring,
+        permission: Permission::BudgetManage,
+    },
+    counts_as_activity: true,
+    allowed_before_password_change: false,
+};
+
 /// Every account, for the Users page (M1-13). Reading is not activity.
 pub const LIST_USERS: CommandSpec = CommandSpec {
     name: "list_users",
@@ -1035,6 +1168,18 @@ pub const COMMANDS: &[CommandSpec] = &[
     PREVIEW_CLOSE_MONTH,
     CLOSE_MONTH,
     REOPEN_MONTH,
+    GET_BUDGET_FORM,
+    GET_BUDGET,
+    GET_BUDGET_ENTRY,
+    START_ANNUAL_BUDGET,
+    COPY_CANCELLED_BUDGET,
+    SAVE_BUDGET_ORDINANCE,
+    SAVE_BUDGET_ITEM,
+    REMOVE_BUDGET_ITEM,
+    DISCARD_BUDGET_DRAFT,
+    PREVIEW_BUDGET,
+    POST_BUDGET,
+    CANCEL_BUDGET,
     LIST_USERS,
     CREATE_USER,
     CHANGE_USER_ROLE,

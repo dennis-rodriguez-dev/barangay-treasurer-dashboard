@@ -472,6 +472,13 @@ pub enum StorageError {
         reason: &'static str,
     },
 
+    /// A change to a budget was refused (M5, decision 0020).
+    #[error("This budget change was refused: {reason}. Nothing was changed.")]
+    BudgetRefused {
+        /// Why, in plain language.
+        reason: String,
+    },
+
     /// No backup was made (M4-01, decision 0019).
     #[error("No backup was made: {reason}. Your records were not changed.")]
     BackupFailed {

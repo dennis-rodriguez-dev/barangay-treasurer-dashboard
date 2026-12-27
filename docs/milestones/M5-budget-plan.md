@@ -1,0 +1,33 @@
+# Milestone 5: Budget monitoring, task plan
+
+Approved 2026-12-27, with all five recommendations. **Goal:** the Treasurer records the annual budget and the ordinances that change it, and prints the Statement of Appropriations, Obligations and Balances (SAOB) from those records. Scope: the M5 row of the [roadmap](roadmap.md). Rules: decision [0020](../dev/decisions/0020-budgets.md).
+
+Obligations are recorded when a disbursement voucher is posted, which is M6. Until then every obligation is 0.00, and the SAOB says so.
+
+| ID | Deliverables | Done when | Status |
+| --- | --- | --- | --- |
+| M5-01 | Budget tables, rules and protection | A posted budget cannot be changed or deleted, even with direct SQL; the upgrade leaves every existing record as it was | In review |
+| M5-02 | Annual budget: draft, post, cancel, start again from a cancelled one | The posted totals equal the sum of the items to the centavo; a draft counts nowhere; a year has at most one posted annual budget | In review |
+| M5-03 | Budget page: the year's items, and the annual budget form | The Treasurer posts a budget by keyboard alone; the Administrator can read it and change nothing | In review |
+| M5-04 | Supplemental budgets: draft, post, list, cancel | Moving savings leaves the total budget unchanged; no item goes below zero on any date | Planned |
+| M5-05 | The continuing mark on an item | A marked item carries over to the next year and an unmarked one does not; each change is audited | Planned |
+| M5-06 | SAOB on screen and its printout | Every figure comes from a posted record; it prints correctly in A4 portrait on one page and on several | Planned |
+| M5-07 | Golden month extended; milestone verification; documentation | The SAOB matches hand-worked totals to the centavo; the exit gate is ticked | Planned |
+
+## Pull requests
+
+| PR | Tasks | Migration | Manual Windows check |
+| --- | --- | --- | --- |
+| 1. Annual budget | M5-01 to M5-03 | `0008_budget.sql`, new tables only, for all of M5 | None |
+| 2. Supplemental and continuing | M5-04, M5-05 | None | None |
+| 3. SAOB and completion | M5-06, M5-07 | None | None expected |
+
+## Exit gate
+
+- [ ] Every "Done when" line above
+- [ ] The annual, supplemental and SAOB totals agree to the centavo
+- [ ] The Administrator can view and print, and change nothing
+- [ ] Existing records, accounts, users and backups are unchanged and usable after the upgrade
+- [ ] No network request, new dependency, role matrix change or extra feature
+- [ ] `npm run verify` passes and CI is green on Linux and Windows
+- [ ] README and documentation updated

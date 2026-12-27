@@ -28,7 +28,7 @@ fn invalid<T>(field: &'static str, reason: &'static str) -> CoreResult<T> {
 
 /// Trims `text` and refuses control characters and more than `max`
 /// characters. Empty is allowed.
-fn clean(field: &'static str, text: &str, max: usize) -> CoreResult<String> {
+pub(crate) fn clean(field: &'static str, text: &str, max: usize) -> CoreResult<String> {
     let text = text.trim();
     if text.chars().any(char::is_control) {
         return invalid(field, "it contains a control character");

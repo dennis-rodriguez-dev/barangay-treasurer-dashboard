@@ -252,10 +252,12 @@ fn every_new_command_is_in_the_table_under_funds_monitoring_for_the_treasurer() 
             spec.name
         );
     }
-    // Nothing deletes a fund or an account.
+    // Nothing deletes a fund or an account. The one command that removes
+    // anything takes an item out of a budget draft (decision 0020).
     assert!(
         table::COMMANDS
             .iter()
+            .filter(|spec| spec.name != table::REMOVE_BUDGET_ITEM.name)
             .all(|spec| !spec.name.starts_with("delete_") && !spec.name.contains("remove"))
     );
 }
