@@ -19,6 +19,7 @@ use treasurer_core::rcd::{NumberRange, range_count};
 use treasurer_core::receipts::{BookletDetails, ReceiptDetails, ReceiptLineDetails};
 use treasurer_core::{BarangayDetails, Money, Role, Signatories};
 use treasurer_storage::accounts::load_account_seed;
+use treasurer_storage::backup::create_backup;
 use treasurer_storage::bank_accounts::create_bank_account;
 use treasurer_storage::bank_credits::post_bank_credit;
 use treasurer_storage::booklets::{create_booklet, list_booklets};
@@ -33,9 +34,11 @@ use treasurer_storage::rcds::{RcdBooklet, cancel_rcd, get_rcd, list_rcds, post_r
 use treasurer_storage::receipts::{
     UnusedReceipt, cancel_receipt, cancel_unused_receipt, correct_receipt, post_receipt,
 };
+use treasurer_storage::restore::{prepare, replace};
 use treasurer_storage::users::{create_first_administrator, create_user};
 use treasurer_storage::{
-    Actor, DATABASE_FILE_NAME, Database, MemoryKeyProvider, Migrator, NewUser, SAFETY_COPY_FOLDER,
+    Actor, DATABASE_FILE_NAME, Database, MIGRATIONS, MemoryKeyProvider, Migrator, NewUser,
+    SAFETY_COPY_FOLDER,
 };
 
 const EVENTS: &str = include_str!("../../../tests/fixtures/golden-month/events.txt");
@@ -45,7 +48,7 @@ const HASHER: CredentialHasher = CredentialHasher::with_cost(HashCost::FAST_FOR_
 const PASSWORD: &str = "synthetic-pass-1";
 
 struct Month {
-    _dir: TempDir,
+    dir: TempDir,
     db: Database,
     treasurer: Actor,
     now: DateTime<Utc>,
@@ -60,12 +63,17 @@ struct Month {
 }
 
 fn setup() -> Month {
+    setup_with(&Migrator::shipped())
+}
+
+/// The month's database as made by the version whose migrations are given.
+fn setup_with(migrator: &Migrator<'_>) -> Month {
     let dir = TempDir::new().unwrap();
     let keys = MemoryKeyProvider::new();
     let mut db = Database::open_or_create(&dir.path().join(DATABASE_FILE_NAME), &keys)
         .unwrap()
         .database;
-    Migrator::shipped()
+    migrator
         .run(&mut db, &dir.path().join(SAFETY_COPY_FOLDER))
         .unwrap();
     db.verify_audit_chain().unwrap();
@@ -104,7 +112,7 @@ fn setup() -> Month {
     load_fund_template(&mut db, &treasurer, now).unwrap();
     load_account_seed(&mut db, &treasurer, now).unwrap();
     Month {
-        _dir: dir,
+        dir,
         db,
         treasurer,
         now,
@@ -336,6 +344,33 @@ impl Month {
 }
 
 impl Month {
+    /// Backs the month up and goes on with it as restored on another computer
+    /// (M4-07): only the file and its password go there, and it makes its own
+    /// key. Returns whether the backup came from an older version.
+    fn restore_elsewhere(&mut self) -> bool {
+        let usb = TempDir::new().unwrap();
+        let password = "synthetic backup password";
+        let file = create_backup(
+            &mut self.db,
+            &self.treasurer,
+            usb.path(),
+            password,
+            HashCost::FAST_FOR_TESTS,
+            self.now,
+        )
+        .unwrap();
+        let pc = TempDir::new().unwrap();
+        let keys = MemoryKeyProvider::new();
+        let path = pc.path().join(DATABASE_FILE_NAME);
+        let prepared = prepare(&file, password, &path, None, &keys).unwrap();
+        let upgraded = prepared.summary().upgraded;
+        replace(&mut None, prepared, &path, &keys, None).unwrap();
+        self.db = Database::open_or_create(&path, &keys).unwrap().database;
+        self.db.verify_audit_chain().unwrap();
+        self.dir = pc;
+        upgraded
+    }
+
     fn period(&self, start: &str) -> i64 {
         self.count(&format!(
             "SELECT id FROM accounting_periods WHERE start_date = '{start}'"
@@ -406,6 +441,12 @@ fn the_golden_month_matches_the_totals_worked_out_by_hand() {
     results.extend(month.books());
     assert_eq!(results, expected);
 
+    // The same after a backup is restored on another computer (M4-07).
+    assert!(!month.restore_elsewhere());
+    let mut restored = month.results();
+    restored.extend(month.books());
+    assert_eq!(restored, expected);
+
     // Every number is accounted for, and everything is reported once.
     let booklets = list_booklets(month.db.connection()).unwrap();
     assert!(booklets.iter().all(|b| b.numbers.missing.is_empty()));
@@ -416,4 +457,34 @@ fn the_golden_month_matches_the_totals_worked_out_by_hand() {
         125_469_357
     );
     assert!(month.db.verify_audit_chain().unwrap().status().is_intact());
+}
+
+/// A month recorded in the version before months could be closed (migration
+/// 0007), backed up there, restored and upgraded here, and then closed: the
+/// same totals to the centavo (M4 exit gate).
+#[test]
+fn an_older_backup_of_the_golden_month_gives_the_same_totals() {
+    let older = Migrator::new(&MIGRATIONS[..6], "0.0.6").unwrap();
+    let mut month = setup_with(&older);
+    let events = records(EVENTS);
+    let (close, before) = events.split_last().unwrap();
+    assert_eq!(close[0], "close");
+    for event in before {
+        month.run(event);
+    }
+    assert_eq!(month.db.schema_version().unwrap(), 6);
+
+    assert!(month.restore_elsewhere());
+    assert_eq!(
+        month.db.schema_version().unwrap(),
+        Migrator::shipped().target_version()
+    );
+    month.run(close);
+    let expected: Vec<String> = records(EXPECTED)
+        .iter()
+        .map(|fields| fields.join("|"))
+        .collect();
+    let mut results = month.results();
+    results.extend(month.books());
+    assert_eq!(results, expected);
 }

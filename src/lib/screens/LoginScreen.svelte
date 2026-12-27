@@ -35,6 +35,7 @@
   <section class="auth-card" aria-labelledby="login-title">
     <p class="app-name">Barangay Treasurer Dashboard</p>
     <h1 id="login-title">Log in</h1>
+    {#if session.notice}<p class="message info notice" role="status">{session.notice}</p>{/if}
     {#if error}<p class="message error" role="alert">{error}</p>{/if}
     <form onsubmit={submit} novalidate>
       <TextField label="Username" bind:value={username} autocomplete="username" autofocus />
@@ -49,3 +50,9 @@
   </section>
   <DatabaseStatus status={session.database} />
 </main>
+
+<style>
+  .notice {
+    overflow-wrap: anywhere;
+  }
+</style>

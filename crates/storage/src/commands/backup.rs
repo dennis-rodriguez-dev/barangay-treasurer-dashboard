@@ -106,7 +106,7 @@ fn last_backup_label(connection: &Connection) -> Result<String, StorageError> {
 }
 
 /// For example `Saturday, 26 December 2026, 10:12 AM`, in Philippine time.
-fn date_and_time(at: DateTime<Utc>) -> String {
+pub(super) fn date_and_time(at: DateTime<Utc>) -> String {
     let at = to_ph_time(at);
     format!(
         "{}, {}",

@@ -57,12 +57,26 @@ class AppSession {
   lockedUser = $state<LockedUser | null>(null);
   /** Why the screen locked, shown on the Lock screen. */
   lockReason = $state('');
+  /** What the Login screen tells the user after a restore. */
+  notice = $state('');
 
   #lastActivity = 0;
   #timer: ReturnType<typeof setInterval> | undefined;
 
   /** Reads the startup status, then shows the Login screen or the database error. */
   async start(): Promise<void> {
+    await this.#readDatabase();
+    window.addEventListener('keydown', () => this.noteInput(), { capture: true });
+    window.addEventListener('pointerdown', () => this.noteInput(), { capture: true });
+    window.addEventListener('focus', () => void this.refresh());
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        void this.refresh();
+      }
+    });
+  }
+
+  async #readDatabase(): Promise<void> {
     try {
       this.database = await getDatabaseStatus();
     } catch {
@@ -74,14 +88,18 @@ class AppSession {
         : this.database?.setupNeeded
           ? 'setup'
           : 'login';
-    window.addEventListener('keydown', () => this.noteInput(), { capture: true });
-    window.addEventListener('pointerdown', () => this.noteInput(), { capture: true });
-    window.addEventListener('focus', () => void this.refresh());
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') {
-        void this.refresh();
-      }
-    });
+  }
+
+  /**
+   * After a restore: Rust ended the session and opened the restored database, so its status is
+   * read again and everyone logs in again. `kept` is where the replaced records are.
+   */
+  async restored(kept: string | null): Promise<void> {
+    this.#toLogin();
+    await this.#readDatabase();
+    this.notice =
+      'The backup was restored. Log in with a username and password from the time of the backup.' +
+      (kept ? ` The records that were replaced are kept in ${kept}.` : '');
   }
 
   /** Logs in. Rejects with the command's message; the caller clears the password field. */
@@ -232,6 +250,7 @@ class AppSession {
     this.info = info;
     this.lockedUser = null;
     this.lockReason = '';
+    this.notice = '';
     this.#lastActivity = Date.now();
     this.phase = phase ?? (info.mustChangePassword ? 'changePassword' : 'shell');
     this.#stopTimer();

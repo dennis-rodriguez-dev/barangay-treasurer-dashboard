@@ -2,7 +2,7 @@
 
 An offline-first Windows desktop application for Philippine barangay treasurers. It records collections, official receipts, deposits, disbursements, budget, bank reconciliation and property, and computes cashbooks, fund balances and standard reports from that single record.
 
-> **Status:** pre-release, in active development. **M1 - Foundation is complete**: every task and exit-gate item is done ([M1 plan](docs/milestones/M1-foundation-plan.md)). **M2 - Collections and official receipts is complete**: receipts, booklets, and posting and printing an RCD ([M2 plan](docs/milestones/M2-collections-plan.md)). **M3 - Cashbook, deposits and month close is complete**: bank accounts, opening balances, deposits, bank credits, both cashbooks with a printout, and closing and reopening months ([M3 plan](docs/milestones/M3-cashbook-plan.md)). **M4 - Backup and restore is in progress**: encrypted backup files are in Part 1, and restore comes in Part 2 ([M4 plan](docs/milestones/M4-backup-plan.md)). Not ready for use with real barangay data.
+> **Status:** pre-release, in active development. **M1 - Foundation is complete**: every task and exit-gate item is done ([M1 plan](docs/milestones/M1-foundation-plan.md)). **M2 - Collections and official receipts is complete**: receipts, booklets, and posting and printing an RCD ([M2 plan](docs/milestones/M2-collections-plan.md)). **M3 - Cashbook, deposits and month close is complete**: bank accounts, opening balances, deposits, bank credits, both cashbooks with a printout, and closing and reopening months ([M3 plan](docs/milestones/M3-cashbook-plan.md)). **M4 - Backup and restore is in progress**: encrypted backup files are done (Part 1), and restore is in review (Part 2) ([M4 plan](docs/milestones/M4-backup-plan.md)). Not ready for use with real barangay data.
 
 ## Project overview
 
@@ -98,12 +98,12 @@ npx tauri build    # Windows installer (unsigned during MVP development)
 | `src/` | Svelte 5 + TypeScript user interface |
 | `src-tauri/` | Thin Tauri desktop shell: window, security configuration (`tauri.conf.json`), capabilities and command registration |
 | `crates/core/` | `treasurer-core`: all business rules (money, posting, permissions, features). No Tauri or UI code |
-| `crates/storage/` | `treasurer-storage`: encrypted SQLite database (SQLCipher), key storage, integrity check, migrations and safety copies, encrypted backup files; later restore |
+| `crates/storage/` | `treasurer-storage`: encrypted SQLite database (SQLCipher), key storage, integrity check, migrations and safety copies, encrypted backup files and restore |
 | `crates/storage/migrations/` | Numbered SQL migrations (`0001_baseline.sql` …). Frozen once merged: never edit one, add a new one |
 | `docs/` | Project documentation (see the index below) |
 | `public/` | Static assets served with the UI |
 | `.github/workflows/` | Continuous integration: Linux and Windows tests (`ci.yml`), Windows app smoke test (`windows-app.yml`) |
-| `tests/ui/` | Playwright UI tests (keyboard only, 1366 × 768 layout, sign-in screens, dashboard, settings, fiscal years, funds, chart of accounts, collections, deposits, cashbook, backup) against a synthetic stand-in for the commands in `src/test-support/` |
+| `tests/ui/` | Playwright UI tests (keyboard only, 1366 × 768 layout, sign-in screens, dashboard, settings, fiscal years, funds, chart of accounts, collections, deposits, cashbook, backup, restore) against a synthetic stand-in for the commands in `src/test-support/` |
 | `scripts/` | `windows-check.ps1` for manual Windows checks; `ci/` scripts used only by CI |
 | `CLAUDE.md`, `.claude/skills/` | Project instructions and workflow skills for Claude (planning, implementing, reviewing, Windows verification, documentation) |
 | `Cargo.toml`, `rust-toolchain.toml` | Rust workspace definition and pinned toolchain |
@@ -130,6 +130,7 @@ npx tauri build    # Windows installer (unsigned during MVP development)
 - **Cashbooks are computed, not kept.** Cash in treasury and cash in bank are worked out from posted RCDs, deposits and bank credits each time they are opened. No screen or command can type or edit a balance (same decision, rule 13).
 - **A closed month is locked.** The Treasurer closes months in order, and nothing can then be posted or cancelled in them. Only the Administrator reopens the newest one, with a reason, and every closing stays on record. See [decision 0018](docs/dev/decisions/0018-closing-and-reopening-months.md).
 - **Backups open anywhere, with their password.** The Administrator or Treasurer saves one encrypted, verified file in a folder they choose. It is protected by its own password, never by this computer's key, and never replaces another file. A forgotten backup password cannot be recovered. See [decision 0019](docs/dev/decisions/0019-backup-and-restore.md), which also sets the safeguards for restore.
+- **A restore never loses the records already here.** The backup is checked completely first, the user confirms, and the current records are kept in the `safety-copies` folder before anything is replaced. Only an Administrator can restore, except during first-run setup or when the database is missing or cannot be unlocked.
 - **Locked-down web view.** A strict Content Security Policy and minimal Tauri capabilities: the UI can only reach the Rust core through the app's own commands.
 
 ## Roadmap

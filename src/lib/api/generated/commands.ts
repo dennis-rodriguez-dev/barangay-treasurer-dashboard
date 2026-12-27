@@ -2313,6 +2313,57 @@ fileName: string,
  */
 info: BackupInfo, };
 
+export type RestoreFileInfo = { 
+/**
+ * The file picked, if any.
+ */
+file: string | null, };
+
+export type CheckRestoreRequest = { 
+/**
+ * The backup password. It is not saved anywhere.
+ */
+password: string, };
+
+export type RestorePreview = { 
+/**
+ * The backup file's name.
+ */
+fileName: string, 
+/**
+ * The barangay the records belong to, or that its profile is not set up.
+ */
+barangayName: string, 
+/**
+ * Its city or municipality, and province, if known.
+ */
+place: string | null, 
+/**
+ * Date and time of the newest entry in its audit log, in words.
+ */
+newestRecord: string, 
+/**
+ * `true` if it came from an older version and was upgraded.
+ */
+upgraded: boolean, 
+/**
+ * The folder where the records now on this computer will be kept, or
+ * `None` if there are none.
+ */
+keptIn: string | null, };
+
+export type RestoreRequest = { 
+/**
+ * Must be `true`: the user has seen the preview and confirmed.
+ */
+confirmed: boolean, };
+
+export type RestoreResult = { 
+/**
+ * Where the replaced records are kept, if there were any.
+ */
+kept: string | null, };
+
 export type CommandErrorKind = "databaseUnavailable" | "notSignedIn" | "sessionEnded" | "passwordChangeRequired" | "featureUnavailable" | "permissionDenied" | "readOnly" | "failed";
 
 export type CommandError = { 

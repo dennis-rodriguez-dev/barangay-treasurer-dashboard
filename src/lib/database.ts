@@ -47,6 +47,11 @@ export interface DatabaseStatus {
   roleMatrixProblem: string | null;
   /** True while no Administrator exists, so the first-run setup wizard runs (M1-14). */
   setupNeeded: boolean;
+  /**
+   * True if a backup can be restored without a login: during first-run setup, or when the
+   * database is missing or cannot be unlocked (M4-06). Rust checks it again for every step.
+   */
+  restoreOffered: boolean;
 }
 
 /** Asks the Rust core how opening the database went. */

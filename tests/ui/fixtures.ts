@@ -47,6 +47,7 @@ export interface MockConfig {
   treasurerName?: string;
   setupNeeded?: boolean;
   backupPickCancelled?: boolean;
+  restoreOffered?: boolean;
 }
 
 interface Fixtures {

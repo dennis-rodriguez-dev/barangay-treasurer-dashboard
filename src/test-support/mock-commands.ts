@@ -125,6 +125,8 @@ export interface MockConfig {
   treasurerName?: string;
   /** The folder window is closed without choosing a folder. */
   backupPickCancelled?: boolean;
+  /** With `databaseHealth: 'error'`: the database is missing or cannot be unlocked. */
+  restoreOffered?: boolean;
   /** A new installation: no account exists, so the setup wizard runs. */
   setupNeeded?: boolean;
 }
@@ -234,6 +236,11 @@ const standard = {
   failedLogin: refuse('failed', 'The username or password is incorrect.'),
 };
 
+function restoreOffered(): boolean {
+  if (config.databaseHealth === 'error') return config.restoreOffered ?? false;
+  return !users.some((user) => user.role === 'administrator');
+}
+
 function databaseStatus(): DatabaseStatus {
   const error = config.databaseHealth === 'error';
   return {
@@ -259,6 +266,7 @@ function databaseStatus(): DatabaseStatus {
     devProfile: config.devProfile ?? null,
     roleMatrixProblem: null,
     setupNeeded: !error && !users.some((user) => user.role === 'administrator'),
+    restoreOffered: restoreOffered(),
   };
 }
 
@@ -296,7 +304,8 @@ function sessionInfo(user: MockUser): SessionInfo {
       role: user.role,
       roleName: user.roleName,
     },
-    permissions: ['dashboard.view'],
+    permissions:
+      user.role === 'administrator' ? ['dashboard.view', 'backup.restore'] : ['dashboard.view'],
     features: [],
     readOnly: config.auditBroken ?? false,
     mustChangePassword: user.mustChangePassword,
@@ -330,6 +339,20 @@ const MIN_BACKUP_PASSWORD_CHARS = 12;
 
 function backupInfo(): BackupInfo {
   return { lastBackup, folder: backupFolder, minPasswordChars: MIN_BACKUP_PASSWORD_CHARS };
+}
+
+// Restoring (M4-05, M4-06). The real rules are tested in crates/storage/tests/restore.rs.
+const RESTORE_FILE = 'E:\\Backups\\BarangayTreasurer-backup-2026-12-17-090000.btdbak';
+const KEPT_FOLDER = 'C:\\Users\\Synthetic\\AppData\\Local\\ph.dennisrodriguez\\safety-copies';
+let restoreFile: string | null = null;
+let restoreChecked = false;
+
+function restoreGuard(signedInCommand: boolean): void {
+  if (!signedInCommand) {
+    if (!restoreOffered()) throw refuse('failed', 'Log in as an Administrator to restore.');
+  } else if (guard(false).role !== 'administrator') {
+    throw refuse('permissionDenied', 'Your role does not allow this.');
+  }
 }
 
 function dashboardInfo(): DashboardInfo {
@@ -1748,7 +1771,11 @@ function handle(command: string, args: Args): unknown {
     failure = null;
     throw refuse('failed', message);
   }
-  if (config.databaseHealth === 'error' && command !== 'get_database_status') {
+  if (
+    config.databaseHealth === 'error' &&
+    command !== 'get_database_status' &&
+    !command.includes('recovery_file')
+  ) {
     throw refuse(
       'databaseUnavailable',
       'The database is not open. Restart the app; if this continues, ask for help.',
@@ -2347,6 +2374,52 @@ function handle(command: string, args: Args): unknown {
         fileName: 'BarangayTreasurer-backup-2026-12-18-163000.btdbak',
         info: backupInfo(),
       };
+    }
+    case 'choose_restore_file':
+    case 'choose_recovery_file':
+      restoreGuard(command === 'choose_restore_file');
+      if (!config.backupPickCancelled) restoreFile = RESTORE_FILE;
+      return { file: restoreFile };
+    case 'check_restore_file':
+    case 'check_recovery_file':
+      restoreGuard(command === 'check_restore_file');
+      if (request.password !== 'synthetic-backup-phrase') {
+        throw refuse(
+          'failed',
+          'Nothing was restored: the backup password is wrong, or the backup file is damaged. The records on this computer were not changed.',
+        );
+      }
+      restoreChecked = true;
+      return {
+        fileName: 'BarangayTreasurer-backup-2026-12-17-090000.btdbak',
+        barangayName: 'Barangay Synthetic',
+        place: 'Sample City, Sample Province',
+        newestRecord: 'Thursday, 17 December 2026, 9:00 AM',
+        upgraded: false,
+        keptIn: KEPT_FOLDER,
+      };
+    case 'restore_backup':
+    case 'restore_recovery_file': {
+      restoreGuard(command === 'restore_backup');
+      const confirmed = (args?.request as { confirmed?: boolean } | undefined)?.confirmed;
+      if (!restoreChecked || !confirmed) {
+        throw refuse('failed', 'Check the backup file first. Nothing was changed.');
+      }
+      restoreChecked = false;
+      config.databaseHealth = 'ready';
+      signedIn = null;
+      if (users.length === 0) {
+        users.push({
+          username: 'admin',
+          fullName: 'Ana Administrator',
+          role: 'administrator',
+          roleName: 'Administrator',
+          password: 'synthetic-admin-pass',
+          mustChangePassword: false,
+          failures: 0,
+        });
+      }
+      return { kept: `${KEPT_FOLDER}\\treasurer-v0007-20261218T083000Z.db` };
     }
     case 'get_about':
       guard(false);

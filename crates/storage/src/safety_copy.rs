@@ -194,18 +194,20 @@ fn verify(original: &Connection, copy: &Connection) -> StorageResult<()> {
             reason: "the copy does not hold the same records as the database",
         });
     }
-    let schema = |c: &Connection| -> StorageResult<Vec<(String, String)>> {
-        let mut statement =
-            c.prepare("SELECT name, coalesce(sql, '') FROM sqlite_schema ORDER BY type, name")?;
-        let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
-        Ok(rows.collect::<Result<_, _>>()?)
-    };
-    if schema(original)? != schema(copy)? {
+    if structure(original)? != structure(copy)? {
         return Err(StorageError::SafetyCopyFailed {
             reason: "the copy does not have the same structure as the database",
         });
     }
     Ok(())
+}
+
+/// Every table, index, trigger and view with the SQL that made it.
+pub(crate) fn structure(connection: &Connection) -> StorageResult<Vec<(String, String)>> {
+    let mut statement = connection
+        .prepare("SELECT name, coalesce(sql, '') FROM sqlite_schema ORDER BY type, name")?;
+    let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+    Ok(rows.collect::<Result<_, _>>()?)
 }
 
 /// Every ordinary table with its number of rows, in name order.

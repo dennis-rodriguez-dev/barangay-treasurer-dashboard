@@ -903,6 +903,65 @@ pub const CREATE_BACKUP: CommandSpec = CommandSpec {
     allowed_before_password_change: false,
 };
 
+/// Opens the file window and keeps the backup file picked (M4-05).
+pub const CHOOSE_RESTORE_FILE: CommandSpec = CommandSpec {
+    name: "choose_restore_file",
+    access: Access::Permitted {
+        feature: Feature::BackupRestore,
+        permission: Permission::BackupRestore,
+    },
+    counts_as_activity: true,
+    allowed_before_password_change: false,
+};
+
+/// Checks the picked backup and its password, and says what it holds.
+pub const CHECK_RESTORE_FILE: CommandSpec = CommandSpec {
+    name: "check_restore_file",
+    access: Access::Permitted {
+        feature: Feature::BackupRestore,
+        permission: Permission::BackupRestore,
+    },
+    counts_as_activity: true,
+    allowed_before_password_change: false,
+};
+
+/// Replaces the records with the checked backup, after the user confirms.
+pub const RESTORE_BACKUP: CommandSpec = CommandSpec {
+    name: "restore_backup",
+    access: Access::Permitted {
+        feature: Feature::BackupRestore,
+        permission: Permission::BackupRestore,
+    },
+    counts_as_activity: true,
+    allowed_before_password_change: false,
+};
+
+/// The same as [`CHOOSE_RESTORE_FILE`] without a login (M4-06, decision 0019,
+/// rule 18): refused unless no Administrator exists yet, or the database is
+/// missing or cannot be unlocked.
+pub const CHOOSE_RECOVERY_FILE: CommandSpec = CommandSpec {
+    name: "choose_recovery_file",
+    access: Access::Public,
+    counts_as_activity: false,
+    allowed_before_password_change: true,
+};
+
+/// The same as [`CHECK_RESTORE_FILE`], in the cases of [`CHOOSE_RECOVERY_FILE`].
+pub const CHECK_RECOVERY_FILE: CommandSpec = CommandSpec {
+    name: "check_recovery_file",
+    access: Access::Public,
+    counts_as_activity: false,
+    allowed_before_password_change: true,
+};
+
+/// The same as [`RESTORE_BACKUP`], in the cases of [`CHOOSE_RECOVERY_FILE`].
+pub const RESTORE_RECOVERY_FILE: CommandSpec = CommandSpec {
+    name: "restore_recovery_file",
+    access: Access::Public,
+    counts_as_activity: false,
+    allowed_before_password_change: true,
+};
+
 /// Every command, in the order the shell registers them.
 pub const COMMANDS: &[CommandSpec] = &[
     GET_DATABASE_STATUS,
@@ -985,5 +1044,11 @@ pub const COMMANDS: &[CommandSpec] = &[
     GET_BACKUP_INFO,
     CHOOSE_BACKUP_FOLDER,
     CREATE_BACKUP,
+    CHOOSE_RESTORE_FILE,
+    CHECK_RESTORE_FILE,
+    RESTORE_BACKUP,
+    CHOOSE_RECOVERY_FILE,
+    CHECK_RECOVERY_FILE,
+    RESTORE_RECOVERY_FILE,
     GET_ABOUT,
 ];

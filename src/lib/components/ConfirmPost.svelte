@@ -64,7 +64,7 @@
       <dd>{line.value}</dd>
     {/each}
   </dl>
-  <p class="message warning">{note}</p>
+  <p class="message warning note">{note}</p>
   {#if error}<p class="message error" role="alert">{error}</p>{/if}
   {#snippet actions()}
     <Button variant="secondary" disabled={busy} onclick={() => (open = false)} autofocus>
@@ -87,5 +87,9 @@
   dd {
     margin: 0;
     font-weight: 600;
+  }
+  dd,
+  .note {
+    overflow-wrap: anywhere;
   }
 </style>
