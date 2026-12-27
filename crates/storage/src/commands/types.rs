@@ -1836,9 +1836,11 @@ pub struct BudgetFormInfo {
     pub default_fund_id: Option<i64>,
     /// The expense classes, in the order of the statement.
     pub classes: Vec<AccountClassOption>,
+    /// Where the money of a supplemental budget can come from.
+    pub sources: Vec<AccountClassOption>,
 }
 
-/// `get_budget` and `start_annual_budget`: a fiscal year (M5-03).
+/// The commands that take only a fiscal year (M5-03, M5-04).
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -1867,6 +1869,8 @@ pub struct SaveBudgetOrdinanceRequest {
     pub ordinance_number: String,
     /// Its date, `YYYY-MM-DD`, or empty for now.
     pub ordinance_date: String,
+    /// The key of a supplemental budget's source of funds, or empty.
+    pub funding_source: String,
 }
 
 /// `save_budget_item`: adds an item to a draft or replaces one (M5-02).
@@ -1884,8 +1888,21 @@ pub struct SaveBudgetItemRequest {
     pub fund_id: i64,
     /// The key of the expense class.
     pub expense_class: String,
-    /// The amount as typed.
+    /// The amount as typed, without a sign.
     pub amount: String,
+    /// `true` if a supplemental budget takes the amount out of the item.
+    pub reduces: bool,
+}
+
+/// `set_budget_item_continuing`: a posted item and its mark (M5-05).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct SetContinuingRequest {
+    /// The posted budget item.
+    pub id: i64,
+    /// `true` to mark it, `false` to take the mark away.
+    pub continuing: bool,
 }
 
 /// `remove_budget_item`: takes an item out of a draft (M5-02).
@@ -1931,6 +1948,10 @@ pub struct BudgetItemInfo {
     pub fund: String,
     /// The amount, for example `₱1,234.50`.
     pub amount: String,
+    /// `true` if a supplemental budget takes the amount out of the item.
+    pub reduces: bool,
+    /// `true` if what is left at year end continues into the next year.
+    pub continuing: bool,
 }
 
 /// Budget items added up (M5-03).
@@ -1944,9 +1965,13 @@ pub struct BudgetTotalsInfo {
     pub funds: Vec<LabelledAmount>,
     /// Everything.
     pub total: String,
+    /// What is added.
+    pub added: String,
+    /// What is taken out, without a sign.
+    pub reduced: String,
 }
 
-/// One annual budget: a draft, posted or cancelled (M5-03).
+/// One annual or supplemental budget: a draft, posted or cancelled (M5-03).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -1955,6 +1980,12 @@ pub struct BudgetEntryInfo {
     pub id: i64,
     /// Its fiscal year.
     pub year: i32,
+    /// `true` for a supplemental budget, `false` for an annual one.
+    pub supplemental: bool,
+    /// The key of a supplemental budget's source of funds, or empty.
+    pub funding_source: String,
+    /// The name of that source, or empty.
+    pub funding_label: String,
     /// The ordinance number. A draft may still lack it.
     pub ordinance_number: String,
     /// The ordinance date, `YYYY-MM-DD`. A draft may still lack it.
@@ -1975,6 +2006,17 @@ pub struct BudgetEntryInfo {
     pub can_copy: bool,
 }
 
+/// What is left of an earlier year's continuing item (M5-05).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct ContinuingItemInfo {
+    /// The fiscal year it was appropriated in.
+    pub year: i32,
+    /// The item, with what is left of it.
+    pub item: BudgetItemInfo,
+}
+
 /// `get_budget`: what is appropriated in a fiscal year (M5-03).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -1988,6 +2030,16 @@ pub struct BudgetInfo {
     pub entries: Vec<BudgetEntryInfo>,
     /// `true` if this user may start the annual budget now.
     pub can_start: bool,
+    /// The year's supplemental budgets, newest first.
+    pub supplementals: Vec<BudgetEntryInfo>,
+    /// `true` if this user may start a supplemental budget now.
+    pub can_start_supplemental: bool,
+    /// `true` if this user may mark a posted item as continuing.
+    pub can_mark: bool,
+    /// What continues into this year from earlier ones. Not part of `totals`.
+    pub continuing: Vec<ContinuingItemInfo>,
+    /// The sum of `continuing`.
+    pub continuing_total: String,
 }
 
 /// One budget with its items (M5-03).
@@ -2498,6 +2550,8 @@ mod typescript {
             BudgetTotalsInfo::decl(&config),
             BudgetEntryInfo::decl(&config),
             BudgetInfo::decl(&config),
+            ContinuingItemInfo::decl(&config),
+            SetContinuingRequest::decl(&config),
             BudgetDetailInfo::decl(&config),
             ListAuditLogRequest::decl(&config),
             AuditFieldInfo::decl(&config),

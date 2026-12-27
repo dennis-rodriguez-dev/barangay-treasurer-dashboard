@@ -104,7 +104,7 @@ Rules and reasons: [decision 0020](decisions/0020-budgets.md).
 
 | Table | Purpose | Notes | Used from |
 | --- | --- | --- | --- |
-| `appropriations` | One budget item: a fund and an expense account in one fiscal year, with its expense class and continuing mark | Never deleted; holds no amount, which is the sum of its posted lines. Only the mark can change, and the class while nothing posted uses the item. M6's vouchers will refer to it | M5-02 |
+| `appropriations` | One budget item: a fund and an expense account in one fiscal year, with its expense class and continuing mark | Never deleted; holds no amount, which is the sum of its posted lines. Only the mark can change, and the class while nothing posted uses the item. M6's vouchers will refer to it | M5-02, M5-05 |
 | `budget_entries` | Annual and supplemental budgets: fiscal year, ordinance, funding source, status | Starts as `draft`, which can be edited and deleted and counts nowhere. A posted one can change once, to `cancelled`, with a reason, time and user. A year has at most one posted annual budget | M5-02, M5-04 |
 | `budget_entry_lines` | Fund, expense account, class and amount of each item in a budget | Changed only while its budget is a draft. Below zero only where a supplemental budget reduces an item | M5-02, M5-04 |
 

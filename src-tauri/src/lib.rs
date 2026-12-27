@@ -99,6 +99,8 @@ pub fn run() {
             commands::get_budget,
             commands::get_budget_entry,
             commands::start_annual_budget,
+            commands::start_supplemental_budget,
+            commands::set_budget_item_continuing,
             commands::copy_cancelled_budget,
             commands::save_budget_ordinance,
             commands::save_budget_item,

@@ -1,5 +1,6 @@
-//! The annual budget (M5-01, M5-02, decision 0020): drafts, posting,
-//! cancelling, and what SQLite itself refuses. Synthetic data, temporary
+//! Budgets (M5-01, M5-02, M5-04, M5-05, decision 0020): drafts, posting,
+//! cancelling, supplemental budgets, the continuing mark, and what SQLite
+//! itself refuses. Synthetic data, temporary
 //! folders, in-memory key.
 
 #![allow(clippy::unwrap_used)]
@@ -8,12 +9,15 @@ mod books;
 
 use books::{Setup, setup};
 use treasurer_core::Money;
-use treasurer_core::budget::{BudgetItemDetails, ExpenseClass, MAX_BUDGET_LINES, Ordinance};
+use treasurer_core::budget::{
+    BudgetItemDetails, ExpenseClass, FundingSource, MAX_BUDGET_LINES, Ordinance,
+};
 use treasurer_storage::accounts::{create_account, search_accounts, set_account_active};
 use treasurer_storage::budget::{
-    BudgetStatus, cancel_budget, copy_cancelled_budget, discard_draft, get_budget_lines, get_entry,
-    list_entries, posted_items, preview_budget, remove_budget_item, save_budget_item,
-    save_ordinance, start_annual_budget, totals,
+    BudgetKind, BudgetStatus, cancel_budget, continuing_items, copy_cancelled_budget,
+    discard_draft, get_budget_lines, get_entry, list_entries, posted_items, preview_budget,
+    remove_budget_item, save_budget_item, save_ordinance, set_continuing, start_annual_budget,
+    start_supplemental_budget, totals,
 };
 use treasurer_storage::{StorageError, StorageResult};
 
@@ -36,6 +40,7 @@ fn item(s: &Setup, account: &str, fund: &str, class: &str, amount: &str) -> Budg
         fund_id: s.count(&format!("SELECT id FROM funds WHERE code = '{fund}'")),
         expense_class: class.into(),
         amount: amount.into(),
+        reduces: false,
     }
 }
 
@@ -48,7 +53,7 @@ fn ordinance(s: &mut Setup, id: i64, number: &str, date: &str) -> StorageResult<
         number: number.into(),
         date: date.into(),
     };
-    save_ordinance(&mut s.db, &s.treasurer, id, &ordinance)
+    save_ordinance(&mut s.db, &s.treasurer, id, &ordinance, None)
 }
 
 fn save(
@@ -91,7 +96,7 @@ fn refused<T: std::fmt::Debug>(
             "SELECT group_concat(id || status || ordinance_number, ';') FROM budget_entries",
             "SELECT group_concat(id || ':' || account_id || ':' || amount_centavos, ';') \
              FROM budget_entry_lines",
-            "SELECT group_concat(id || expense_class, ';') FROM appropriations",
+            "SELECT group_concat(id || expense_class || is_continuing, ';') FROM appropriations",
             "SELECT count(*) || '' FROM audit_log",
         ]
         .iter()
@@ -229,7 +234,11 @@ fn a_draft_is_edited_item_by_item_with_an_audit_entry_each() {
 
     discard_draft(&mut s.db, &s.treasurer, id).unwrap();
     assert_eq!(s.last_audit().0, "budget.draft_discard");
-    assert!(list_entries(s.db.connection(), year).unwrap().is_empty());
+    assert!(
+        list_entries(s.db.connection(), year, BudgetKind::Annual)
+            .unwrap()
+            .is_empty()
+    );
     assert!(s.chain_is_intact());
 }
 
@@ -351,7 +360,7 @@ fn a_cancelled_budget_stays_readable_and_starts_a_new_draft() {
             .any(|l| l.class == ExpenseClass::Financial && l.amount.centavos() == 15_000_000)
     );
     assert_eq!(s.count("SELECT count(*) FROM appropriations"), 4);
-    let list = list_entries(s.db.connection(), year).unwrap();
+    let list = list_entries(s.db.connection(), year, BudgetKind::Annual).unwrap();
     let statuses: Vec<_> = list.iter().map(|e| (e.id, e.status)).collect();
     assert_eq!(
         statuses,
@@ -400,7 +409,7 @@ fn only_the_treasurer_changes_a_budget() {
         }),
         refused(&mut s, |s| remove_budget_item(&mut s.db, &admin, id, line)),
         refused(&mut s, |s| {
-            save_ordinance(&mut s.db, &admin, id, &Ordinance::default())
+            save_ordinance(&mut s.db, &admin, id, &Ordinance::default(), None)
         }),
         refused(&mut s, |s| discard_draft(&mut s.db, &admin, id)),
         refused(&mut s, |s| post(&mut s.db, &admin, id, now)),
@@ -524,8 +533,7 @@ fn a_budget_has_at_most_200_items_and_a_total_the_app_can_hold() {
     assert_eq!(totals(&items).unwrap().total, Money::from_centavos(20_000));
 }
 
-/// A supplemental draft written with SQL: the service comes with M5-04, but
-/// migration 0008 already holds its rules.
+/// A supplemental draft written with SQL, past the checks of the service.
 fn supplemental(s: &Setup, date: &str, source: &str, lines: &[(&str, i64)]) -> i64 {
     let c = s.db.connection();
     c.execute(
@@ -648,4 +656,426 @@ fn sqlite_itself_checks_supplemental_budgets() {
     // Without an annual budget there is nothing to supplement.
     let alone = supplemental(&s, "2027-06-01", "new_revenue", &[("5-02-030", 1)]);
     s.sqlite_refuses(&post_sql(alone), not_ready);
+}
+
+// ----- Supplemental budgets (M5-04) ----------------------------------------------
+
+/// An account, a fund and centavos to add (or take out, below zero).
+type Move<'a> = (&'a str, &'a str, i64);
+
+/// The class each account has in [`ITEMS`], or MOOE.
+fn class_of(account: &str) -> &'static str {
+    ITEMS
+        .iter()
+        .find(|(code, ..)| *code == account)
+        .map_or("mooe", |(_, _, class, _)| class)
+}
+
+fn change(s: &Setup, (account, fund, centavos): Move<'_>) -> BudgetItemDetails {
+    BudgetItemDetails {
+        reduces: centavos < 0,
+        ..item(
+            s,
+            account,
+            fund,
+            class_of(account),
+            &books::amount(centavos.abs()),
+        )
+    }
+}
+
+fn source(s: &mut Setup, id: i64, date: &str, source: FundingSource) -> StorageResult<()> {
+    let ordinance = Ordinance {
+        number: "S-1".into(),
+        date: date.into(),
+    };
+    save_ordinance(&mut s.db, &s.treasurer, id, &ordinance, Some(source))
+}
+
+fn start_later(s: &mut Setup, year_id: i64) -> StorageResult<i64> {
+    start_supplemental_budget(&mut s.db, &s.treasurer, year_id, s.now)
+}
+
+/// A supplemental draft of 2027.
+fn draft_later(s: &mut Setup, date: &str, from: FundingSource, moves: &[Move<'_>]) -> i64 {
+    let year = year(s, 2027);
+    let id = start_later(s, year).unwrap();
+    source(s, id, date, from).unwrap();
+    for one in moves {
+        let details = change(s, *one);
+        save(s, id, None, &details).unwrap();
+    }
+    id
+}
+
+fn discard(s: &mut Setup, id: i64) {
+    discard_draft(&mut s.db, &s.treasurer, id).unwrap();
+}
+
+/// The total of 2027 in centavos, and one item's amount.
+fn amounts(s: &Setup, account: &str) -> (i64, Option<i64>) {
+    let items = posted_items(s.db.connection(), year(s, 2027)).unwrap();
+    let one = items.iter().find(|l| l.account.starts_with(account));
+    (
+        totals(&items).unwrap().total.centavos(),
+        one.map(|l| l.amount.centavos()),
+    )
+}
+
+#[test]
+fn new_money_raises_the_budget_and_moved_savings_do_not() {
+    // The example of the M5 plan: 980,000.00, + 50,000.00 of extra
+    // collections, then 20,000.00 moved from honoraria to supplies.
+    let mut s = setup();
+    let annual = drafted(&mut s);
+    post(&mut s, annual).unwrap();
+    let extra = draft_later(
+        &mut s,
+        "2027-06-01",
+        FundingSource::ExcessCollections,
+        &[("5-02-030", "GF", 5_000_000)],
+    );
+    assert_eq!(amounts(&s, "5-02-030"), (98_000_000, Some(10_000_000)));
+    post(&mut s, extra).unwrap();
+    assert_eq!(amounts(&s, "5-02-030"), (103_000_000, Some(15_000_000)));
+
+    let moved = draft_later(
+        &mut s,
+        "2027-08-01",
+        FundingSource::Savings,
+        &[
+            ("5-01-010", "GF", -2_000_000),
+            ("5-02-030", "GF", 2_000_000),
+        ],
+    );
+    let (entry, sums) = preview_budget(s.db.connection(), moved, s.now).unwrap();
+    assert_eq!(entry.kind, BudgetKind::Supplemental);
+    assert_eq!(entry.source, Some(FundingSource::Savings));
+    assert_eq!(
+        [sums.added, sums.reduced, sums.total].map(Money::centavos),
+        [2_000_000, 2_000_000, 0]
+    );
+    post(&mut s, moved).unwrap();
+    assert_eq!(amounts(&s, "5-02-030"), (103_000_000, Some(17_000_000)));
+    assert_eq!(amounts(&s, "5-01-010"), (103_000_000, Some(58_000_000)));
+    let (action, values) = s.last_audit();
+    assert_eq!(action, "budget.post");
+    for part in ["supplemental", "Savings", "-2000000", "Honoraria (GF)"] {
+        assert!(values.contains(part), "{part}: {values}");
+    }
+
+    // Cancelling gives the old amounts back, and a copy keeps everything.
+    cancel(&mut s, moved).unwrap();
+    assert_eq!(amounts(&s, "5-02-030"), (103_000_000, Some(15_000_000)));
+    let copy = copy_cancelled_budget(&mut s.db, &s.treasurer, moved, s.now).unwrap();
+    let entry = get_entry(s.db.connection(), copy).unwrap();
+    assert_eq!(entry.source, Some(FundingSource::Savings));
+    assert_eq!(entry.ordinance.date, "2027-08-01");
+    post(&mut s, copy).unwrap();
+    assert_eq!(amounts(&s, "5-02-030"), (103_000_000, Some(17_000_000)));
+    let list = list_entries(s.db.connection(), year(&s, 2027), BudgetKind::Supplemental).unwrap();
+    let ids: Vec<_> = list.iter().map(|e| e.id).collect();
+    assert_eq!(ids, [copy, moved, extra]);
+    assert!(s.chain_is_intact());
+}
+
+#[test]
+fn a_supplemental_budget_that_breaks_a_rule_is_refused_and_changes_nothing() {
+    use FundingSource::{ExcessCollections, NewRevenue, Realignment, Savings};
+    let mut s = setup();
+    let year_id = year(&s, 2027);
+    let error = refused(&mut s, |s| start_later(s, year_id));
+    assert!(error.to_string().contains("post the annual"), "{error}");
+    let annual = drafted(&mut s);
+    let details = change(&s, ("5-01-010", "GF", -1));
+    let error = refused(&mut s, |s| save(s, annual, None, &details));
+    assert!(error.to_string().contains("only adds"), "{error}");
+    let error = refused(&mut s, |s| source(s, annual, "2026-10-15", Savings));
+    assert!(error.to_string().contains("only a supplemental"), "{error}");
+    post(&mut s, annual).unwrap();
+
+    let supplies = |centavos| ("5-02-030", "GF", centavos);
+    let honoraria = |centavos| ("5-01-010", "GF", centavos);
+    for (date, from, moves, expected) in [
+        ("2027-05-01", Savings, vec![], "at least one item"),
+        (
+            "2026-12-31",
+            NewRevenue,
+            vec![supplies(1)],
+            "in the budget's year",
+        ),
+        (
+            "2028-01-01",
+            NewRevenue,
+            vec![supplies(1)],
+            "in the budget's year",
+        ),
+        ("2028-02-29", NewRevenue, vec![supplies(1)], "in the future"),
+        (
+            "2027-05-01",
+            ExcessCollections,
+            vec![supplies(2), honoraria(-1)],
+            "only adds",
+        ),
+        (
+            "2027-05-01",
+            Savings,
+            vec![supplies(2), honoraria(-1)],
+            "₱0.02 is added and ₱0.01 is taken out",
+        ),
+        (
+            "2027-05-01",
+            Realignment,
+            vec![supplies(1)],
+            "add up to zero",
+        ),
+        (
+            "2027-05-01",
+            Savings,
+            vec![supplies(-10_000_001), honoraria(10_000_001)],
+            "Office Supplies Expenses (GF) would be below zero on 2027-05-01",
+        ),
+        // An item the budget does not have cannot give anything.
+        (
+            "2027-05-01",
+            Savings,
+            vec![("5-02-010", "GF", -1), supplies(1)],
+            "would be below zero",
+        ),
+    ] {
+        let id = draft_later(&mut s, date, from, &moves);
+        let error = refused(&mut s, |s| post(s, id));
+        assert!(error.to_string().contains(expected), "{expected}: {error}");
+        discard(&mut s, id);
+    }
+
+    // One supplemental draft at a time, with a source, and an item keeps the
+    // class it has in the posted budget.
+    let id = start_later(&mut s, year_id).unwrap();
+    let error = refused(&mut s, |s| start_later(s, year_id));
+    assert!(error.to_string().contains("supplemental draft"), "{error}");
+    let other_class = item(&s, "5-02-030", "GF", "co", "1.00");
+    let error = refused(&mut s, |s| save(s, id, None, &other_class));
+    assert!(error.to_string().contains("Choose that class"), "{error}");
+    let more = change(&s, supplies(1));
+    save(&mut s, id, None, &more).unwrap();
+    ordinance(&mut s, id, "S-1", "2027-05-01").unwrap();
+    let error = refused(&mut s, |s| post(s, id));
+    assert!(error.to_string().contains("where the money"), "{error}");
+    assert_eq!(amounts(&s, "5-02-030"), (98_000_000, Some(10_000_000)));
+}
+
+#[test]
+fn money_already_moved_on_cannot_be_cancelled_away() {
+    let mut s = setup();
+    let annual = drafted(&mut s);
+    post(&mut s, annual).unwrap();
+    let june = draft_later(
+        &mut s,
+        "2027-06-01",
+        FundingSource::NewRevenue,
+        &[("5-02-030", "GF", 5_000_000), ("5-02-010", "GF", 700)],
+    );
+    post(&mut s, june).unwrap();
+    let moves = [
+        ("5-02-030", "GF", -14_000_000),
+        ("5-01-010", "GF", 14_000_000),
+    ];
+    // Dated in May, the money of June is not there yet.
+    let moved = draft_later(&mut s, "2027-05-31", FundingSource::Savings, &moves);
+    let error = refused(&mut s, |s| post(s, moved));
+    assert!(error.to_string().contains("on 2027-05-31"), "{error}");
+    source(&mut s, moved, "2027-08-01", FundingSource::Savings).unwrap();
+    post(&mut s, moved).unwrap();
+
+    let error = refused(&mut s, |s| cancel(s, june));
+    assert!(error.to_string().contains("on 2027-08-01"), "{error}");
+    let error = refused(&mut s, |s| cancel(s, annual));
+    assert!(error.to_string().contains("Cancel that one"), "{error}");
+    // Newest first, each can be cancelled. Its new item leaves the budget.
+    cancel(&mut s, moved).unwrap();
+    cancel(&mut s, june).unwrap();
+    assert_eq!(amounts(&s, "5-02-010"), (98_000_000, None));
+    cancel(&mut s, annual).unwrap();
+    assert_eq!(amounts(&s, "5-02-030"), (0, None));
+}
+
+/// Random budgets, checked against a second calculation that shares no code
+/// with the app: whatever is accepted or refused, the totals are the sum of
+/// the accepted lines, savings never change the total, and no item is below
+/// zero on any date.
+#[test]
+fn random_supplemental_budgets_always_add_up() {
+    let accounts = [
+        ("5-01-010", "GF", 60_000_000),
+        ("5-04-010", "DF", 20_000_000),
+        ("5-02-190", "SK", 8_000_000),
+        ("5-02-030", "GF", 10_000_000),
+    ];
+    for seed in 1..=4_u64 {
+        let mut s = setup();
+        let annual = drafted(&mut s);
+        post(&mut s, annual).unwrap();
+        let mut state = seed;
+        let mut random = move |below: u64| {
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            (state >> 33) % below
+        };
+        // Each posted budget: its id, month and change of each item.
+        let mut model: Vec<(i64, u64, [i64; 4])> = Vec::new();
+        let is_valid = |model: &[(i64, u64, [i64; 4])]| {
+            (1..=12).all(|month| {
+                (0..4).all(|item| {
+                    let changes = model.iter().filter(|(_, m, _)| *m <= month);
+                    accounts[item].2 + changes.map(|(.., c)| c[item]).sum::<i64>() >= 0
+                })
+            })
+        };
+        let (mut accepted, mut rejected) = (0, 0);
+        for _ in 0..25 {
+            let mut next = model.clone();
+            let done = if !model.is_empty() && random(3) == 0 {
+                let index = usize::try_from(random(model.len() as u64)).unwrap();
+                let (id, ..) = next.remove(index);
+                cancel(&mut s, id)
+            } else {
+                let month = random(12) + 1;
+                let from = usize::try_from(random(4)).unwrap();
+                let to = (from + 1 + usize::try_from(random(3)).unwrap()) % 4;
+                let size = i64::try_from(random(16_000_000)).unwrap() + 1;
+                let is_moved = random(4) != 0;
+                let mut changes = [0; 4];
+                changes[to] = size;
+                if is_moved {
+                    changes[from] = -size;
+                }
+                let moves: Vec<Move<'_>> = (0..4)
+                    .filter(|i| changes[*i] != 0)
+                    .map(|i| (accounts[i].0, accounts[i].1, changes[i]))
+                    .collect();
+                let source = if is_moved {
+                    FundingSource::Realignment
+                } else {
+                    FundingSource::NewRevenue
+                };
+                let id = draft_later(&mut s, &format!("2027-{month:02}-15"), source, &moves);
+                next.push((id, month, changes));
+                let done = post(&mut s, id);
+                if done.is_err() {
+                    discard(&mut s, id);
+                }
+                done
+            };
+            assert_eq!(done.is_ok(), is_valid(&next), "seed {seed}: {done:?}");
+            if done.is_ok() {
+                model = next;
+                accepted += 1;
+            } else {
+                rejected += 1;
+            }
+            let mut total = 0;
+            for (index, (account, _, original)) in accounts.iter().enumerate() {
+                let expected = original + model.iter().map(|(.., c)| c[index]).sum::<i64>();
+                assert_eq!(amounts(&s, account).1, Some(expected), "seed {seed}");
+                total += expected;
+            }
+            assert_eq!(amounts(&s, "5-01-010").0, total, "seed {seed}");
+        }
+        assert!(accepted > 3 && rejected > 0, "{accepted} and {rejected}");
+        assert!(s.chain_is_intact());
+    }
+}
+
+// ----- The continuing mark (M5-05) -------------------------------------------------
+
+fn item_id(s: &Setup, account: &str) -> i64 {
+    let items = posted_items(s.db.connection(), year(s, 2027)).unwrap();
+    items
+        .iter()
+        .find(|l| l.account.starts_with(account))
+        .unwrap()
+        .id
+}
+
+fn mark(s: &mut Setup, item: i64, value: bool) -> StorageResult<()> {
+    set_continuing(&mut s.db, &s.treasurer, item, value)
+}
+
+#[test]
+fn a_marked_item_carries_over_and_an_unmarked_one_does_not() {
+    let mut s = setup();
+    let annual = drafted(&mut s);
+    post(&mut s, annual).unwrap();
+    let (first, next) = (year(&s, 2027), year(&s, 2028));
+    let carried = |s: &Setup, year: i64| -> Vec<(i32, String, i64)> {
+        continuing_items(s.db.connection(), year)
+            .unwrap()
+            .into_iter()
+            .map(|c| {
+                (
+                    c.year,
+                    c.item.account[..8].to_owned(),
+                    c.item.amount.centavos(),
+                )
+            })
+            .collect()
+    };
+    assert!(carried(&s, next).is_empty(), "the default is off");
+    let lights = item_id(&s, "5-04-010");
+    let entries = s.count("SELECT count(*) FROM audit_log");
+    mark(&mut s, lights, true).unwrap();
+    let (action, values) = s.last_audit();
+    assert_eq!(action, "budget.continuing");
+    for part in ["(DF)", "2027", "yes", "no"] {
+        assert!(values.contains(part), "{part}: {values}");
+    }
+    mark(&mut s, lights, true).unwrap();
+    assert_eq!(s.count("SELECT count(*) FROM audit_log"), entries + 1);
+    assert_eq!(carried(&s, next), [(2027, "5-04-010".into(), 20_000_000)]);
+    assert!(carried(&s, first).is_empty(), "not into its own year");
+    // It is not part of the next year's own budget.
+    assert!(posted_items(s.db.connection(), next).unwrap().is_empty());
+
+    // It continues as long as it is marked, also past the next year.
+    let now = s.now;
+    treasurer_storage::fiscal_years::create_fiscal_year(&mut s.db, &s.treasurer, 2029, now)
+        .unwrap();
+    let third = year(&s, 2029);
+    assert_eq!(carried(&s, third).len(), 1);
+
+    // Its balance follows a supplemental budget, and nothing left is nothing
+    // carried.
+    let moves = [
+        ("5-04-010", "DF", -20_000_000),
+        ("5-02-030", "GF", 20_000_000),
+    ];
+    let moved = draft_later(&mut s, "2027-08-01", FundingSource::Savings, &moves);
+    assert_eq!(carried(&s, next).len(), 1, "a draft counts nowhere");
+    post(&mut s, moved).unwrap();
+    assert!(carried(&s, next).is_empty());
+    cancel(&mut s, moved).unwrap();
+    assert_eq!(carried(&s, next).len(), 1);
+
+    // The mark stays with the item when the budget is cancelled and posted
+    // again, and counts only while the item is posted.
+    cancel(&mut s, annual).unwrap();
+    assert!(carried(&s, next).is_empty());
+    let error = refused(&mut s, |s| mark(s, lights, false));
+    assert!(error.to_string().contains("was not found"), "{error}");
+    let copy = copy_cancelled_budget(&mut s.db, &s.treasurer, annual, s.now).unwrap();
+    post(&mut s, copy).unwrap();
+    assert_eq!(carried(&s, next).len(), 1);
+    mark(&mut s, lights, false).unwrap();
+    assert!(carried(&s, next).is_empty());
+
+    let admin = s.admin;
+    let error = refused(&mut s, |s| set_continuing(&mut s.db, &admin, lights, true));
+    assert!(matches!(error, StorageError::PermissionDenied));
+    let error = refused(&mut s, |s| {
+        start_supplemental_budget(&mut s.db, &admin, first, now)
+    });
+    assert!(matches!(error, StorageError::PermissionDenied));
+    assert!(s.chain_is_intact());
 }

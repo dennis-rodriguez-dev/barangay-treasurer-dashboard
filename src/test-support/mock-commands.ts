@@ -1652,6 +1652,8 @@ interface MockBudgetItem {
 }
 interface MockBudget {
   id: number;
+  supplemental: boolean;
+  source: string;
   year: number;
   number: string;
   date: string;
@@ -1665,6 +1667,14 @@ const EXPENSE_CLASSES = [
   { key: 'fe', label: 'Financial Expenses' },
   { key: 'co', label: 'Capital Outlay' },
 ];
+const FUNDING_SOURCES = [
+  { key: 'new_revenue', label: 'New revenue' },
+  { key: 'excess_collections', label: 'Collections above the estimate' },
+  { key: 'savings', label: 'Savings' },
+  { key: 'realignment', label: 'Realignment' },
+];
+/** Marked items, as `year:account:fund`. */
+const continuing = new Set<string>();
 let budgets: MockBudget[] = [];
 let nextBudgetId = 1;
 let nextBudgetItemId = 1;
@@ -1673,8 +1683,15 @@ function budgetRefused(reason: string): CommandError {
   return refuse('failed', `This budget change was refused: ${reason}. Nothing was changed.`);
 }
 
-function isBudgetYearFree(year: number): boolean {
-  return budgets.every((b) => b.year !== year || b.status === 'Cancelled');
+function hasBudget(year: number, supplemental: boolean, status: MockBudget['status']): boolean {
+  return budgets.some(
+    (b) => b.year === year && b.supplemental === supplemental && b.status === status,
+  );
+}
+
+function canStartBudget(year: number, supplemental: boolean): boolean {
+  const annual = hasBudget(year, false, 'Posted');
+  return !hasBudget(year, supplemental, 'Draft') && annual === supplemental;
 }
 
 function budgetById(id: number): MockBudget {
@@ -1691,10 +1708,13 @@ function budgetDraft(id: number): MockBudget {
   return budget;
 }
 
-function startBudget(year: number, from?: MockBudget): MockBudget {
-  if (!isBudgetYearFree(year)) throw budgetRefused('this year already has a draft or a budget');
+function startBudget(year: number, supplemental: boolean, from?: MockBudget): MockBudget {
+  if (!canStartBudget(year, supplemental))
+    throw budgetRefused('this year already has a draft or a budget');
   const budget: MockBudget = {
     id: nextBudgetId++,
+    supplemental,
+    source: from?.source ?? '',
     year,
     number: from?.number ?? '',
     date: from?.date ?? '',
@@ -1711,6 +1731,9 @@ function budgetEntry(budget: MockBudget): BudgetEntryInfo {
   return {
     id: budget.id,
     year: budget.year,
+    supplemental: budget.supplemental,
+    fundingSource: budget.source,
+    fundingLabel: FUNDING_SOURCES.find(({ key }) => key === budget.source)?.label ?? '',
     ordinanceNumber: budget.number,
     ordinanceDate: budget.date,
     itemCount: budget.items.length,
@@ -1719,13 +1742,14 @@ function budgetEntry(budget: MockBudget): BudgetEntryInfo {
     reason: budget.reason,
     canEdit: manages && budget.status === 'Draft',
     canCancel: manages && budget.status === 'Posted',
-    canCopy: manages && budget.status === 'Cancelled' && isBudgetYearFree(budget.year),
+    canCopy:
+      manages && budget.status === 'Cancelled' && canStartBudget(budget.year, budget.supplemental),
   };
 }
 
 function budgetTotals(items: MockBudgetItem[]): BudgetTotalsInfo {
   const sum = (some: MockBudgetItem[]) =>
-    pesos(some.reduce((total, item) => total + item.centavos, 0));
+    signed(some.reduce((total, item) => total + item.centavos, 0));
   const group = (label: string, some: MockBudgetItem[]) =>
     some.length ? [{ label, amount: sum(some) }] : [];
   return {
@@ -1741,11 +1765,17 @@ function budgetTotals(items: MockBudgetItem[]): BudgetTotalsInfo {
         items.filter((item) => item.fundId === id),
       ),
     ),
+    added: sum(items.filter((item) => item.centavos > 0)),
+    reduced: sum(items.filter((item) => item.centavos < 0)).replace('-', ''),
     total: sum(items),
   };
 }
 
-function budgetItems(items: MockBudgetItem[]): BudgetItemInfo[] {
+function signed(centavos: number): string {
+  return (centavos < 0 ? '-' : '') + pesos(Math.abs(centavos));
+}
+
+function budgetItems(items: MockBudgetItem[], year = 0): BudgetItemInfo[] {
   const order = (item: MockBudgetItem) =>
     EXPENSE_CLASSES.findIndex(({ key }) => key === item.expenseClass);
   return [...items]
@@ -1760,7 +1790,9 @@ function budgetItems(items: MockBudgetItem[]): BudgetItemInfo[] {
         classLabel: EXPENSE_CLASSES[order(item)]!.label,
         account: `${account.code} ${account.title}`,
         fund: funds.find((fund) => fund.id === item.fundId)!.code,
-        amount: pesos(item.centavos),
+        amount: signed(item.centavos),
+        reduces: item.centavos < 0,
+        continuing: continuing.has(`${year}:${item.accountId}:${item.fundId}`),
       };
     });
 }
@@ -1795,28 +1827,55 @@ function budgetForm(role: string): BudgetFormInfo {
     funds: manages ? active.map((f) => ({ id: f.id, label: `${f.code} ${f.name}` })) : [],
     defaultFundId: manages ? (active[0]?.id ?? null) : null,
     classes: EXPENSE_CLASSES,
+    sources: FUNDING_SOURCES,
   };
 }
 
+/** Each item of a year's posted budgets, with their changes added up. */
+function postedBudgetItems(year: number): MockBudgetItem[] {
+  const items: MockBudgetItem[] = [];
+  for (const line of budgets
+    .filter((b) => b.year === year && b.status === 'Posted')
+    .flatMap((b) => b.items)) {
+    const item = items.find((i) => i.accountId === line.accountId && i.fundId === line.fundId);
+    if (item) item.centavos += line.centavos;
+    else items.push({ ...line });
+  }
+  return items;
+}
+
 function budgetInfo(year: number): BudgetInfo {
-  const ofYear = budgets.filter((b) => b.year === year);
-  const items = ofYear.filter((b) => b.status === 'Posted').flatMap((b) => b.items);
+  const ofYear = budgets.filter((b) => b.year === year).reverse();
+  const items = postedBudgetItems(year);
+  const manages = signedIn?.role === 'treasurer';
+  const carried = fiscalYears
+    .filter((other) => other.year < year)
+    .flatMap((other) =>
+      postedBudgetItems(other.year)
+        .filter((item) => continuing.has(`${other.year}:${item.accountId}:${item.fundId}`))
+        .map((item) => ({ year: other.year, item })),
+    );
   return {
-    items: budgetItems(items),
+    items: budgetItems(items, year),
     totals: budgetTotals(items),
-    entries: ofYear.map(budgetEntry).reverse(),
-    canStart: signedIn?.role === 'treasurer' && isBudgetYearFree(year),
+    entries: ofYear.filter((b) => !b.supplemental).map(budgetEntry),
+    canStart: manages && canStartBudget(year, false),
+    supplementals: ofYear.filter((b) => b.supplemental).map(budgetEntry),
+    canStartSupplemental: manages && canStartBudget(year, true),
+    canMark: manages,
+    continuing: carried.map((c) => ({ year: c.year, item: budgetItems([c.item], c.year)[0]! })),
+    continuingTotal: budgetTotals(carried.map(({ item }) => item)).total,
   };
 }
 
 function saveBudgetItem(request: SaveBudgetItemRequest): MockBudget {
-  const { id, itemId, accountId, fundId, expenseClass, amount } = request;
+  const { id, itemId, accountId, fundId, expenseClass, amount, reduces } = request;
   const budget = budgetDraft(id);
   const invalid = (what: string, why: string) =>
     refuse('failed', `The ${what} is not valid: ${why}. Nothing was changed.`);
   if (!expenseClass) throw invalid('expense class', 'choose one from the list');
   if (!accountId) throw invalid('account', 'choose an expense account');
-  const centavos = centavosOf(amount);
+  const centavos = centavosOf(amount) * (reduces ? -1 : 1);
   if (
     budget.items.some(
       (item) => item.id !== itemId && item.accountId === accountId && item.fundId === fundId,
@@ -1832,6 +1891,15 @@ function saveBudgetItem(request: SaveBudgetItemRequest): MockBudget {
 function checkBudget(id: number): MockBudget {
   const budget = budgetDraft(id);
   if (!budget.items.length) throw budgetRefused('add at least one item');
+  if (budget.supplemental) {
+    const { added, reduced } = budgetTotals(budget.items);
+    if (!budget.source) throw budgetRefused('choose where the money comes from');
+    if (['savings', 'realignment'].includes(budget.source) && added !== reduced) {
+      throw budgetRefused(
+        `money that is moved must add up to zero, but ${added} is added and ${reduced} is taken out`,
+      );
+    }
+  }
   if (!budget.number) {
     throw refuse(
       'failed',
@@ -1845,7 +1913,7 @@ function checkBudget(id: number): MockBudget {
 }
 
 if (config.budgetItems) {
-  const budget = startBudget(2026);
+  const budget = startBudget(2026, false);
   Object.assign(budget, { number: 'Ordinance No. 1', date: '2025-10-15', status: 'Posted' });
   for (let i = 0; i < config.budgetItems; i++) {
     addAccount(`5-09-${100 + i}`, 'expense', `Synthetic Expense ${i + 1}`);
@@ -2536,22 +2604,41 @@ function handle(command: string, args: Args): unknown {
       return budgetDetail(budgetById((args?.request as { id: number }).id));
     case 'start_annual_budget':
       guardFor('treasurer', true);
-      return budgetDetail(startBudget((args?.request as { fiscalYearId: number }).fiscalYearId));
+      return budgetDetail(
+        startBudget((args?.request as { fiscalYearId: number }).fiscalYearId, false),
+      );
+    case 'start_supplemental_budget':
+      guardFor('treasurer', true);
+      return budgetDetail(
+        startBudget((args?.request as { fiscalYearId: number }).fiscalYearId, true),
+      );
+    case 'set_budget_item_continuing': {
+      guardFor('treasurer', true);
+      const { id, continuing: marked } = args?.request as { id: number; continuing: boolean };
+      const { year } = budgets.find((b) => b.items.some((item) => item.id === id))!;
+      const item = postedBudgetItems(year).find((i) => i.id === id)!;
+      const key = `${year}:${item.accountId}:${item.fundId}`;
+      if (marked) continuing.add(key);
+      else continuing.delete(key);
+      return null;
+    }
     case 'copy_cancelled_budget': {
       guardFor('treasurer', true);
       const from = budgetById((args?.request as { id: number }).id);
-      return budgetDetail(startBudget(from.year, from));
+      return budgetDetail(startBudget(from.year, from.supplemental, from));
     }
     case 'save_budget_ordinance': {
       guardFor('treasurer', true);
-      const { id, ordinanceNumber, ordinanceDate } = args?.request as {
+      const { id, ordinanceNumber, ordinanceDate, fundingSource } = args?.request as {
         id: number;
+        fundingSource: string;
         ordinanceNumber: string;
         ordinanceDate: string;
       };
       const budget = budgetDraft(id);
       budget.number = ordinanceNumber.trim();
       budget.date = ordinanceDate;
+      budget.source = fundingSource;
       return budgetDetail(budget);
     }
     case 'save_budget_item':

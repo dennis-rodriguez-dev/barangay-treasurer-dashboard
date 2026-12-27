@@ -32,6 +32,7 @@ import type {
   CancelBudgetRequest,
   RemoveBudgetItemRequest,
   SaveBudgetItemRequest,
+  SetContinuingRequest,
   SaveBudgetOrdinanceRequest,
   CashbookFormInfo,
   CashbookInfo,
@@ -521,6 +522,16 @@ export function getBudgetEntry(request: BudgetIdRequest): Promise<BudgetDetailIn
 /** Starts the draft of a year's annual budget. */
 export function startAnnualBudget(request: BudgetRequest): Promise<BudgetDetailInfo> {
   return invoke<BudgetDetailInfo>('start_annual_budget', { request });
+}
+
+/** Starts the draft of a supplemental budget. */
+export function startSupplementalBudget(request: BudgetRequest): Promise<BudgetDetailInfo> {
+  return invoke<BudgetDetailInfo>('start_supplemental_budget', { request });
+}
+
+/** Marks a posted item as continuing, or takes the mark away. */
+export function setBudgetItemContinuing(request: SetContinuingRequest): Promise<void> {
+  return invoke<void>('set_budget_item_continuing', { request });
 }
 
 /** Starts a draft with the items of a cancelled budget. */

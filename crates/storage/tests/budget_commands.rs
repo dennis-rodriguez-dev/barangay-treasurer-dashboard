@@ -1,4 +1,4 @@
-//! The budget commands (M5-02, M5-03, decision 0020) through the command
+//! The budget commands (M5-02 to M5-05, decision 0020) through the command
 //! guard, exactly as the Tauri shell calls them: session, then feature, then
 //! permission, then the service. Synthetic data, temporary folders and an
 //! in-memory key.
@@ -12,7 +12,7 @@ use treasurer_core::{
 use treasurer_storage::commands::{
     self, BudgetIdRequest, BudgetRequest, CancelBudgetRequest, CommandContext, CommandError,
     CommandErrorKind, CreateFiscalYearRequest, LoginRequest, RemoveBudgetItemRequest,
-    SaveBudgetItemRequest, SaveBudgetOrdinanceRequest, Secret, table,
+    SaveBudgetItemRequest, SaveBudgetOrdinanceRequest, Secret, SetContinuingRequest, table,
 };
 use treasurer_storage::users::{create_first_administrator, create_user};
 use treasurer_storage::{
@@ -140,6 +140,7 @@ fn item(s: &mut Setup, id: i64, code: &str, class: &str, amount: &str) -> SaveBu
         fund_id: 1,
         expense_class: class.into(),
         amount: amount.into(),
+        reduces: false,
     }
 }
 
@@ -148,13 +149,14 @@ fn ordinance(id: i64, now: Moment) -> SaveBudgetOrdinanceRequest {
         id,
         ordinance_number: "Ordinance No. 1".into(),
         ordinance_date: today(now),
+        funding_source: String::new(),
     }
 }
 
 /// Calls every budget command once and returns each one's error kind, or
 /// `None` where it succeeded. After [`prepare`] they all succeed for the
-/// Treasurer. Budget 1 is posted, cancelled and copied to budget 2, which is
-/// discarded.
+/// Treasurer. Budget 1 is posted; a supplemental draft is started and
+/// discarded; budget 1 is cancelled and copied to a draft, also discarded.
 fn every_command(s: &mut Setup, now: Moment) -> Vec<(&'static str, Option<CommandErrorKind>)> {
     fn outcome<T>(result: Result<T, CommandError>) -> Option<CommandErrorKind> {
         result.err().map(|error| error.kind)
@@ -202,6 +204,25 @@ fn every_command(s: &mut Setup, now: Moment) -> Vec<(&'static str, Option<Comman
         ("post_budget", outcome(commands::post_budget(c, id(1), now))),
         ("get_budget", outcome(commands::get_budget(c, year(), now))),
         (
+            "set_budget_item_continuing",
+            outcome(commands::set_budget_item_continuing(
+                c,
+                SetContinuingRequest {
+                    id: 1,
+                    continuing: true,
+                },
+                now,
+            )),
+        ),
+        (
+            "start_supplemental_budget",
+            outcome(commands::start_supplemental_budget(c, year(), now)),
+        ),
+        (
+            "discard_budget_draft",
+            outcome(commands::discard_budget_draft(c, id(2), now)),
+        ),
+        (
             "cancel_budget",
             outcome(commands::cancel_budget(
                 c,
@@ -248,6 +269,8 @@ fn every_command_is_in_the_table_with_its_feature_and_permission() {
         (&table::GET_BUDGET, ReportsView, false),
         (&table::GET_BUDGET_ENTRY, ReportsView, false),
         (&table::START_ANNUAL_BUDGET, BudgetManage, true),
+        (&table::START_SUPPLEMENTAL_BUDGET, BudgetManage, true),
+        (&table::SET_BUDGET_ITEM_CONTINUING, BudgetManage, true),
         (&table::COPY_CANCELLED_BUDGET, BudgetManage, true),
         (&table::SAVE_BUDGET_ORDINANCE, BudgetManage, true),
         (&table::SAVE_BUDGET_ITEM, BudgetManage, true),
@@ -498,6 +521,85 @@ fn the_treasurer_posts_a_budget_and_the_administrator_only_reads_it() {
     assert!(!(budget.can_start || entry.can_edit || entry.can_cancel || entry.can_copy));
     let detail = commands::get_budget_entry(c, BudgetIdRequest { id: 1 }, now).unwrap();
     assert_eq!(detail.entry.total, detail.totals.total);
+}
+
+#[test]
+fn the_treasurer_moves_savings_and_the_administrator_only_reads_them() {
+    let mut s = setup(Entitlements::for_edition(Edition::Standard));
+    let now = Moment::now();
+    posted_budget(&mut s, now);
+    login(&mut s, "treasurer", now);
+    let year = || BudgetRequest { fiscal_year_id: 1 };
+    let taken = SaveBudgetItemRequest {
+        reduces: true,
+        ..item(&mut s, 2, "5-02-030", "mooe", "234.50")
+    };
+    let given = item(&mut s, 2, "5-04-020", "co", "234.50");
+    let c = &mut s.context;
+    let form = commands::get_budget_form(c, now).unwrap();
+    assert_eq!(form.sources.len(), 4);
+    assert!(
+        commands::get_budget(c, year(), now)
+            .unwrap()
+            .can_start_supplemental
+    );
+    let draft = commands::start_supplemental_budget(c, year(), now).unwrap();
+    assert!(draft.entry.supplemental && draft.entry.can_edit);
+    let mut heading = ordinance(2, now);
+    heading.funding_source = "gift".into();
+    let error = commands::save_budget_ordinance(c, heading, now).unwrap_err();
+    assert!(
+        error.message.contains("source of funds"),
+        "{}",
+        error.message
+    );
+    let mut heading = ordinance(2, now);
+    heading.funding_source = "savings".into();
+    let saved = commands::save_budget_ordinance(c, heading, now).unwrap();
+    assert_eq!(saved.entry.funding_label, "Savings");
+    commands::save_budget_item(c, taken, now).unwrap();
+    let error = commands::preview_budget(c, BudgetIdRequest { id: 2 }, now).unwrap_err();
+    assert!(
+        error.message.contains("add up to zero"),
+        "{}",
+        error.message
+    );
+    let draft = commands::save_budget_item(c, given, now).unwrap();
+    assert!(draft.items[0].reduces && draft.items[0].amount == "-₱234.50");
+    let totals = &draft.totals;
+    assert_eq!(
+        [&totals.added, &totals.reduced, &totals.total],
+        ["₱234.50", "₱234.50", "₱0.00"]
+    );
+    commands::post_budget(c, BudgetIdRequest { id: 2 }, now).unwrap();
+    let mark = SetContinuingRequest {
+        id: 2,
+        continuing: true,
+    };
+    commands::set_budget_item_continuing(c, mark, now).unwrap();
+    let next = today(now)[..4].parse::<i32>().unwrap() + 1;
+    commands::create_fiscal_year(c, CreateFiscalYearRequest { year: next }, now).unwrap();
+    commands::logout(c, now).unwrap();
+
+    login(&mut s, "admin", now);
+    let c = &mut s.context;
+    let budget = commands::get_budget(c, year(), now).unwrap();
+    assert_eq!(budget.totals.total, "₱1,734.50", "moving adds nothing");
+    let shown: Vec<_> = budget
+        .items
+        .iter()
+        .map(|i| (i.amount.as_str(), i.continuing))
+        .collect();
+    assert_eq!(shown, [("₱1,000.00", false), ("₱734.50", true)]);
+    assert_eq!((budget.entries.len(), budget.supplementals.len()), (1, 1));
+    assert!(!(budget.can_mark || budget.can_start_supplemental));
+    assert!(!budget.supplementals[0].can_cancel);
+    let later = commands::get_budget(c, BudgetRequest { fiscal_year_id: 2 }, now).unwrap();
+    assert_eq!(later.continuing_total, "₱734.50");
+    assert_eq!(
+        later.totals.total, "₱0.00",
+        "not part of the year's own budget"
+    );
 }
 
 /// Test data set-up only: an Encoder or Viewer account can no longer be

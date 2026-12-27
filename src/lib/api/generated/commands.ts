@@ -2101,7 +2101,11 @@ defaultFundId: number | null,
 /**
  * The expense classes, in the order of the statement.
  */
-classes: Array<AccountClassOption>, };
+classes: Array<AccountClassOption>, 
+/**
+ * Where the money of a supplemental budget can come from.
+ */
+sources: Array<AccountClassOption>, };
 
 export type BudgetRequest = { 
 /**
@@ -2127,7 +2131,11 @@ ordinanceNumber: string,
 /**
  * Its date, `YYYY-MM-DD`, or empty for now.
  */
-ordinanceDate: string, };
+ordinanceDate: string, 
+/**
+ * The key of a supplemental budget's source of funds, or empty.
+ */
+fundingSource: string, };
 
 export type SaveBudgetItemRequest = { 
 /**
@@ -2151,9 +2159,13 @@ fundId: number,
  */
 expenseClass: string, 
 /**
- * The amount as typed.
+ * The amount as typed, without a sign.
  */
-amount: string, };
+amount: string, 
+/**
+ * `true` if a supplemental budget takes the amount out of the item.
+ */
+reduces: boolean, };
 
 export type RemoveBudgetItemRequest = { 
 /**
@@ -2207,7 +2219,15 @@ fund: string,
 /**
  * The amount, for example `₱1,234.50`.
  */
-amount: string, };
+amount: string, 
+/**
+ * `true` if a supplemental budget takes the amount out of the item.
+ */
+reduces: boolean, 
+/**
+ * `true` if what is left at year end continues into the next year.
+ */
+continuing: boolean, };
 
 export type BudgetTotalsInfo = { 
 /**
@@ -2221,7 +2241,15 @@ funds: Array<LabelledAmount>,
 /**
  * Everything.
  */
-total: string, };
+total: string, 
+/**
+ * What is added.
+ */
+added: string, 
+/**
+ * What is taken out, without a sign.
+ */
+reduced: string, };
 
 export type BudgetEntryInfo = { 
 /**
@@ -2232,6 +2260,18 @@ id: number,
  * Its fiscal year.
  */
 year: number, 
+/**
+ * `true` for a supplemental budget, `false` for an annual one.
+ */
+supplemental: boolean, 
+/**
+ * The key of a supplemental budget's source of funds, or empty.
+ */
+fundingSource: string, 
+/**
+ * The name of that source, or empty.
+ */
+fundingLabel: string, 
 /**
  * The ordinance number. A draft may still lack it.
  */
@@ -2285,7 +2325,47 @@ entries: Array<BudgetEntryInfo>,
 /**
  * `true` if this user may start the annual budget now.
  */
-canStart: boolean, };
+canStart: boolean, 
+/**
+ * The year's supplemental budgets, newest first.
+ */
+supplementals: Array<BudgetEntryInfo>, 
+/**
+ * `true` if this user may start a supplemental budget now.
+ */
+canStartSupplemental: boolean, 
+/**
+ * `true` if this user may mark a posted item as continuing.
+ */
+canMark: boolean, 
+/**
+ * What continues into this year from earlier ones. Not part of `totals`.
+ */
+continuing: Array<ContinuingItemInfo>, 
+/**
+ * The sum of `continuing`.
+ */
+continuingTotal: string, };
+
+export type ContinuingItemInfo = { 
+/**
+ * The fiscal year it was appropriated in.
+ */
+year: number, 
+/**
+ * The item, with what is left of it.
+ */
+item: BudgetItemInfo, };
+
+export type SetContinuingRequest = { 
+/**
+ * The posted budget item.
+ */
+id: number, 
+/**
+ * `true` to mark it, `false` to take the mark away.
+ */
+continuing: boolean, };
 
 export type BudgetDetailInfo = { 
 /**

@@ -5,12 +5,19 @@
 //! then only be cancelled with a reason. A cancelled budget can be copied
 //! into a new draft, so nothing is typed again.
 //!
+//! A supplemental budget changes a posted annual one from its ordinance date.
+//! Its lines add to budget items or take from them, and an item's amount is
+//! always the sum of its posted lines.
+//!
 //! Every change needs [`Permission::BudgetManage`], checked here as well as
 //! by the command guard, and is audited in the same transaction.
 
 use chrono::{DateTime, Utc};
 use rusqlite::{Connection, OptionalExtension, Row};
-use treasurer_core::budget::{BudgetItemDetails, ExpenseClass, MAX_BUDGET_LINES, Ordinance};
+use treasurer_core::budget::{
+    BudgetItemDetails, ExpenseClass, FundingSource, MAX_BUDGET_LINES, Ordinance,
+    first_date_below_zero,
+};
 use treasurer_core::receipts::status_reason;
 use treasurer_core::{Money, Permission, ph_date_of};
 
@@ -41,7 +48,26 @@ impl BudgetStatus {
     }
 }
 
-/// One annual budget: a draft, posted or cancelled.
+/// Which kind of budget it is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BudgetKind {
+    /// The year's budget, from 1 January.
+    Annual,
+    /// A later ordinance that changes it, from its date.
+    Supplemental,
+}
+
+impl BudgetKind {
+    /// The stored key.
+    pub const fn key(self) -> &'static str {
+        match self {
+            BudgetKind::Annual => "annual",
+            BudgetKind::Supplemental => "supplemental",
+        }
+    }
+}
+
+/// One annual or supplemental budget: a draft, posted or cancelled.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BudgetEntry {
     /// The row id.
@@ -50,6 +76,11 @@ pub struct BudgetEntry {
     pub fiscal_year_id: i64,
     /// Its fiscal year.
     pub year: i32,
+    /// Annual or supplemental.
+    pub kind: BudgetKind,
+    /// Where a supplemental budget's money comes from. A draft may still lack
+    /// it.
+    pub source: Option<FundingSource>,
     /// The ordinance. A draft may still lack it.
     pub ordinance: Ordinance,
     /// Its status.
@@ -79,8 +110,20 @@ pub struct BudgetLine {
     pub account: String,
     /// Its class.
     pub class: ExpenseClass,
-    /// The amount.
+    /// The amount. Below zero where a supplemental budget takes from the item.
     pub amount: Money,
+    /// Whether what is left at year end continues into the next year. Always
+    /// `false` for a line of one budget.
+    pub is_continuing: bool,
+}
+
+/// What is left of an earlier year's continuing item.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ContinuingItem {
+    /// The fiscal year it was appropriated in.
+    pub year: i32,
+    /// The item, with its unobligated balance.
+    pub item: BudgetLine,
 }
 
 /// Totals of some budget items.
@@ -91,7 +134,11 @@ pub struct BudgetTotals {
     /// Each fund that has items, by code and name, in the order of the
     /// Funds page.
     pub funds: Vec<(String, Money)>,
-    /// Everything.
+    /// What is added.
+    pub added: Money,
+    /// What is taken out, without a sign. Zero for an annual budget.
+    pub reduced: Money,
+    /// Everything: what is added less what is taken out.
     pub total: Money,
 }
 
@@ -117,18 +164,57 @@ pub fn start_annual_budget(
     fiscal_year_id: i64,
     now: DateTime<Utc>,
 ) -> StorageResult<i64> {
+    start(database, actor, fiscal_year_id, BudgetKind::Annual, now)
+}
+
+/// Starts an empty draft of a supplemental budget of a fiscal year and
+/// returns its id.
+///
+/// # Errors
+/// As [`start_annual_budget`], but [`StorageError::BudgetRefused`] while the
+/// year has a supplemental draft or no posted annual budget.
+pub fn start_supplemental_budget(
+    database: &mut Database,
+    actor: &Actor,
+    fiscal_year_id: i64,
+    now: DateTime<Utc>,
+) -> StorageResult<i64> {
+    start(
+        database,
+        actor,
+        fiscal_year_id,
+        BudgetKind::Supplemental,
+        now,
+    )
+}
+
+fn start(
+    database: &mut Database,
+    actor: &Actor,
+    fiscal_year_id: i64,
+    kind: BudgetKind,
+    now: DateTime<Utc>,
+) -> StorageResult<i64> {
     actor.require(Permission::BudgetManage)?;
     database.write(|tx| {
         let c = tx.connection();
         let year = fiscal_year(c, fiscal_year_id)?;
-        let id = insert_draft(c, fiscal_year_id, &Ordinance::default(), actor, now)?;
+        let id = insert_draft(
+            c,
+            fiscal_year_id,
+            kind,
+            &Ordinance::default(),
+            None,
+            actor,
+            now,
+        )?;
         tx.record(
             &NewAuditEntry::new("budget.draft_start", "budget_entry")
                 .by_user(actor.user_id)
                 .entity_id(&id.to_string())
                 .after(
                     &JsonObject::new()
-                        .string("kind", "annual")
+                        .string("kind", kind.key())
                         .number("fiscal_year", i64::from(year))
                         .finish(),
                 ),
@@ -156,7 +242,15 @@ pub fn copy_cancelled_budget(
         if entry.status != BudgetStatus::Cancelled {
             return refuse("only a cancelled budget can be copied into a new draft");
         }
-        let draft = insert_draft(c, entry.fiscal_year_id, &entry.ordinance, actor, now)?;
+        let draft = insert_draft(
+            c,
+            entry.fiscal_year_id,
+            entry.kind,
+            &entry.ordinance,
+            entry.source,
+            actor,
+            now,
+        )?;
         c.execute(
             "INSERT INTO budget_entry_lines (entry_id, fund_id, account_id, expense_class, \
              amount_centavos) SELECT ?1, fund_id, account_id, expense_class, amount_centavos \
@@ -169,7 +263,7 @@ pub fn copy_cancelled_budget(
                 .entity_id(&draft.to_string())
                 .after(
                     &JsonObject::new()
-                        .string("kind", "annual")
+                        .string("kind", entry.kind.key())
                         .number("fiscal_year", i64::from(entry.year))
                         .number("copied_from", id)
                         .number("total_centavos", entry.total.centavos())
@@ -180,37 +274,50 @@ pub fn copy_cancelled_budget(
     })
 }
 
-/// Saves the ordinance of draft `id`. Saving it unchanged writes nothing.
+/// Saves the ordinance of draft `id`, and where the money of a supplemental
+/// one comes from. Saving them unchanged writes nothing.
 ///
 /// # Errors
 /// [`StorageError::PermissionDenied`]; a rule error for what was typed;
 /// [`StorageError::RecordNotFound`]; [`StorageError::BudgetRefused`] if it is
-/// not a draft; [`StorageError::AuditChainBroken`].
+/// not a draft, or an annual budget is given a source;
+/// [`StorageError::AuditChainBroken`].
 pub fn save_ordinance(
     database: &mut Database,
     actor: &Actor,
     id: i64,
     ordinance: &Ordinance,
+    source: Option<FundingSource>,
 ) -> StorageResult<()> {
     actor.require(Permission::BudgetManage)?;
     let ordinance = ordinance.for_draft()?;
-    if get_draft(database.connection(), id)?.ordinance == ordinance {
+    let draft = get_draft(database.connection(), id)?;
+    if draft.kind == BudgetKind::Annual && source.is_some() {
+        return refuse("only a supplemental budget has a source of funds");
+    }
+    if draft.ordinance == ordinance && draft.source == source {
         return Ok(());
     }
     database.write(|tx| {
         let c = tx.connection();
-        let before = get_draft(c, id)?.ordinance;
+        let before = get_draft(c, id)?;
         c.execute(
-            "UPDATE budget_entries SET ordinance_number = ?1, ordinance_date = nullif(?2, '') \
-             WHERE id = ?3",
-            (&ordinance.number, &ordinance.date, id),
+            "UPDATE budget_entries SET ordinance_number = ?1, ordinance_date = nullif(?2, ''), \
+             funding_source = ?3 WHERE id = ?4",
+            (
+                &ordinance.number,
+                &ordinance.date,
+                source.map(FundingSource::key),
+                id,
+            ),
         )?;
+        let after = get_draft(c, id)?;
         tx.record(
             &NewAuditEntry::new("budget.draft_update", "budget_entry")
                 .by_user(actor.user_id)
                 .entity_id(&id.to_string())
-                .before(&ordinance_json(&before).finish())
-                .after(&ordinance_json(&ordinance).finish()),
+                .before(&heading_json(&before).finish())
+                .after(&heading_json(&after).finish()),
         )?;
         Ok(())
     })
@@ -233,6 +340,9 @@ pub fn save_budget_item(
     database.write(|tx| {
         let c = tx.connection();
         let draft = get_draft(c, id)?;
+        if draft.kind == BudgetKind::Annual && item.amount.is_negative() {
+            return refuse("an annual budget only adds");
+        }
         check_active(c, item.account_id, item.fund_id)?;
         let taken: bool = c.query_row(
             "SELECT EXISTS (SELECT 1 FROM budget_entry_lines WHERE entry_id = ?1 \
@@ -283,6 +393,7 @@ pub fn save_budget_item(
             }
         };
         let after = get_line(c, id, saved_id)?;
+        check_class(c, &draft, &after)?;
         if before.as_ref() == Some(&after) {
             return Ok(());
         }
@@ -373,10 +484,14 @@ pub fn preview_budget(
     if lines.is_empty() {
         return refuse("add at least one item");
     }
-    draft
-        .ordinance
-        .for_annual(draft.year, ph_date_of(now))
-        .map_err(StorageError::from)?;
+    let today = ph_date_of(now);
+    match draft.kind {
+        BudgetKind::Annual => draft.ordinance.for_annual(draft.year, today)?,
+        BudgetKind::Supplemental => {
+            require_posted_annual(connection, draft.fiscal_year_id)?;
+            draft.ordinance.for_supplemental(draft.year, today)?;
+        }
+    }
     for line in &lines {
         check_active(connection, line.account_id, line.fund_id).map_err(|error| match error {
             StorageError::BudgetRefused { reason } => StorageError::BudgetRefused {
@@ -384,8 +499,87 @@ pub fn preview_budget(
             },
             other => other,
         })?;
+        check_class(connection, &draft, line)?;
     }
-    Ok((draft, totals(&lines)?))
+    let sums = totals(&lines)?;
+    if draft.kind == BudgetKind::Supplemental {
+        check_money(&draft, &sums)?;
+        check_never_below_zero(connection, &draft, &lines, true)?;
+        // The year's total must stay an amount the app can hold.
+        totals(&posted_items(connection, draft.fiscal_year_id)?)?
+            .total
+            .checked_add(sums.total)?;
+    }
+    Ok((draft, sums))
+}
+
+/// New money only adds, and moved money adds up to zero, so moving it never
+/// changes the total budget.
+fn check_money(draft: &BudgetEntry, sums: &BudgetTotals) -> StorageResult<()> {
+    let Some(source) = draft.source else {
+        return refuse("choose where the money comes from");
+    };
+    if !source.moves_money() && !sums.reduced.is_zero() {
+        return refuse(format!(
+            "\"{}\" only adds. To take money out of an item, choose savings or realignment",
+            source.label()
+        ));
+    }
+    if source.moves_money() && !sums.total.is_zero() {
+        return refuse(format!(
+            "money that is moved must add up to zero, but {} is added and {} is taken out",
+            sums.added, sums.reduced
+        ));
+    }
+    Ok(())
+}
+
+/// Refuses if an item of `lines` would be below zero on any date once the
+/// supplemental budget `entry` is posted, or once it is cancelled.
+fn check_never_below_zero(
+    connection: &Connection,
+    entry: &BudgetEntry,
+    lines: &[BudgetLine],
+    is_posting: bool,
+) -> StorageResult<()> {
+    let mut statement = connection.prepare(
+        "SELECT e.kind = 'annual', e.ordinance_date, l.amount_centavos \
+         FROM budget_entries e JOIN budget_entry_lines l ON l.entry_id = e.id \
+         WHERE e.fiscal_year_id = ?1 AND e.status = 'posted' AND e.id <> ?2 \
+             AND l.fund_id = ?3 AND l.account_id = ?4",
+    )?;
+    for line in lines {
+        let mut annual = Money::from_centavos(0);
+        let mut changes = Vec::new();
+        let posted = statement
+            .query_map(
+                (
+                    entry.fiscal_year_id,
+                    entry.id,
+                    line.fund_id,
+                    line.account_id,
+                ),
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )?
+            .collect::<Result<Vec<(bool, String, i64)>, _>>()?;
+        for (is_annual, date, centavos) in posted {
+            if is_annual {
+                annual = Money::from_centavos(centavos);
+            } else {
+                changes.push((date, Money::from_centavos(centavos)));
+            }
+        }
+        if is_posting {
+            changes.push((entry.ordinance.date.clone(), line.amount));
+        }
+        if let Some(date) = first_date_below_zero(annual, changes)? {
+            return refuse(format!(
+                "{} ({}) would be below zero on {date}",
+                line.account, line.fund_code
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// Posts draft `id`.
@@ -450,6 +644,24 @@ pub fn cancel_budget(
         if entry.status != BudgetStatus::Posted {
             return refuse("only a posted budget can be cancelled");
         }
+        match entry.kind {
+            BudgetKind::Annual => {
+                let is_changed: bool = c.query_row(
+                    "SELECT EXISTS (SELECT 1 FROM budget_entries WHERE fiscal_year_id = ?1 \
+                     AND kind = 'supplemental' AND status = 'posted')",
+                    [entry.fiscal_year_id],
+                    |row| row.get(0),
+                )?;
+                if is_changed {
+                    return refuse(
+                        "a supplemental budget of this year is posted. Cancel that one first",
+                    );
+                }
+            }
+            BudgetKind::Supplemental => {
+                check_never_below_zero(c, &entry, &get_budget_lines(c, id)?, false)?;
+            }
+        }
         c.execute(
             "UPDATE budget_entries SET status = 'cancelled', status_reason = ?1, \
              status_at = ?2, status_by_user_id = ?3 WHERE id = ?4",
@@ -460,7 +672,7 @@ pub fn cancel_budget(
                 .by_user(actor.user_id)
                 .entity_id(&id.to_string())
                 .before(
-                    &ordinance_json(&entry.ordinance)
+                    &heading_json(&entry)
                         .string("status", "posted")
                         .number("total_centavos", entry.total.centavos())
                         .finish(),
@@ -476,19 +688,126 @@ pub fn cancel_budget(
     })
 }
 
+// ----- The continuing mark -----------------------------------------------------------
+
+/// Marks budget item `item_id` as continuing, or takes the mark away. Setting
+/// it to what it already is writes nothing.
+///
+/// # Errors
+/// [`StorageError::PermissionDenied`] without `budget.manage`;
+/// [`StorageError::RecordNotFound`] unless the item is in a posted budget;
+/// [`StorageError::AuditChainBroken`].
+pub fn set_continuing(
+    database: &mut Database,
+    actor: &Actor,
+    item_id: i64,
+    is_continuing: bool,
+) -> StorageResult<()> {
+    actor.require(Permission::BudgetManage)?;
+    database.write(|tx| {
+        let c = tx.connection();
+        let not_found = StorageError::RecordNotFound {
+            what: "budget item",
+        };
+        let year: Option<(i64, i32)> = c
+            .query_row(
+                "SELECT y.id, y.year FROM appropriations x \
+                 JOIN fiscal_years y ON y.id = x.fiscal_year_id WHERE x.id = ?1",
+                [item_id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()?;
+        let Some((year_id, year)) = year else {
+            return Err(not_found);
+        };
+        let Some(item) = posted_items(c, year_id)?
+            .into_iter()
+            .find(|item| item.id == item_id)
+        else {
+            return Err(not_found);
+        };
+        if item.is_continuing == is_continuing {
+            return Ok(());
+        }
+        c.execute(
+            "UPDATE appropriations SET is_continuing = ?1 WHERE id = ?2",
+            (is_continuing, item_id),
+        )?;
+        let mark = |value: bool| {
+            JsonObject::new()
+                .string("item", &format!("{} ({})", item.account, item.fund_code))
+                .number("fiscal_year", i64::from(year))
+                .string("continuing", if value { "yes" } else { "no" })
+                .finish()
+        };
+        tx.record(
+            &NewAuditEntry::new("budget.continuing", "appropriation")
+                .by_user(actor.user_id)
+                .entity_id(&item_id.to_string())
+                .before(&mark(!is_continuing))
+                .after(&mark(is_continuing)),
+        )?;
+        Ok(())
+    })
+}
+
+/// What continues into a fiscal year: the marked items of every earlier year
+/// that still have a balance, oldest year first. Nothing is entered at year
+/// end, and nothing here is part of the year's own budget.
+///
+/// Until M6 records obligations, a balance is the whole appropriation.
+pub fn continuing_items(
+    connection: &Connection,
+    fiscal_year_id: i64,
+) -> StorageResult<Vec<ContinuingItem>> {
+    let mut statement = connection.prepare(
+        "SELECT id, year FROM fiscal_years \
+         WHERE year < (SELECT year FROM fiscal_years WHERE id = ?1) ORDER BY year",
+    )?;
+    let years = statement
+        .query_map([fiscal_year_id], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<Result<Vec<(i64, i32)>, _>>()?;
+    let mut items = Vec::new();
+    for (id, year) in years {
+        items.extend(
+            posted_items(connection, id)?
+                .into_iter()
+                .filter(|item| item.is_continuing && item.amount.is_positive())
+                .map(|item| ContinuingItem { year, item }),
+        );
+    }
+    Ok(items)
+}
+
 // ----- Reading ---------------------------------------------------------------------
 
 const ENTRY: &str = "SELECT e.id, e.fiscal_year_id, y.year, e.ordinance_number, \
      coalesce(e.ordinance_date, ''), e.status, e.status_reason, \
      (SELECT count(*) FROM budget_entry_lines WHERE entry_id = e.id), \
-     (SELECT coalesce(sum(amount_centavos), 0) FROM budget_entry_lines WHERE entry_id = e.id) \
+     (SELECT coalesce(sum(amount_centavos), 0) FROM budget_entry_lines WHERE entry_id = e.id), \
+     e.kind = 'supplemental', e.funding_source \
      FROM budget_entries e JOIN fiscal_years y ON y.id = e.fiscal_year_id";
 
+/// A stored key the app does not know. The table's checks rule it out.
+fn unknown_key(column: usize, error: treasurer_core::CoreError) -> rusqlite::Error {
+    rusqlite::Error::FromSqlConversionFailure(column, rusqlite::types::Type::Text, Box::new(error))
+}
+
 fn entry_row(row: &Row<'_>) -> rusqlite::Result<BudgetEntry> {
+    let source: Option<String> = row.get(10)?;
     Ok(BudgetEntry {
         id: row.get(0)?,
         fiscal_year_id: row.get(1)?,
         year: row.get(2)?,
+        kind: if row.get(9)? {
+            BudgetKind::Supplemental
+        } else {
+            BudgetKind::Annual
+        },
+        source: source
+            .map(|key| FundingSource::from_key(&key))
+            .transpose()
+            .map_err(|error| unknown_key(10, error))?,
         ordinance: Ordinance {
             number: row.get(3)?,
             date: row.get(4)?,
@@ -500,16 +819,17 @@ fn entry_row(row: &Row<'_>) -> rusqlite::Result<BudgetEntry> {
     })
 }
 
-/// Every annual budget of a fiscal year, newest first.
+/// Every annual or supplemental budget of a fiscal year, newest first.
 pub fn list_entries(
     connection: &Connection,
     fiscal_year_id: i64,
+    kind: BudgetKind,
 ) -> StorageResult<Vec<BudgetEntry>> {
     let mut statement = connection.prepare(&format!(
-        "{ENTRY} WHERE e.fiscal_year_id = ?1 AND e.kind = 'annual' ORDER BY e.id DESC"
+        "{ENTRY} WHERE e.fiscal_year_id = ?1 AND e.kind = ?2 ORDER BY e.id DESC"
     ))?;
     Ok(statement
-        .query_map([fiscal_year_id], entry_row)?
+        .query_map((fiscal_year_id, kind.key()), entry_row)?
         .collect::<Result<_, _>>()?)
 }
 
@@ -547,21 +867,16 @@ fn line_row(row: &Row<'_>) -> rusqlite::Result<BudgetLine> {
         fund_name: row.get(3)?,
         account_id: row.get(4)?,
         account: row.get(5)?,
-        class: ExpenseClass::from_key(&class).map_err(|error| {
-            rusqlite::Error::FromSqlConversionFailure(
-                6,
-                rusqlite::types::Type::Text,
-                Box::new(error),
-            )
-        })?,
+        class: ExpenseClass::from_key(&class).map_err(|error| unknown_key(6, error))?,
         amount: Money::from_centavos(row.get(7)?),
+        is_continuing: row.get(8)?,
     })
 }
 
 /// The items of budget `id`, by class, fund and account.
 pub fn get_budget_lines(connection: &Connection, id: i64) -> StorageResult<Vec<BudgetLine>> {
     let mut statement = connection.prepare(&format!(
-        "SELECT x.id, {LINE_COLUMNS}, x.expense_class, x.amount_centavos \
+        "SELECT x.id, {LINE_COLUMNS}, x.expense_class, x.amount_centavos, 0 \
          FROM budget_entry_lines x JOIN funds f ON f.id = x.fund_id \
          JOIN accounts a ON a.id = x.account_id WHERE x.entry_id = ?1 ORDER BY {LINE_ORDER}"
     ))?;
@@ -586,7 +901,7 @@ pub fn posted_items(
     fiscal_year_id: i64,
 ) -> StorageResult<Vec<BudgetLine>> {
     let mut statement = connection.prepare(&format!(
-        "SELECT x.id, {LINE_COLUMNS}, x.expense_class, sum(l.amount_centavos) \
+        "SELECT x.id, {LINE_COLUMNS}, x.expense_class, sum(l.amount_centavos), x.is_continuing \
          FROM budget_entries e JOIN budget_entry_lines l ON l.entry_id = e.id \
          JOIN appropriations x ON x.fiscal_year_id = e.fiscal_year_id \
              AND x.fund_id = l.fund_id AND x.account_id = l.account_id \
@@ -623,9 +938,15 @@ pub fn totals(lines: &[BudgetLine]) -> StorageResult<BudgetTotals> {
             None => funds.push((name, line.amount)),
         }
     }
+    let some = |is_reduction: bool| {
+        let amounts = lines.iter().map(|line| line.amount);
+        Money::checked_sum(amounts.filter(|amount| amount.is_negative() == is_reduction))
+    };
     Ok(BudgetTotals {
         classes,
         funds,
+        added: some(false)?,
+        reduced: some(true)?.checked_neg()?,
         total: Money::checked_sum(lines.iter().map(|line| line.amount))?,
     })
 }
@@ -646,38 +967,76 @@ fn fiscal_year(connection: &Connection, id: i64) -> StorageResult<i32> {
 fn insert_draft(
     connection: &Connection,
     fiscal_year_id: i64,
+    kind: BudgetKind,
     ordinance: &Ordinance,
+    source: Option<FundingSource>,
     actor: &Actor,
     now: DateTime<Utc>,
 ) -> StorageResult<i64> {
-    let existing: Option<String> = connection
-        .query_row(
-            "SELECT status FROM budget_entries WHERE fiscal_year_id = ?1 AND kind = 'annual' \
-             AND status IN ('draft', 'posted') LIMIT 1",
-            [fiscal_year_id],
-            |row| row.get(0),
-        )
-        .optional()?;
-    match existing.as_deref() {
-        Some("draft") => {
-            return refuse("this year already has a draft. Finish or discard it first");
-        }
-        Some(_) => return refuse("this year already has a posted annual budget. Cancel it first"),
-        None => {}
+    let existing = list_entries(connection, fiscal_year_id, kind)?;
+    let has = |status| existing.iter().any(|entry| entry.status == status);
+    if has(BudgetStatus::Draft) {
+        return refuse(match kind {
+            BudgetKind::Annual => "this year already has a draft. Finish or discard it first",
+            BudgetKind::Supplemental => {
+                "this year already has a supplemental draft. Finish or discard it first"
+            }
+        });
+    }
+    if kind == BudgetKind::Annual && has(BudgetStatus::Posted) {
+        return refuse("this year already has a posted annual budget. Cancel it first");
+    }
+    if kind == BudgetKind::Supplemental {
+        require_posted_annual(connection, fiscal_year_id)?;
     }
     connection.execute(
         "INSERT INTO budget_entries (fiscal_year_id, kind, ordinance_number, ordinance_date, \
-         status, created_by_user_id, created_at) \
-         VALUES (?1, 'annual', ?2, nullif(?3, ''), 'draft', ?4, ?5)",
+         funding_source, status, created_by_user_id, created_at) \
+         VALUES (?1, ?2, ?3, nullif(?4, ''), ?5, 'draft', ?6, ?7)",
         (
             fiscal_year_id,
+            kind.key(),
             &ordinance.number,
             &ordinance.date,
+            source.map(FundingSource::key),
             actor.user_id,
             utc_text(now),
         ),
     )?;
     Ok(connection.last_insert_rowid())
+}
+
+fn require_posted_annual(connection: &Connection, fiscal_year_id: i64) -> StorageResult<()> {
+    let is_posted: bool = connection.query_row(
+        "SELECT EXISTS (SELECT 1 FROM budget_entries WHERE fiscal_year_id = ?1 \
+         AND kind = 'annual' AND status = 'posted')",
+        [fiscal_year_id],
+        |row| row.get(0),
+    )?;
+    if !is_posted {
+        return refuse("post the annual budget of this year first");
+    }
+    Ok(())
+}
+
+/// An item keeps its class while a posted budget uses it.
+fn check_class(
+    connection: &Connection,
+    draft: &BudgetEntry,
+    line: &BudgetLine,
+) -> StorageResult<()> {
+    let posted = posted_items(connection, draft.fiscal_year_id)?
+        .into_iter()
+        .find(|item| item.account_id == line.account_id && item.fund_id == line.fund_id);
+    match posted {
+        Some(item) if item.class != line.class => refuse(format!(
+            "{} ({}) is {} in the posted budget. Choose that class",
+            item.account,
+            item.fund_code,
+            item.class.label()
+        )),
+        _ => Ok(()),
+    }
 }
 
 fn check_active(connection: &Connection, account_id: i64, fund_id: i64) -> StorageResult<()> {
@@ -703,10 +1062,17 @@ fn check_active(connection: &Connection, account_id: i64, fund_id: i64) -> Stora
 
 // ----- Audit values ------------------------------------------------------------------
 
-fn ordinance_json(ordinance: &Ordinance) -> JsonObject {
-    JsonObject::new()
-        .string("ordinance_number", &ordinance.number)
-        .string("ordinance_date", &ordinance.date)
+fn heading_json(entry: &BudgetEntry) -> JsonObject {
+    let json = JsonObject::new()
+        .string("ordinance_number", &entry.ordinance.number)
+        .string("ordinance_date", &entry.ordinance.date);
+    match entry.kind {
+        BudgetKind::Annual => json,
+        BudgetKind::Supplemental => json.string(
+            "source_of_funds",
+            entry.source.map_or("", FundingSource::label),
+        ),
+    }
 }
 
 fn line_json(line: &BudgetLine) -> String {
@@ -719,8 +1085,8 @@ fn line_json(line: &BudgetLine) -> String {
 
 fn content_json(entry: &BudgetEntry, lines: &[BudgetLine]) -> String {
     let lines: Vec<String> = lines.iter().map(line_json).collect();
-    ordinance_json(&entry.ordinance)
-        .string("kind", "annual")
+    heading_json(entry)
+        .string("kind", entry.kind.key())
         .number("fiscal_year", i64::from(entry.year))
         .number("total_centavos", entry.total.centavos())
         .raw("items", &array(&lines))
