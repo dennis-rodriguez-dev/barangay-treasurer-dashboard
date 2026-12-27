@@ -529,8 +529,8 @@ fn sqlite_itself_protects_vouchers_and_checks() {
         s.sqlite_refuses(sql, message);
     }
     for (changes, message) in [
-        ("serial = 2", "UNIQUE"),
-        ("number = 'X'", "UNIQUE"),
+        ("serial = 2", "its number exists"),
+        ("number = 'X'", "its number exists"),
         (
             "number = 'X', serial = 2, voucher_date = '2027-04-01'",
             "not dated in its month",
@@ -541,6 +541,16 @@ fn sqlite_itself_protects_vouchers_and_checks() {
         ),
     ] {
         s.sqlite_refuses(&copy_voucher(changes), message);
+    }
+
+    // REPLACE removes rows without firing the delete triggers.
+    for (table, message) in [
+        ("vouchers", "its number exists"),
+        ("voucher_lines", "does not fit"),
+        ("checks", "the number is used"),
+    ] {
+        let sql = format!("INSERT OR REPLACE INTO {table} SELECT * FROM {table}");
+        s.sqlite_refuses(&sql, message);
     }
 
     // A second voucher, line by line: the lines must fit and be covered.

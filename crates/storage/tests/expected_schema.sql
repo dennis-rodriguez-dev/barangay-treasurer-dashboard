@@ -1736,6 +1736,17 @@ BEGIN
     SELECT RAISE(ABORT, 'vouchers cannot be changed');
 END;
 
+CREATE TRIGGER vouchers_never_replaced
+BEFORE INSERT ON vouchers
+WHEN EXISTS (
+    SELECT 1 FROM vouchers
+    WHERE id = NEW.id OR number = NEW.number
+        OR (fiscal_year_id = NEW.fiscal_year_id AND serial = NEW.serial)
+)
+BEGIN
+    SELECT RAISE(ABORT, 'the voucher or its number exists');
+END;
+
 CREATE TRIGGER vouchers_no_delete
 BEFORE DELETE ON vouchers
 BEGIN
