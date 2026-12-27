@@ -188,7 +188,7 @@
   }
   /* Wide enough for ₱100,000,000.00 on one line. */
   .paper .amount {
-    width: 74pt;
+    width: 78pt;
   }
   .paper tbody th {
     font-size: 8pt;
