@@ -1,4 +1,4 @@
-//! The budget commands (M5-02 to M5-05, decision 0020) through the command
+//! The budget commands (M5-02 to M5-06, decision 0020) through the command
 //! guard, exactly as the Tauri shell calls them: session, then feature, then
 //! permission, then the service. Synthetic data, temporary folders and an
 //! in-memory key.
@@ -11,7 +11,7 @@ use treasurer_core::{
 };
 use treasurer_storage::commands::{
     self, BudgetIdRequest, BudgetRequest, CancelBudgetRequest, CommandContext, CommandError,
-    CommandErrorKind, CreateFiscalYearRequest, LoginRequest, RemoveBudgetItemRequest,
+    CommandErrorKind, CreateFiscalYearRequest, LoginRequest, RemoveBudgetItemRequest, SaobRequest,
     SaveBudgetItemRequest, SaveBudgetOrdinanceRequest, Secret, SetContinuingRequest, table,
 };
 use treasurer_storage::users::{create_first_administrator, create_user};
@@ -153,6 +153,13 @@ fn ordinance(id: i64, now: Moment) -> SaveBudgetOrdinanceRequest {
     }
 }
 
+fn saob(fiscal_year_id: i64, month: u32) -> SaobRequest {
+    SaobRequest {
+        fiscal_year_id,
+        month,
+    }
+}
+
 /// Calls every budget command once and returns each one's error kind, or
 /// `None` where it succeeded. After [`prepare`] they all succeed for the
 /// Treasurer. Budget 1 is posted; a supplemental draft is started and
@@ -203,6 +210,7 @@ fn every_command(s: &mut Setup, now: Moment) -> Vec<(&'static str, Option<Comman
         ),
         ("post_budget", outcome(commands::post_budget(c, id(1), now))),
         ("get_budget", outcome(commands::get_budget(c, year(), now))),
+        ("get_saob", outcome(commands::get_saob(c, saob(1, 0), now))),
         (
             "set_budget_item_continuing",
             outcome(commands::set_budget_item_continuing(
@@ -259,7 +267,7 @@ fn posted_budget(s: &mut Setup, now: Moment) {
     commands::logout(c, now).unwrap();
 }
 
-const READS: [&str; 2] = ["get_budget_form", "get_budget"];
+const READS: [&str; 3] = ["get_budget_form", "get_budget", "get_saob"];
 
 #[test]
 fn every_command_is_in_the_table_with_its_feature_and_permission() {
@@ -268,6 +276,7 @@ fn every_command_is_in_the_table_with_its_feature_and_permission() {
         (&table::GET_BUDGET_FORM, ReportsView, false),
         (&table::GET_BUDGET, ReportsView, false),
         (&table::GET_BUDGET_ENTRY, ReportsView, false),
+        (&table::GET_SAOB, ReportsView, false),
         (&table::START_ANNUAL_BUDGET, BudgetManage, true),
         (&table::START_SUPPLEMENTAL_BUDGET, BudgetManage, true),
         (&table::SET_BUDGET_ITEM_CONTINUING, BudgetManage, true),
@@ -600,6 +609,43 @@ fn the_treasurer_moves_savings_and_the_administrator_only_reads_them() {
         later.totals.total, "₱0.00",
         "not part of the year's own budget"
     );
+
+    // Both roles read the same statement, in the current month at first.
+    let saob_of = |c: &mut CommandContext, year, month| {
+        let info = commands::get_saob(c, saob(year, month), now).unwrap();
+        (info.month, info)
+    };
+    let this_month: u32 = today(now)[5..7].parse().unwrap();
+    let (month, info) = saob_of(c, 1, 0);
+    assert_eq!((month, info.months.len()), (this_month, 12));
+    assert!(info.state.contains("has not ended yet"), "{}", info.state);
+    let amounts = &info.total;
+    assert_eq!(
+        [&amounts.original, &amounts.supplemental, &amounts.total],
+        ["₱1,734.50", "₱0.00", "₱1,734.50"]
+    );
+    assert_eq!(
+        [&amounts.obligations, &amounts.balance],
+        ["₱0.00", "₱1,734.50"]
+    );
+    let taken = &info.current.classes[0].items[0].amounts;
+    assert_eq!(
+        [&taken.supplemental, &taken.balance],
+        ["-₱234.50", "₱1,000.00"]
+    );
+    assert!(
+        info.obligations_note
+            .contains("does not record disbursement")
+    );
+    assert!(info.layout_note.contains("Provisional"));
+    let (month, later) = saob_of(c, 2, 0);
+    assert_eq!((month, later.current.classes.len()), (1, 0));
+    assert_eq!(later.continuing.total.balance, "₱734.50");
+    let error = commands::get_saob(c, saob(1, 13), now).unwrap_err();
+    assert_eq!(error.kind, CommandErrorKind::Failed);
+    commands::logout(c, now).unwrap();
+    login(&mut s, "treasurer", now);
+    assert_eq!(saob_of(&mut s.context, 1, 0).1, info);
 }
 
 /// Test data set-up only: an Encoder or Viewer account can no longer be

@@ -16,6 +16,7 @@ pub mod guard;
 mod month_closing;
 mod rcds;
 mod restore;
+mod saob;
 pub mod table;
 pub mod types;
 
@@ -63,6 +64,7 @@ pub use restore::{
     check_recovery_file, check_restore_file, choose_recovery_file, choose_restore_file,
     restore_backup, restore_recovery_file,
 };
+pub use saob::get_saob;
 pub use types::{
     AboutInfo, AccountClassOption, AccountInfo, AccountSeedResult, AccountsInfo, AuditEntryInfo,
     AuditFieldInfo, AuditLogInfo, BackupInfo, BackupResult, BankAccountInfo, BankAccountsInfo,
@@ -88,7 +90,8 @@ pub use types::{
     ReceiptInfo, ReceiptLineInfo, ReceiptLineRequest, ReceiptOption, ReceiptPreviewInfo,
     ReceiptPreviewLine, ReceiptRequest, ReceiptsInfo, RecoveryResetRequest, RecoveryResetResponse,
     RemoveBudgetItemRequest, ReopenMonthRequest, RestoreFileInfo, RestorePreview, RestoreRequest,
-    RestoreResult, RoleOption, SaveBarangayProfileRequest, SaveBudgetItemRequest,
+    RestoreResult, RoleOption, SaobAmountsInfo, SaobClassInfo, SaobInfo, SaobItemInfo,
+    SaobPartInfo, SaobRequest, SaveBarangayProfileRequest, SaveBudgetItemRequest,
     SaveBudgetOrdinanceRequest, SaveDisplayRequest, SaveNumberingRequest,
     SaveSecuritySettingsRequest, SaveSignatoriesRequest, Secret, SecuritySettingsInfo, SessionInfo,
     SetActiveRequest, SetContinuingRequest, SetFeatureEnabledRequest, SettingsInfo, SetupResponse,

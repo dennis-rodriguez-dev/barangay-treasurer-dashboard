@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * The annual and supplemental budgets of a fiscal year (M5-03 to M5-05, decision 0020). The
+   * The budgets and the statement of a fiscal year (M5-03 to M5-06, decision 0020). The
    * Treasurer drafts, posts and cancels them and marks continuing items; the Administrator reads
    * them. Every figure comes from Rust.
    */
@@ -27,10 +27,12 @@
   import BudgetEntries from './budget/BudgetEntries.svelte';
   import BudgetItems from './budget/BudgetItems.svelte';
   import BudgetTotals from './budget/BudgetTotals.svelte';
+  import SaobTab from './budget/SaobTab.svelte';
 
   const tabs = [
     { key: 'budget', label: 'Budget' },
     { key: 'supplemental', label: 'Supplemental' },
+    { key: 'saob', label: 'SAOB' },
   ];
 
   let selected = $state('budget');
@@ -242,6 +244,8 @@
                 />
               </div>
             {/if}
+          {:else if key === 'saob'}
+            <SaobTab {yearId} />
           {:else}
             <h2 bind:this={heading} tabindex="-1">Supplemental budgets for {year}</h2>
             <p class="note">

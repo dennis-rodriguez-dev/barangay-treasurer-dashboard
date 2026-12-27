@@ -19,6 +19,7 @@ use treasurer_storage::budget::{
     remove_budget_item, save_budget_item, save_ordinance, set_continuing, start_annual_budget,
     start_supplemental_budget, totals,
 };
+use treasurer_storage::saob::{Saob, SaobPart, get_saob};
 use treasurer_storage::{StorageError, StorageResult};
 
 /// Items worked out by hand: 600,000.00 + 100,000.00 + 80,000.00 +
@@ -982,6 +983,19 @@ fn random_supplemental_budgets_always_add_up() {
                 total += expected;
             }
             assert_eq!(amounts(&s, "5-01-010").0, total, "seed {seed}");
+            // The statement agrees at the end of every month.
+            for month in 1..=12 {
+                let saob = saob(&s, 2027, month);
+                let shown = rows(&saob.current);
+                assert_eq!(shown.len(), accounts.len());
+                for (index, (account, _, original)) in accounts.iter().enumerate() {
+                    let until = model.iter().filter(|(_, m, _)| *m <= u64::from(month));
+                    let change = until.map(|(.., c)| c[index]).sum::<i64>();
+                    let row = shown.iter().find(|row| row.0.starts_with(account)).unwrap();
+                    let expected = [*original, change, original + change, 0, original + change];
+                    assert_eq!(row.1, expected, "seed {seed}, month {month}, {account}");
+                }
+            }
         }
         assert!(accepted > 3 && rejected > 0, "{accepted} and {rejected}");
         assert!(s.chain_is_intact());
@@ -1078,4 +1092,175 @@ fn a_marked_item_carries_over_and_an_unmarked_one_does_not() {
     });
     assert!(matches!(error, StorageError::PermissionDenied));
     assert!(s.chain_is_intact());
+}
+
+// ----- The statement (M5-06) -------------------------------------------------------
+
+fn saob(s: &Setup, of: i32, month: u32) -> Saob {
+    get_saob(s.db.connection(), year(s, of), month).unwrap()
+}
+
+fn centavos(a: &treasurer_storage::saob::SaobAmounts) -> [i64; 5] {
+    [
+        a.original,
+        a.supplemental,
+        a.total,
+        a.obligations,
+        a.balance,
+    ]
+    .map(treasurer_core::Money::centavos)
+}
+
+/// Each item and its amounts in centavos: original, supplemental, total,
+/// obligations and balance.
+fn rows(part: &SaobPart) -> Vec<(String, [i64; 5])> {
+    part.classes
+        .iter()
+        .flat_map(|class| &class.lines)
+        .map(|line| {
+            let name = format!("{} {} {}", &line.account[..8], line.fund_code, line.year);
+            (name, centavos(&line.amounts))
+        })
+        .collect()
+}
+
+/// The example in the approved M5 plan, worked by hand there.
+#[test]
+fn the_statement_matches_the_example_in_the_plan() {
+    let mut s = setup();
+    let annual = drafted(&mut s);
+    let none = saob(&s, 2027, 12);
+    assert!(none.current.classes.is_empty(), "a draft counts nowhere");
+    assert_eq!(centavos(&none.total), [0; 5]);
+    post(&mut s, annual).unwrap();
+    let extra = [("5-02-030", "GF", 5_000_000)];
+    let extra = draft_later(
+        &mut s,
+        "2027-05-31",
+        FundingSource::ExcessCollections,
+        &extra,
+    );
+    post(&mut s, extra).unwrap();
+    let moves = [
+        ("5-01-010", "GF", -2_000_000),
+        ("5-02-030", "GF", 2_000_000),
+    ];
+    let saved = draft_later(&mut s, "2027-06-01", FundingSource::Savings, &moves);
+    post(&mut s, saved).unwrap();
+    let lights = item_id(&s, "5-04-010");
+    mark(&mut s, lights, true).unwrap();
+    // A draft and a cancelled budget are left out.
+    let lost = [("5-02-190", "SK", 100)];
+    let lost = draft_later(&mut s, "2027-06-02", FundingSource::NewRevenue, &lost);
+    assert_eq!(saob(&s, 2027, 12).total.total.centavos(), 103_000_000);
+    post(&mut s, lost).unwrap();
+    assert_eq!(saob(&s, 2027, 12).total.total.centavos(), 103_000_100);
+    cancel(&mut s, lost).unwrap();
+
+    let same = |amount: i64| [amount, 0, amount, 0, amount];
+    let december = saob(&s, 2027, 12);
+    assert_eq!(december.as_of.to_string(), "2027-12-31");
+    assert_eq!(
+        rows(&december.current),
+        [
+            (
+                "5-01-010 GF 2027".into(),
+                [60_000_000, -2_000_000, 58_000_000, 0, 58_000_000]
+            ),
+            (
+                "5-02-030 GF 2027".into(),
+                [10_000_000, 7_000_000, 17_000_000, 0, 17_000_000]
+            ),
+            ("5-02-190 SK 2027".into(), same(8_000_000)),
+            ("5-04-010 DF 2027".into(), same(20_000_000)),
+        ]
+    );
+    let subtotals: Vec<_> = december
+        .current
+        .classes
+        .iter()
+        .map(|class| (class.class.key(), centavos(&class.subtotal)))
+        .collect();
+    assert_eq!(
+        subtotals,
+        [
+            ("ps", [60_000_000, -2_000_000, 58_000_000, 0, 58_000_000]),
+            ("mooe", [18_000_000, 7_000_000, 25_000_000, 0, 25_000_000]),
+            ("co", same(20_000_000)),
+        ]
+    );
+    let total = [98_000_000, 5_000_000, 103_000_000, 0, 103_000_000];
+    assert_eq!(centavos(&december.current.total), total);
+    assert_eq!(centavos(&december.total), total);
+    assert!(
+        december.continuing.classes.is_empty(),
+        "not in its own year"
+    );
+
+    // It agrees with the Budget tab.
+    let items = posted_items(s.db.connection(), year(&s, 2027)).unwrap();
+    assert_eq!(totals(&items).unwrap().total, december.total.total);
+
+    // Each ordinance counts from its date, also on the last day of a month.
+    let changes = [(4, 0), (5, 5_000_000), (6, 5_000_000)];
+    for (month, change) in changes {
+        assert_eq!(centavos(&saob(&s, 2027, month).total)[1], change);
+    }
+    let honoraria = |month| rows(&saob(&s, 2027, month).current)[0].1[1];
+    assert_eq!((honoraria(5), honoraria(6)), (0, -2_000_000));
+    let february = get_saob(s.db.connection(), year(&s, 2028), 2).unwrap();
+    assert_eq!(february.as_of.to_string(), "2028-02-29", "a leap year");
+
+    // Next year: only the street lights are left. The other 830,000.00 lapses.
+    for month in [1, 12] {
+        let next = saob(&s, 2028, month);
+        assert!(next.current.classes.is_empty());
+        assert_eq!(
+            rows(&next.continuing),
+            [("5-04-010 DF 2027".into(), same(20_000_000))]
+        );
+        assert_eq!(centavos(&next.total), same(20_000_000));
+        let carried = continuing_items(s.db.connection(), year(&s, 2028)).unwrap();
+        assert_eq!(carried[0].item.amount, next.continuing.total.balance);
+    }
+
+    // Reading it changes nothing, and there is no other month or year.
+    let entries = s.count("SELECT count(*) FROM audit_log");
+    for (year_id, month) in [(year(&s, 2027), 0), (year(&s, 2027), 13), (0, 1)] {
+        let error = get_saob(s.db.connection(), year_id, month).unwrap_err();
+        assert!(matches!(error, StorageError::RecordNotFound { .. }));
+    }
+    assert_eq!(s.count("SELECT count(*) FROM audit_log"), entries);
+}
+
+#[test]
+fn an_item_added_later_or_emptied_stays_traceable() {
+    let mut s = setup();
+    let annual = drafted(&mut s);
+    post(&mut s, annual).unwrap();
+    let moves = [
+        ("5-04-010", "DF", -20_000_000),
+        ("5-02-070", "GF", 20_000_000),
+    ];
+    let id = draft_later(&mut s, "2027-03-31", FundingSource::Savings, &moves);
+    post(&mut s, id).unwrap();
+    let lights = item_id(&s, "5-04-010");
+    mark(&mut s, lights, true).unwrap();
+    let find = |month: u32, name: &str| {
+        rows(&saob(&s, 2027, month).current)
+            .into_iter()
+            .find(|row| row.0.starts_with(name))
+            .map(|row| row.1)
+    };
+    assert_eq!(find(2, "5-02-070"), None);
+    assert_eq!(
+        find(3, "5-02-070"),
+        Some([0, 20_000_000, 20_000_000, 0, 20_000_000])
+    );
+    assert_eq!(
+        find(3, "5-04-010"),
+        Some([20_000_000, -20_000_000, 0, 0, 0])
+    );
+    // Nothing is left of it to continue, though it is marked.
+    assert!(saob(&s, 2028, 1).continuing.classes.is_empty());
 }

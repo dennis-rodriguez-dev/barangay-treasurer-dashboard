@@ -2381,6 +2381,143 @@ items: Array<BudgetItemInfo>,
  */
 totals: BudgetTotalsInfo, };
 
+export type SaobRequest = { 
+/**
+ * The fiscal year.
+ */
+fiscalYearId: number, 
+/**
+ * The last month it covers, 1 to 12, or 0 for the current one. A past
+ * year then ends in December and a later one in January.
+ */
+month: number, };
+
+export type SaobAmountsInfo = { 
+/**
+ * From the annual budget.
+ */
+original: string, 
+/**
+ * The net change by supplemental budgets.
+ */
+supplemental: string, 
+/**
+ * Both together.
+ */
+total: string, 
+/**
+ * What is obligated. Zero until M6.
+ */
+obligations: string, 
+/**
+ * What is left.
+ */
+balance: string, };
+
+export type SaobItemInfo = { 
+/**
+ * The fiscal year it was appropriated in.
+ */
+year: number, 
+/**
+ * The account's code and title.
+ */
+account: string, 
+/**
+ * The fund's short code.
+ */
+fund: string, 
+/**
+ * Its amounts.
+ */
+amounts: SaobAmountsInfo, };
+
+export type SaobClassInfo = { 
+/**
+ * The class in words.
+ */
+label: string, 
+/**
+ * Its items.
+ */
+items: Array<SaobItemInfo>, 
+/**
+ * Their sum.
+ */
+subtotal: SaobAmountsInfo, };
+
+export type SaobPartInfo = { 
+/**
+ * Each class that has items.
+ */
+classes: Array<SaobClassInfo>, 
+/**
+ * The sum of the classes.
+ */
+total: SaobAmountsInfo, };
+
+export type SaobInfo = { 
+/**
+ * The fiscal year.
+ */
+year: number, 
+/**
+ * The last month it covers, 1 to 12.
+ */
+month: number, 
+/**
+ * The months to choose from.
+ */
+months: Array<ReceiptOption>, 
+/**
+ * Its last day, in words.
+ */
+asOf: string, 
+/**
+ * That the month has not ended yet, or empty.
+ */
+state: string, 
+/**
+ * Why the obligations are zero.
+ */
+obligationsNote: string, 
+/**
+ * That the layout is provisional.
+ */
+layoutNote: string, 
+/**
+ * The year's own appropriations.
+ */
+current: SaobPartInfo, 
+/**
+ * What continues from earlier years.
+ */
+continuing: SaobPartInfo, 
+/**
+ * Both parts together.
+ */
+total: SaobAmountsInfo, 
+/**
+ * For the printout: the barangay's name.
+ */
+barangayName: string, 
+/**
+ * City or municipality.
+ */
+municipality: string, 
+/**
+ * Province.
+ */
+province: string, 
+/**
+ * The Punong Barangay who notes it.
+ */
+punongBarangayName: string, 
+/**
+ * Today, in words.
+ */
+printedOn: string, };
+
 export type ListAuditLogRequest = { 
 /**
  * The first date, `YYYY-MM-DD`, or empty for no limit.

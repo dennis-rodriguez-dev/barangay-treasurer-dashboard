@@ -31,6 +31,8 @@ import type {
   BudgetRequest,
   CancelBudgetRequest,
   RemoveBudgetItemRequest,
+  SaobInfo,
+  SaobRequest,
   SaveBudgetItemRequest,
   SetContinuingRequest,
   SaveBudgetOrdinanceRequest,
@@ -512,6 +514,11 @@ export function getBudgetForm(): Promise<BudgetFormInfo> {
 /** What is appropriated in a fiscal year. */
 export function getBudget(request: BudgetRequest): Promise<BudgetInfo> {
   return invoke<BudgetInfo>('get_budget', { request });
+}
+
+/** The Statement of Appropriations, Obligations and Balances up to the end of a month. */
+export function getSaob(request: SaobRequest): Promise<SaobInfo> {
+  return invoke<SaobInfo>('get_saob', { request });
 }
 
 /** One budget with its items. */

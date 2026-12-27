@@ -2055,6 +2055,112 @@ pub struct BudgetDetailInfo {
     pub totals: BudgetTotalsInfo,
 }
 
+/// `get_saob`: which statement (M5-06). No amount is ever sent.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct SaobRequest {
+    /// The fiscal year.
+    pub fiscal_year_id: i64,
+    /// The last month it covers, 1 to 12, or 0 for the current one. A past
+    /// year then ends in December and a later one in January.
+    pub month: u32,
+}
+
+/// A row of amounts in the statement (M5-06).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct SaobAmountsInfo {
+    /// From the annual budget.
+    pub original: String,
+    /// The net change by supplemental budgets.
+    pub supplemental: String,
+    /// Both together.
+    pub total: String,
+    /// What is obligated. Zero until M6.
+    pub obligations: String,
+    /// What is left.
+    pub balance: String,
+}
+
+/// One budget item in the statement (M5-06).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct SaobItemInfo {
+    /// The fiscal year it was appropriated in.
+    pub year: i32,
+    /// The account's code and title.
+    pub account: String,
+    /// The fund's short code.
+    pub fund: String,
+    /// Its amounts.
+    pub amounts: SaobAmountsInfo,
+}
+
+/// One expense class in the statement (M5-06).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct SaobClassInfo {
+    /// The class in words.
+    pub label: String,
+    /// Its items.
+    pub items: Vec<SaobItemInfo>,
+    /// Their sum.
+    pub subtotal: SaobAmountsInfo,
+}
+
+/// The current year, or what continues from earlier ones (M5-06).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct SaobPartInfo {
+    /// Each class that has items.
+    pub classes: Vec<SaobClassInfo>,
+    /// The sum of the classes.
+    pub total: SaobAmountsInfo,
+}
+
+/// `get_saob`: the Statement of Appropriations, Obligations and Balances
+/// (M5-06).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct SaobInfo {
+    /// The fiscal year.
+    pub year: i32,
+    /// The last month it covers, 1 to 12.
+    pub month: u32,
+    /// The months to choose from.
+    pub months: Vec<ReceiptOption>,
+    /// Its last day, in words.
+    pub as_of: String,
+    /// That the month has not ended yet, or empty.
+    pub state: String,
+    /// Why the obligations are zero.
+    pub obligations_note: String,
+    /// That the layout is provisional.
+    pub layout_note: String,
+    /// The year's own appropriations.
+    pub current: SaobPartInfo,
+    /// What continues from earlier years.
+    pub continuing: SaobPartInfo,
+    /// Both parts together.
+    pub total: SaobAmountsInfo,
+    /// For the printout: the barangay's name.
+    pub barangay_name: String,
+    /// City or municipality.
+    pub municipality: String,
+    /// Province.
+    pub province: String,
+    /// The Punong Barangay who notes it.
+    pub punong_barangay_name: String,
+    /// Today, in words.
+    pub printed_on: String,
+}
+
 /// `list_audit_log`: a range of Philippine dates and a page (M1-13).
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -2553,6 +2659,12 @@ mod typescript {
             ContinuingItemInfo::decl(&config),
             SetContinuingRequest::decl(&config),
             BudgetDetailInfo::decl(&config),
+            SaobRequest::decl(&config),
+            SaobAmountsInfo::decl(&config),
+            SaobItemInfo::decl(&config),
+            SaobClassInfo::decl(&config),
+            SaobPartInfo::decl(&config),
+            SaobInfo::decl(&config),
             ListAuditLogRequest::decl(&config),
             AuditFieldInfo::decl(&config),
             AuditEntryInfo::decl(&config),

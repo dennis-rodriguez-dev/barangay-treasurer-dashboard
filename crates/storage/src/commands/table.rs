@@ -364,6 +364,17 @@ pub const GET_BUDGET: CommandSpec = CommandSpec {
     allowed_before_password_change: false,
 };
 
+/// The Statement of Appropriations, Obligations and Balances (M5-06).
+pub const GET_SAOB: CommandSpec = CommandSpec {
+    name: "get_saob",
+    access: Access::Permitted {
+        feature: Feature::BudgetMonitoring,
+        permission: Permission::ReportsView,
+    },
+    counts_as_activity: false,
+    allowed_before_password_change: false,
+};
+
 /// One budget with its items.
 pub const GET_BUDGET_ENTRY: CommandSpec = CommandSpec {
     name: "get_budget_entry",
@@ -1192,6 +1203,7 @@ pub const COMMANDS: &[CommandSpec] = &[
     REOPEN_MONTH,
     GET_BUDGET_FORM,
     GET_BUDGET,
+    GET_SAOB,
     GET_BUDGET_ENTRY,
     START_ANNUAL_BUDGET,
     START_SUPPLEMENTAL_BUDGET,
