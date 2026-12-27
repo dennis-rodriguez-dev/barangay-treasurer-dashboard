@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-27 (M5 plan approved by the owner with all five recommendations)
-- **Tasks:** M5-01 to M5-03 (rules 1 to 8 and 15 to 17, built). M5-04 to M5-06 (rules 9 to 14, planned; the database already enforces 9 to 11)
+- **Tasks:** M5-01 to M5-05 (rules 1 to 12 and 15 to 17, built). M5-06 (rules 13 and 14, planned)
 - **Code:** `crates/storage/migrations/0008_budget.sql`, `crates/core/src/budget.rs`, `crates/storage/src/budget.rs`, `crates/storage/src/commands/budget.rs`, `src/lib/screens/BudgetPage.svelte` and `src/lib/screens/budget/`
 - **Tests:** unit tests in `crates/core/src/budget.rs`; `crates/storage/tests/{budget,budget_commands,migrations}.rs`; `tests/ui/budget.spec.ts`
 
@@ -43,6 +43,13 @@ A barangay may spend only what an ordinance appropriates. The annual budget sets
 15. The database enforces rules 4, 7, 8, 10 and 11 even for direct SQL, and refuses a second posted annual budget or a second draft for a year. That a date is not in the future, and that accounts and funds are active, is checked by the app only.
 16. Everything uses the feature `budget.monitoring`. Changes need `budget.manage` (Treasurer) and reading needs `reports.view` (both roles), as already in the compiled matrix, so the role matrix does not change. Each change is audited in the same transaction.
 17. Budgets are separate from closing months ([0018](0018-closing-and-reopening-months.md)). A budget moves no cash, and an ordinance is often entered late.
+
+## How rules 9 to 12 are met (M5-04 and M5-05)
+
+- A year has one supplemental draft at a time. An item keeps the class it has in the posted budget.
+- The whole year is checked, not only the ordinance's own date: a supplemental budget entered late is refused if it would leave an item below zero on the date of a later one.
+- A marked item continues into every later year, not only the next, for as long as it stays marked and has a balance. The manual (p. 144) lets capital outlay continue until it is spent, reverted or completed. To end one, the Treasurer removes the mark. It is shown apart and is never part of the later year's budget total.
+- The mark belongs to the item, so it stays if the budget is cancelled and posted again. Until M6 records obligations, the balance is the whole appropriation.
 
 ## Consequences
 
