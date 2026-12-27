@@ -154,8 +154,8 @@
           <DataTable
             caption={`Annual budgets, ${year}`}
             columns={[
-              { key: 'number', label: 'Ordinance number', wrap: true },
-              { key: 'date', label: 'Ordinance date' },
+              { key: 'number', label: 'Ordinance', wrap: true },
+              { key: 'date', label: 'Date' },
               { key: 'items', label: 'Items', align: 'end' },
               { key: 'total', label: 'Total', align: 'end' },
               { key: 'status', label: 'Status' },
