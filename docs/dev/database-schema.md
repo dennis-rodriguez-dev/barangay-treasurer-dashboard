@@ -129,6 +129,32 @@ Triggers also refuse:
 - cancelling an annual budget that vouchers use, unless a draft for the same year covers what is obligated;
 - unmarking a continuing item while a voucher of a later year uses it.
 
+## Known gap: `INSERT OR REPLACE` with direct SQL (open)
+
+**Status: open, not fixed.** Found on 2026-12-27 in the review of [PR #39](https://github.com/dennis-rodriguez-dev/barangay-treasurer-dashboard/pull/39). When `INSERT OR REPLACE` meets an existing row, SQLite removes that row without firing its delete or update triggers. Someone who runs their own SQL on the unlocked database can therefore overwrite some rows that the triggers are meant to keep.
+
+**The app cannot do this.** No app code uses `REPLACE`, and no command accepts SQL. The database file is encrypted, so it takes the key as well.
+
+Tested on 2026-12-27 by trying to overwrite each column of up to 40 rows of every table of the golden month, before and after the month was closed:
+
+| Table | What could be overwritten |
+| --- | --- |
+| `audit_log` | Every column. The hash chain is what reveals a changed entry ([decision 0004](decisions/0004-audit-log-hash-chain.md)) |
+| `official_receipts`, `rcds`, `deposits`, `bank_credits` | Several columns while the month is open, for example the total of a receipt, deposit or bank credit. Refused once the month is closed |
+| `rcd_booklets` | Most columns, even after the month is closed |
+| `or_booklets` | The series and numbers of a booklet in use |
+| `opening_balances` | The row can be replaced; only its timestamps were shown to change |
+| `bank_accounts` | The row can be replaced while no posted deposit uses the opening balances |
+| `month_closings` | The month a closing belongs to |
+| `accounting_periods`, `appropriations` | The month or year they belong to; for `appropriations` also the fund, account and continuing mark |
+
+- `suppliers` (migration 0009) was not in that test. It has a delete trigger but no guard against `REPLACE`, so a supplier no voucher uses could be removed the same way.
+- Tables whose rows the app may edit anyway, such as `funds`, `accounts` and `users`, are not listed.
+- Changing a status this way was not tested.
+- `official_receipt_lines`, `rcd_receipts`, `rcd_totals`, `deposit_items`, `bank_credit_lines`, `opening_cash_items`, `month_closing_balances`, `budget_entries` and `budget_entry_lines` refused every attempt. `vouchers`, `voucher_lines` and `checks` refuse it by design and have tests.
+
+Where a decision says a rule holds "even with direct SQL", read it with this exception. A fix needs its own approved change: either a new migration with triggers like `vouchers_never_replaced`, or SQLite's `recursive_triggers` setting, which makes `REPLACE` fire delete triggers but changes a connection setting ([decision 0002](decisions/0002-database-encryption-key.md)).
+
 ## Change history
 
 | Version | Migration | Task | Change |
