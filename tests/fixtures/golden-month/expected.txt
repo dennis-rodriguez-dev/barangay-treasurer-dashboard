@@ -7,6 +7,8 @@
 #   entry   | date | reference | received | paid out | balance
 #   closing | total received | total paid out | closing balance
 #   april   | opening balance of April
+#   saob    | last day
+#   item, subtotal, total | what | original | supplemental | total | obligations | balance
 #   booklet | beginning | received | issued | ending   (quantity: numbers)
 
 rcd|2027-03-0001|posted|2027-03-01|2027-03-05|6|₱2,100.00|₱1,250.75|₱3,350.75
@@ -79,3 +81,20 @@ entry|2027-03-15|DS-002|₱10,308.70||₱164,659.45
 entry|2027-03-22|DS-003|₱2,920.40||₱167,579.85
 closing|₱117,579.85|₱0.00|₱167,579.85
 april|₱167,579.85
+
+# The statement of appropriations, obligations and balances (M5-07).
+saob|2027-03-31
+item|2027 5-01-010 GF|₱600,000.00|-₱20,000.10|₱579,999.90|₱0.00|₱579,999.90
+subtotal|ps|₱600,000.00|-₱20,000.10|₱579,999.90|₱0.00|₱579,999.90
+item|2027 5-02-030 GF|₱100,000.25|₱70,000.85|₱170,001.10|₱0.00|₱170,001.10
+item|2027 5-02-190 SK|₱80,000.00|₱0.00|₱80,000.00|₱0.00|₱80,000.00
+subtotal|mooe|₱180,000.25|₱70,000.85|₱250,001.10|₱0.00|₱250,001.10
+item|2027 5-04-010 DF|₱200,000.00|₱0.00|₱200,000.00|₱0.00|₱200,000.00
+subtotal|co|₱200,000.00|₱0.00|₱200,000.00|₱0.00|₱200,000.00
+total|current|₱980,000.25|₱50,000.75|₱1,030,001.00|₱0.00|₱1,030,001.00
+item|2026 5-04-010 DF|₱75,000.50|₱0.00|₱75,000.50|₱0.00|₱75,000.50
+subtotal|co|₱75,000.50|₱0.00|₱75,000.50|₱0.00|₱75,000.50
+total|continuing|₱75,000.50|₱0.00|₱75,000.50|₱0.00|₱75,000.50
+total|all|₱1,055,000.75|₱50,000.75|₱1,105,001.50|₱0.00|₱1,105,001.50
+saob|2027-04-30
+total|all|₱1,055,000.75|₱55,000.75|₱1,110,001.50|₱0.00|₱1,110,001.50

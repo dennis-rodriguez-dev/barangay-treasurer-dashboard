@@ -1,6 +1,6 @@
-//! The synthetic golden month (M2-07, extended in M3-09): the events in
+//! The synthetic golden month (M2-07, extended in M3-09 and M5-07): the events in
 //! `tests/fixtures/golden-month/events.txt` go through the real services,
-//! and every RCD total, booklet balance and cashbook line must match `expected.txt`, which
+//! and every RCD total, booklet balance, cashbook line and statement figure must match `expected.txt`, which
 //! was worked out by hand. Temporary folders, in-memory key.
 
 #![allow(clippy::unwrap_used, clippy::panic)]
@@ -11,6 +11,7 @@ use chrono::{DateTime, Utc};
 use tempfile::TempDir;
 use treasurer_core::auth::{CredentialHasher, HashCost};
 use treasurer_core::bank_credits::BankCreditDetails;
+use treasurer_core::budget::{BudgetItemDetails, FundingSource, Ordinance};
 use treasurer_core::cashbook::Movement;
 use treasurer_core::deposits::{
     BankAccountDetails, DepositDetails, DepositSource, OpeningLineDetails,
@@ -23,6 +24,10 @@ use treasurer_storage::backup::create_backup;
 use treasurer_storage::bank_accounts::create_bank_account;
 use treasurer_storage::bank_credits::post_bank_credit;
 use treasurer_storage::booklets::{create_booklet, list_booklets};
+use treasurer_storage::budget::{
+    post_budget, posted_items, save_budget_item, save_ordinance, set_continuing,
+    start_annual_budget, start_supplemental_budget,
+};
 use treasurer_storage::cashbook::{Book, get_cashbook};
 use treasurer_storage::deposits::{post_deposit, undeposited};
 use treasurer_storage::fiscal_years::create_fiscal_year;
@@ -35,6 +40,7 @@ use treasurer_storage::receipts::{
     UnusedReceipt, cancel_receipt, cancel_unused_receipt, correct_receipt, post_receipt,
 };
 use treasurer_storage::restore::{prepare, replace};
+use treasurer_storage::saob::{SaobAmounts, SaobPart, get_saob};
 use treasurer_storage::users::{create_first_administrator, create_user};
 use treasurer_storage::{
     Actor, DATABASE_FILE_NAME, Database, MIGRATIONS, MemoryKeyProvider, Migrator, NewUser,
@@ -285,8 +291,93 @@ impl Month {
                 let id = self.period(month);
                 close_month(&mut self.db, &treasurer, id, now).unwrap();
             }
+            ["fiscal-year", year] => {
+                create_fiscal_year(&mut self.db, &treasurer, year.parse().unwrap(), now).unwrap();
+            }
+            ["annual", year, number, date, items] => {
+                let year = self.year(year);
+                let id = start_annual_budget(&mut self.db, &treasurer, year, now);
+                self.budget(id.unwrap(), number, date, None, items);
+            }
+            ["supplemental", year, number, date, source, items] => {
+                let year = self.year(year);
+                let id = start_supplemental_budget(&mut self.db, &treasurer, year, now);
+                let source = FundingSource::from_key(source).unwrap();
+                self.budget(id.unwrap(), number, date, Some(source), items);
+            }
+            ["continuing", year, account, fund] => {
+                let item = posted_items(self.db.connection(), self.year(year))
+                    .unwrap()
+                    .into_iter()
+                    .find(|item| item.account.starts_with(account) && item.fund_code == fund)
+                    .unwrap();
+                set_continuing(&mut self.db, &treasurer, item.id, true).unwrap();
+            }
             _ => panic!("unknown event: {event:?}"),
         }
+    }
+
+    fn year(&self, year: &str) -> i64 {
+        self.count(&format!("SELECT id FROM fiscal_years WHERE year = {year}"))
+    }
+
+    /// Fills in and posts a draft budget.
+    fn budget(
+        &mut self,
+        id: i64,
+        number: &str,
+        date: &str,
+        source: Option<FundingSource>,
+        items: &str,
+    ) {
+        let (treasurer, now) = (self.treasurer, self.now);
+        let ordinance = Ordinance {
+            number: number.into(),
+            date: date.into(),
+        };
+        save_ordinance(&mut self.db, &treasurer, id, &ordinance, source).unwrap();
+        for item in items.split(';') {
+            let (class, line) = item.trim().split_once(' ').unwrap();
+            let line = self.lines(line).remove(0);
+            let details = BudgetItemDetails {
+                account_id: line.account_id,
+                fund_id: line.fund_id,
+                expense_class: class.into(),
+                reduces: line.amount.starts_with('-'),
+                amount: line.amount.trim_start_matches('-').into(),
+            };
+            save_budget_item(&mut self.db, &treasurer, id, None, &details).unwrap();
+        }
+        post_budget(&mut self.db, &treasurer, id, now).unwrap();
+    }
+
+    /// The statement at the end of March, and its total a month later.
+    fn statement(&self) -> Vec<String> {
+        fn row(kind: &str, what: &str, a: &SaobAmounts) -> String {
+            format!(
+                "{kind}|{what}|{}|{}|{}|{}|{}",
+                a.original, a.supplemental, a.total, a.obligations, a.balance
+            )
+        }
+        fn part(lines: &mut Vec<String>, name: &str, part: &SaobPart) {
+            for class in &part.classes {
+                for line in &class.lines {
+                    let what = format!("{} {} {}", line.year, &line.account[..8], line.fund_code);
+                    lines.push(row("item", &what, &line.amounts));
+                }
+                lines.push(row("subtotal", class.class.key(), &class.subtotal));
+            }
+            lines.push(row("total", name, &part.total));
+        }
+        let read = |month| get_saob(self.db.connection(), self.year("2027"), month).unwrap();
+        let (march, april) = (read(3), read(4));
+        let mut lines = vec![format!("saob|{}", march.as_of)];
+        part(&mut lines, "current", &march.current);
+        part(&mut lines, "continuing", &march.continuing);
+        lines.push(row("total", "all", &march.total));
+        lines.push(format!("saob|{}", april.as_of));
+        lines.push(row("total", "all", &april.total));
+        lines
     }
 
     /// What the app reports, in the format of expected.txt.
@@ -439,12 +530,14 @@ fn the_golden_month_matches_the_totals_worked_out_by_hand() {
         .collect();
     let mut results = month.results();
     results.extend(month.books());
+    results.extend(month.statement());
     assert_eq!(results, expected);
 
     // The same after a backup is restored on another computer (M4-07).
     assert!(!month.restore_elsewhere());
     let mut restored = month.results();
     restored.extend(month.books());
+    restored.extend(month.statement());
     assert_eq!(restored, expected);
 
     // Every number is accounted for, and everything is reported once.
@@ -460,15 +553,16 @@ fn the_golden_month_matches_the_totals_worked_out_by_hand() {
 }
 
 /// A month recorded in the version before months could be closed (migration
-/// 0007), backed up there, restored and upgraded here, and then closed: the
+/// 0007), backed up there, restored and upgraded here, and then closed and
+/// given its budgets: the
 /// same totals to the centavo (M4 exit gate).
 #[test]
 fn an_older_backup_of_the_golden_month_gives_the_same_totals() {
     let older = Migrator::new(&MIGRATIONS[..6], "0.0.6").unwrap();
     let mut month = setup_with(&older);
     let events = records(EVENTS);
-    let (close, before) = events.split_last().unwrap();
-    assert_eq!(close[0], "close");
+    let close = events.iter().position(|event| event[0] == "close");
+    let (before, after) = events.split_at(close.unwrap());
     for event in before {
         month.run(event);
     }
@@ -479,12 +573,15 @@ fn an_older_backup_of_the_golden_month_gives_the_same_totals() {
         month.db.schema_version().unwrap(),
         Migrator::shipped().target_version()
     );
-    month.run(close);
+    for event in after {
+        month.run(event);
+    }
     let expected: Vec<String> = records(EXPECTED)
         .iter()
         .map(|fields| fields.join("|"))
         .collect();
     let mut results = month.results();
     results.extend(month.books());
+    results.extend(month.statement());
     assert_eq!(results, expected);
 }
