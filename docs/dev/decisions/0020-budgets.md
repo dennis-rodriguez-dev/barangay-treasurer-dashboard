@@ -2,9 +2,9 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-27 (M5 plan approved by the owner with all five recommendations)
-- **Tasks:** M5-01 to M5-05 (rules 1 to 12 and 15 to 17, built). M5-06 (rules 13 and 14, planned)
-- **Code:** `crates/storage/migrations/0008_budget.sql`, `crates/core/src/budget.rs`, `crates/storage/src/budget.rs`, `crates/storage/src/commands/budget.rs`, `src/lib/screens/BudgetPage.svelte` and `src/lib/screens/budget/`
-- **Tests:** unit tests in `crates/core/src/budget.rs`; `crates/storage/tests/{budget,budget_commands,migrations}.rs`; `tests/ui/budget.spec.ts`
+- **Tasks:** M5-01 to M5-07
+- **Code:** `crates/storage/migrations/0008_budget.sql`, `crates/core/src/budget.rs`, `crates/storage/src/{budget,saob}.rs`, `crates/storage/src/commands/{budget,saob}.rs`, `src/lib/screens/BudgetPage.svelte` and `src/lib/screens/budget/`
+- **Tests:** unit tests in `crates/core/src/budget.rs`; `crates/storage/tests/{budget,budget_commands,golden_month,migrations}.rs`; `tests/ui/budget.spec.ts`
 
 ## Context
 
@@ -50,6 +50,14 @@ A barangay may spend only what an ordinance appropriates. The annual budget sets
 - The whole year is checked, not only the ordinance's own date: a supplemental budget entered late is refused if it would leave an item below zero on the date of a later one.
 - A marked item continues into every later year, not only the next, for as long as it stays marked and has a balance. The manual (p. 144) lets capital outlay continue until it is spent, reverted or completed. To end one, the Treasurer removes the mark. It is shown apart and is never part of the later year's budget total.
 - The mark belongs to the item, so it stays if the budget is cancelled and posted again. Until M6 records obligations, the balance is the whole appropriation.
+
+## How rules 13 and 14 are met (M5-06)
+
+- The statement covers a fiscal year up to the end of a month the reader picks. The annual budget counts from 1 January and a supplemental one from its ordinance date.
+- It has two parts, the current year and what continues from earlier years. Each lists its items by expense class with the original amount, the net change by supplemental budgets, the total, the obligations and the balance, then subtotals and totals. An item emptied by a supplemental budget stays listed, so the change can be traced.
+- A continuing item shows the amounts of the year it was appropriated in, so its row still adds up to its balance.
+- Every obligation is 0.00 until M6 records disbursement vouchers. The screen and the paper both say so, and that the layout has not been checked against the official COA form.
+- Nothing is stored, so a late ordinance or a changed mark changes an earlier statement when it is opened again. The print date is on every copy.
 
 ## Consequences
 

@@ -9,25 +9,25 @@ Obligations are recorded when a disbursement voucher is posted, which is M6. Unt
 | M5-01 | Budget tables, rules and protection | A posted budget cannot be changed or deleted, even with direct SQL; the upgrade leaves every existing record as it was | Done ([PR #35](https://github.com/dennis-rodriguez-dev/barangay-treasurer-dashboard/pull/35)) |
 | M5-02 | Annual budget: draft, post, cancel, start again from a cancelled one | The posted totals equal the sum of the items to the centavo; a draft counts nowhere; a year has at most one posted annual budget | Done ([PR #35](https://github.com/dennis-rodriguez-dev/barangay-treasurer-dashboard/pull/35)) |
 | M5-03 | Budget page: the year's items, and the annual budget form | The Treasurer posts a budget by keyboard alone; the Administrator can read it and change nothing | Done ([PR #35](https://github.com/dennis-rodriguez-dev/barangay-treasurer-dashboard/pull/35)) |
-| M5-04 | Supplemental budgets: draft, post, list, cancel | Moving savings leaves the total budget unchanged; no item goes below zero on any date | In review |
-| M5-05 | The continuing mark on an item | A marked item carries over to the next year and an unmarked one does not; each change is audited | In review |
-| M5-06 | SAOB on screen and its printout | Every figure comes from a posted record; it prints correctly in A4 portrait on one page and on several | Planned |
-| M5-07 | Golden month extended; milestone verification; documentation | The SAOB matches hand-worked totals to the centavo; the exit gate is ticked | Planned |
+| M5-04 | Supplemental budgets: draft, post, list, cancel | Moving savings leaves the total budget unchanged; no item goes below zero on any date | Done ([PR #36](https://github.com/dennis-rodriguez-dev/barangay-treasurer-dashboard/pull/36)) |
+| M5-05 | The continuing mark on an item | A marked item carries over to the next year and an unmarked one does not; each change is audited | Done ([PR #36](https://github.com/dennis-rodriguez-dev/barangay-treasurer-dashboard/pull/36)) |
+| M5-06 | SAOB on screen and its printout | Every figure comes from a posted record; it prints correctly in A4 portrait on one page and on several | In review |
+| M5-07 | Golden month extended; milestone verification; documentation | The SAOB matches hand-worked totals to the centavo; the exit gate is ticked | In review |
 
 ## Pull requests
 
 | PR | Tasks | Migration | Manual Windows check |
 | --- | --- | --- | --- |
 | 1. Annual budget (merged 2026-12-27) | M5-01 to M5-03 | `0008_budget.sql`, new tables only, for all of M5 | None |
-| 2. Supplemental and continuing | M5-04, M5-05 | None | None |
+| 2. Supplemental and continuing (merged 2026-12-27) | M5-04, M5-05 | None | None |
 | 3. SAOB and completion | M5-06, M5-07 | None | None expected |
 
 ## Exit gate
 
-- [ ] Every "Done when" line above
-- [ ] The annual, supplemental and SAOB totals agree to the centavo
-- [ ] The Administrator can view and print, and change nothing
-- [ ] Existing records, accounts, users and backups are unchanged and usable after the upgrade
-- [ ] No network request, new dependency, role matrix change or extra feature
+- [x] Every "Done when" line above
+- [x] The annual, supplemental and SAOB totals agree to the centavo: the [golden month](../../tests/fixtures/golden-month/README.md), the worked example of the approved plan, and random budgets compared with a second calculation at the end of every month
+- [x] The Administrator can view and print, and change nothing: every command is tried with each role and the UI bypassed
+- [x] Existing records, accounts, users and backups are unchanged and usable after the upgrade: a version 7 database is compared before and after, and an older backup of the golden month is restored, upgraded and gives the same totals
+- [x] No network request, new dependency, role matrix change or extra feature
 - [ ] `npm run verify` passes and CI is green on Linux and Windows
-- [ ] README and documentation updated
+- [x] README and documentation updated
