@@ -526,4 +526,13 @@ mod tests {
 
     const FROZEN_0007_CHECKSUM: &str =
         "81a48a227d0485f96ada719ab56eca467f0aad663cbe1f439f5cb05c2715a96f";
+
+    /// Migration 0008 is frozen once merged (decision 0003).
+    #[test]
+    fn migration_0008_is_frozen() {
+        assert_eq!(MIGRATIONS[7].checksum(), FROZEN_0008_CHECKSUM);
+    }
+
+    const FROZEN_0008_CHECKSUM: &str =
+        "aca1f9601f973342f6ee156beefd0da3a9fad39291916bd1f545f30851d4cd1c";
 }
