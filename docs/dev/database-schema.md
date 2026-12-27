@@ -2,7 +2,7 @@
 
 The tables in the encrypted database and the migration that created them. The SQL in `crates/storage/migrations/` is the source of truth; `crates/storage/tests/expected_schema.sql` is the full current schema, checked by CI. Rules for changing the schema: [decision 0003](decisions/0003-migrations-and-safety-copies.md).
 
-**Current version: 7** (migration 0007, M3-07).
+**Current version: 8** (migration 0008, M5-01).
 
 ## Conventions
 
@@ -98,6 +98,18 @@ Rules and reasons: [decision 0018](decisions/0018-closing-and-reopening-months.m
 
 New triggers on `accounting_periods` allow `status` to change only together with a closing or a reopening. New triggers on `official_receipts`, `rcds`, `deposits`, `bank_credits`, `opening_balances`, `opening_cash_items` and the opening balance in `bank_accounts` refuse every change in a closed month.
 
+## Tables (migration 0008)
+
+Rules and reasons: [decision 0020](decisions/0020-budgets.md).
+
+| Table | Purpose | Notes | Used from |
+| --- | --- | --- | --- |
+| `appropriations` | One budget item: a fund and an expense account in one fiscal year, with its expense class and continuing mark | Never deleted; holds no amount, which is the sum of its posted lines. Only the mark can change, and the class while nothing posted uses the item. M6's vouchers will refer to it | M5-02 |
+| `budget_entries` | Annual and supplemental budgets: fiscal year, ordinance, funding source, status | Starts as `draft`, which can be edited and deleted and counts nowhere. A posted one can change once, to `cancelled`, with a reason, time and user. A year has at most one posted annual budget | M5-02, M5-04 |
+| `budget_entry_lines` | Fund, expense account, class and amount of each item in a budget | Changed only while its budget is a draft. Below zero only where a supplemental budget reduces an item | M5-02, M5-04 |
+
+Triggers also refuse to post a budget with no items, an annual budget that reduces an item, or a supplemental budget that is outside its year, has no posted annual budget, moves more or less than it takes, or leaves an item below zero on any date.
+
 ## Change history
 
 | Version | Migration | Task | Change |
@@ -109,3 +121,4 @@ New triggers on `accounting_periods` allow `status` to change only together with
 | 5 | `0005_deposits.sql` | M3-01 to M3-04 | Bank accounts, opening balances and deposits, with triggers that keep a posted deposit final and lock its RCDs |
 | 6 | `0006_bank_credits.sql` | M3-05 | Direct bank credits and their lines, with triggers that keep a posted credit final |
 | 7 | `0007_month_closing.sql` | M3-07 | Month closings and their balances, with triggers that keep closed months unchanged |
+| 8 | `0008_budget.sql` | M5-01 | Budget items, annual and supplemental budgets and their lines, with triggers that keep a posted budget final |

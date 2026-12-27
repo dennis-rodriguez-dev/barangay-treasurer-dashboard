@@ -9,7 +9,8 @@
 #
 # One account per line: code|class|title, where class is income or expense.
 # Blank lines and lines starting with # are ignored. Loading the list adds
-# only codes that are missing and never changes an existing account.
+# only codes that are missing and never changes an existing account. The
+# 5-04 codes are capital outlay, for budgets (M5, decision 0020).
 
 # Income
 4-01-010|income|Share from Real Property Tax
@@ -57,3 +58,6 @@
 5-02-200|expense|Donations
 5-02-210|expense|Other Maintenance and Operating Expenses
 5-03-010|expense|Bank Charges
+5-04-010|expense|Buildings and Other Structures
+5-04-020|expense|Machinery and Equipment
+5-04-030|expense|Furniture and Fixtures
